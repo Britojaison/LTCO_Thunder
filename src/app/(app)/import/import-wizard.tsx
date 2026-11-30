@@ -107,6 +107,7 @@ export function ImportWizard({
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [previewPage, setPreviewPage] = useState(1);
   const [duplicateStrategy, setDuplicateStrategy] = useState<DuplicateStrategy>("merge");
+  const [confirmedMatches, setConfirmedMatches] = useState<Record<number, string>>({});
 
   // Step 5 & 6 state (Execution & History)
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() => crypto.randomUUID());
@@ -163,6 +164,7 @@ export function ImportWizard({
     setAnalyzedRows([]);
     setSummary(null);
     setExcludedRows(new Set());
+    setConfirmedMatches({});
     setSelectedRows(new Set());
     setRowOverrides({});
     setEditingRow(null);
@@ -200,6 +202,7 @@ export function ImportWizard({
       setEnrichmentRequired(false);
       setRowOverrides({});
       setExcludedRows(new Set());
+      setConfirmedMatches({});
       setIdempotencyKey(crypto.randomUUID());
       setStep(2);
     } catch (err) {
@@ -234,6 +237,7 @@ export function ImportWizard({
       setEnrichmentRequired(false);
       setRowOverrides({});
       setExcludedRows(new Set());
+      setConfirmedMatches({});
       setIdempotencyKey(crypto.randomUUID());
       setStep(2);
     } catch (err) {
@@ -307,6 +311,7 @@ export function ImportWizard({
     setEnrichmentRequired(true);
     setRowOverrides({});
     setExcludedRows(new Set());
+    setConfirmedMatches({});
     setIdempotencyKey(crypto.randomUUID());
     await runServerValidation(rows, urlMapping, {}, true);
   }
@@ -351,6 +356,15 @@ export function ImportWizard({
       }));
       setAnalyzedRows(rowsWithExclusions);
       setSummary(computeSummary(rowsWithExclusions));
+      setConfirmedMatches((prev) => {
+        const next: Record<number, string> = {};
+        for (const r of rowsWithExclusions) {
+          if (r.classification === "potential_duplicate" && r.matchedInfluencerId && prev[r.rowNumber] === r.matchedInfluencerId) {
+            next[r.rowNumber] = r.matchedInfluencerId;
+          }
+        }
+        return next;
+      });
       setPreviewPage(1);
       setStep(3);
     } catch (err) {
@@ -513,6 +527,7 @@ export function ImportWizard({
           mapping,
           excludedRowNumbers: [...excludedRows],
           rowOverrides,
+          confirmedDuplicateMatches: confirmedMatches,
         }),
       });
       const data = await res.json();
@@ -562,6 +577,33 @@ export function ImportWizard({
     () => analyzedRows.filter((r) => !r.excluded && (r.classification === "existing" || r.classification === "potential_duplicate")),
     [analyzedRows],
   );
+
+  const linkablePotentialRows = useMemo(
+    () => duplicateConflictRows.filter((r) => r.classification === "potential_duplicate" && Boolean(r.matchedInfluencerId)),
+    [duplicateConflictRows],
+  );
+
+  function setPotentialRowMatch(rowNumber: number, existingId: string | null) {
+    setConfirmedMatches((prev) => {
+      const next = { ...prev };
+      if (existingId) next[rowNumber] = existingId;
+      else delete next[rowNumber];
+      return next;
+    });
+    setIdempotencyKey(crypto.randomUUID());
+  }
+
+  function linkAllPotentialMatches(link: boolean) {
+    setConfirmedMatches((prev) => {
+      const next = { ...prev };
+      for (const r of linkablePotentialRows) {
+        if (link && r.matchedInfluencerId) next[r.rowNumber] = r.matchedInfluencerId;
+        else delete next[r.rowNumber];
+      }
+      return next;
+    });
+    setIdempotencyKey(crypto.randomUUID());
+  }
 
   const activeMappingCount = Object.values(mapping).filter(Boolean).length;
 
@@ -1458,54 +1500,102 @@ export function ImportWizard({
             </div>
           </Card>
 
-          <Card title={`Side-by-Side Duplicate Comparison (${duplicateConflictRows.length} matched / potential conflicts)`}>
+          <Card
+            title={`Side-by-Side Duplicate Comparison (${duplicateConflictRows.length} matched / potential conflicts)`}
+            actions={
+              linkablePotentialRows.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => linkAllPotentialMatches(true)}
+                    className="rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-1 text-xs font-medium text-[#ff5a1f] hover:bg-orange-100"
+                  >
+                    Link All ({linkablePotentialRows.length}) to Existing
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => linkAllPotentialMatches(false)}
+                    className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+                  >
+                    Import All as New
+                  </button>
+                </div>
+              ) : null
+            }
+          >
             {duplicateConflictRows.length === 0 ? (
               <p className="text-sm text-zinc-500">
                 No existing database duplicates or conflicts detected for the active records.
               </p>
             ) : (
               <div className="space-y-4">
-                {duplicateConflictRows.slice(0, 50).map((row) => (
-                  <div key={row.rowNumber} className="rounded-xl border border-[#eceef2] p-3">
-                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                      <div className="text-sm font-medium text-zinc-900">
-                        Row #{row.rowNumber}: {row.normalized.name || "Unnamed"}{" "}
-                        {row.normalized.handle ? <span className="text-zinc-500">@{row.normalized.handle}</span> : null}
+                {duplicateConflictRows.slice(0, 50).map((row) => {
+                  const isPotentialDbMatch = row.classification === "potential_duplicate" && Boolean(row.matchedInfluencerId);
+                  const isLinkedToExisting =
+                    isPotentialDbMatch && confirmedMatches[row.rowNumber] === row.matchedInfluencerId;
+                  return (
+                    <div key={row.rowNumber} className="rounded-xl border border-[#eceef2] p-3">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-sm font-medium text-zinc-900">
+                          Row #{row.rowNumber}: {row.normalized.name || "Unnamed"}{" "}
+                          {row.normalized.handle ? <span className="text-zinc-500">@{row.normalized.handle}</span> : null}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge tone={isLinkedToExisting ? "green" : "amber"}>
+                            {row.classification === "existing"
+                              ? "Existing match"
+                              : isLinkedToExisting
+                                ? `Linked (${cap(duplicateStrategy)})`
+                                : "Potential duplicate"}
+                          </Badge>
+                          {isPotentialDbMatch && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setPotentialRowMatch(row.rowNumber, isLinkedToExisting ? null : row.matchedInfluencerId)}
+                                className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                                  isLinkedToExisting
+                                    ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                                    : "border-orange-200 bg-orange-50 text-[#ff5a1f] hover:bg-orange-100"
+                                }`}
+                              >
+                                {isLinkedToExisting ? `Linked → Switch to New` : `Link & ${cap(duplicateStrategy)} Existing`}
+                              </button>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => toggleRowExclusion([row.rowNumber], true)}
+                            className="rounded-lg border border-zinc-200 px-2.5 py-1 text-xs text-zinc-700 hover:bg-zinc-50"
+                          >
+                            Exclude Row
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Badge tone="amber">{row.classification === "existing" ? "Existing match" : "Potential duplicate"}</Badge>
-                        <button
-                          type="button"
-                          onClick={() => toggleRowExclusion([row.rowNumber], true)}
-                          className="rounded-lg border border-zinc-200 px-2.5 py-1 text-xs text-zinc-700 hover:bg-zinc-50"
-                        >
-                          Exclude Row
-                        </button>
-                      </div>
-                    </div>
-                    {row.matchReason && <p className="mb-2 text-xs text-amber-800">{row.matchReason}</p>}
-                    {row.comparisons.length > 0 && (
-                      <table className="w-full text-xs">
-                        <thead className="border-b border-zinc-200 text-left text-zinc-500">
-                          <tr>
-                            <th className="py-1 pr-2">Field</th>
-                            <th className="py-1 pr-2">Existing in Thunder</th>
-                            <th className="py-1">Incoming</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {row.comparisons.map((c) => (
-                            <tr key={c.field} className={`border-b border-zinc-100 last:border-0 ${c.conflicting ? "bg-amber-50/60" : ""}`}>
-                              <td className="py-1 pr-2 font-medium text-zinc-700">{c.label}</td>
-                              <td className="py-1 pr-2 text-zinc-600">{c.existingValue}</td>
-                              <td className="py-1 text-zinc-900 font-medium">{c.incomingValue}</td>
+                      {row.matchReason && <p className="mb-2 text-xs text-amber-800">{row.matchReason}</p>}
+                      {row.comparisons.length > 0 && (
+                        <table className="w-full text-xs">
+                          <thead className="border-b border-zinc-200 text-left text-zinc-500">
+                            <tr>
+                              <th className="py-1 pr-2">Field</th>
+                              <th className="py-1 pr-2">Existing in Thunder</th>
+                              <th className="py-1">Incoming</th>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
-                  </div>
-                ))}
+                          </thead>
+                          <tbody>
+                            {row.comparisons.map((c) => (
+                              <tr key={c.field} className={`border-b border-zinc-100 last:border-0 ${c.conflicting ? "bg-amber-50/60" : ""}`}>
+                                <td className="py-1 pr-2 font-medium text-zinc-700">{c.label}</td>
+                                <td className="py-1 pr-2 text-zinc-600">{c.existingValue}</td>
+                                <td className="py-1 text-zinc-900 font-medium">{c.incomingValue}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
 
@@ -1542,15 +1632,32 @@ export function ImportWizard({
               <div className="mt-1 text-sm font-semibold text-zinc-900">{cap(duplicateStrategy)} existing</div>
             </div>
             <div className="rounded-xl border border-[#eceef2] p-3">
-              <div className="text-xs text-zinc-500">New + Potential to Create</div>
+              <div className="text-xs text-zinc-500">New / Unlinked to Create</div>
               <div className="mt-1 text-sm font-semibold text-emerald-700">
-                {analyzedRows.filter((r) => !r.excluded && (r.classification === "new" || r.classification === "requires_review" || r.classification === "potential_duplicate")).length}
+                {
+                  analyzedRows.filter(
+                    (r) =>
+                      !r.excluded &&
+                      (r.classification === "new" ||
+                        r.classification === "requires_review" ||
+                        (r.classification === "potential_duplicate" &&
+                          !(r.matchedInfluencerId && confirmedMatches[r.rowNumber] === r.matchedInfluencerId))),
+                  ).length
+                }
               </div>
             </div>
             <div className="rounded-xl border border-[#eceef2] p-3">
-              <div className="text-xs text-zinc-500">Existing Matched ({duplicateStrategy})</div>
+              <div className="text-xs text-zinc-500">Existing & Linked ({duplicateStrategy})</div>
               <div className="mt-1 text-sm font-semibold text-amber-700">
-                {analyzedRows.filter((r) => !r.excluded && r.classification === "existing").length}
+                {
+                  analyzedRows.filter(
+                    (r) =>
+                      !r.excluded &&
+                      (r.classification === "existing" ||
+                        (r.classification === "potential_duplicate" &&
+                          Boolean(r.matchedInfluencerId && confirmedMatches[r.rowNumber] === r.matchedInfluencerId))),
+                  ).length
+                }
               </div>
             </div>
           </div>

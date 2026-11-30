@@ -346,4 +346,44 @@ describe("Duplicate detection, merging & bulk URLs", () => {
       avg_saves: 600,
     });
   });
+
+  it("detects duplicates via associated reel/post URLs and normalized name + city even without @handle", () => {
+    const existingWithReels: ExistingInfluencerSnapshot[] = [
+      {
+        ...existingDb[0],
+        id: "inf-darshan",
+        name: "Darshan",
+        handle: "foodie_gujarati11",
+        city: "Gujarat",
+        known_post_urls: ["https://www.instagram.com/reel/KnownCode1/?utm_source=ig"],
+      },
+      {
+        ...existingDb[0],
+        id: "inf-jose",
+        name: "José D'Souza",
+        handle: "josedsouza",
+        city: "Bengaluru",
+      },
+    ];
+
+    const incomingRows: Record<string, string>[] = [
+      { Name: "Random Creator", Reel: "https://instagram.com/foodie_gujarati11/reel/KnownCode1/", City: "Gujarat" },
+      { Name: "Dharshan", Reel: "https://www.instagram.com/reel/NewReel2/", City: "Gujarat" },
+      { Name: "Jose Dsouza", Reel: "", City: "Bangalore" },
+    ];
+    const map = { Name: "name", Reel: "sample_posts", City: "city" } as const;
+    const analysis = analyzeImportDataset(incomingRows, map, existingWithReels);
+
+    // 1. Matches existing campaign reel/post link regardless of query params / username segment
+    expect(analysis.rows[0].classification).toBe("existing");
+    expect(analysis.rows[0].matchedInfluencerId).toBe("inf-darshan");
+
+    // 2. Fuzzy spelling + matching location ("Dharshan" + "Gujarat") catches "Darshan" ("Gujarat")
+    expect(analysis.rows[1].classification).toBe("potential_duplicate");
+    expect(analysis.rows[1].matchedInfluencerId).toBe("inf-darshan");
+
+    // 3. Accent/punctuation-normalized name + city synonym ("Jose Dsouza", "Bangalore") catches "José D'Souza" ("Bengaluru")
+    expect(analysis.rows[2].classification).toBe("potential_duplicate");
+    expect(analysis.rows[2].matchedInfluencerId).toBe("inf-jose");
+  });
 });

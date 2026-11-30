@@ -285,4 +285,50 @@ describe("Backend Import Execution, Idempotency, Permissions & Rollback", () => 
     });
     expect(parsed.success).toBe(true);
   });
+
+  it("merges linked potential_duplicate reel-only rows into the confirmed existing influencer without creating duplicates", async () => {
+    const { db, tables } = createMockDb("admin");
+    tables.influencers_thunder.push({
+      id: "inf-mansi",
+      workspace_id: "ws-1",
+      name: "Mansi",
+      handle: "khana_peena_recipe",
+      city: null,
+      followers: null,
+      avg_reel_views: null,
+      sample_posts: [],
+      other_profiles: [],
+      platform_account_ids: {},
+      niche_tags: [],
+      languages: [],
+      content_styles: [],
+      formats: [],
+      tags: [],
+      platform_tiers: {},
+      open_to_barter: false,
+      enrichment_required: false,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      deleted_at: null,
+    });
+
+    const res = await executeImportJob(db, "ws-1", "user-1", "admin@thunder.test", {
+      sourceType: "csv",
+      duplicateStrategy: "merge",
+      rows: [
+        { Name: "Mansi", Link: "https://www.instagram.com/reel/MansiReel1/", City: "Delhi NCR", Views: "2.3M" },
+      ],
+      mapping: { Name: "name", Link: "sample_posts", City: "city", Views: "avg_reel_views" },
+      confirmedDuplicateMatches: { 1: "inf-mansi" },
+    });
+
+    expect(res.merged).toBe(1);
+    expect(res.created).toBe(0);
+    expect(tables.influencers_thunder).toHaveLength(1);
+    const updated = tables.influencers_thunder[0];
+    expect(updated.handle).toBe("khana_peena_recipe");
+    expect(updated.city).toBe("Delhi NCR");
+    expect(updated.avg_reel_views).toBe(2_300_000);
+    expect(updated.sample_posts).toEqual(["https://www.instagram.com/reel/MansiReel1/"]);
+  });
 });

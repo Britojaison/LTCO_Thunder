@@ -82,6 +82,7 @@ export interface ExistingInfluencerSnapshot {
   negotiation_notes: string | null;
   tags: string[];
   sample_posts?: string[];
+  known_post_urls?: string[];
   custom_fields?: Record<string, unknown>;
   enrichment_required: boolean;
   platform_tiers: Record<string, string>;
@@ -180,9 +181,96 @@ export interface PipelineOptions {
   enrichmentRequired?: boolean;
 }
 
+function normalizeMatchText(value: string | null | undefined): string {
+  if (!value) return "";
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizeCompactText(value: string | null | undefined): string {
+  return normalizeMatchText(value).replace(/\s+/g, "");
+}
+
+function normalizeHandleKey(value: string | null | undefined): string {
+  const cleaned = cleanUrlText(value);
+  if (!cleaned) return "";
+  const strippedUrl = cleaned
+    .replace(/^https?:\/\//i, "")
+    .replace(/^(?:www\.|m\.)?instagram\.com\//i, "")
+    .replace(/^(?:www\.|m\.)?instagr\.am\//i, "");
+  const withoutQuery = strippedUrl.split(/[?#]/)[0] ?? "";
+  return withoutQuery.replace(/^@+/, "").replace(/^\/+|\/+$/g, "").split("/")[0]?.toLowerCase() ?? "";
+}
+
+function normalizeUrlKey(value: string | null | undefined): string {
+  const cleaned = cleanUrlText(value);
+  if (!cleaned) return "";
+  try {
+    const parsed = new URL(/^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`);
+    const host = parsed.hostname.toLowerCase().replace(/^(?:www\.|m\.|mbasic\.)/, "");
+    const pathname = parsed.pathname.replace(/\/+$/, "").toLowerCase();
+    // Preserve facebook profile.php?id=...
+    if (host.includes("facebook.com") && pathname === "/profile.php" && parsed.searchParams.get("id")) {
+      return `${host}${pathname}?id=${parsed.searchParams.get("id")!.toLowerCase()}`;
+    }
+    return `${host}${pathname}`;
+  } catch {
+    return cleaned.replace(/^https?:\/\/(www\.|m\.)?/i, "").split(/[?#]/)[0]!.replace(/\/+$/, "").toLowerCase();
+  }
+}
+
+function normalizeMediaUrlKey(value: string | null | undefined): string {
+  const cleaned = cleanUrlText(value);
+  if (!cleaned) return "";
+  const igMedia = extractInstagramMediaUrl(cleaned);
+  if (igMedia) {
+    const codeMatch = /\/(?:reel|p|tv|stories\/[^/]+)\/([a-z0-9_-]+)/i.exec(igMedia.canonicalUrl);
+    if (codeMatch) return `ig:${igMedia.kind}:${codeMatch[1].toLowerCase()}`;
+    return normalizeUrlKey(igMedia.canonicalUrl);
+  }
+  return normalizeUrlKey(cleaned);
+}
+
+const CITY_SYNONYM_MAP: Record<string, string> = {
+  bangalore: "bengaluru",
+  bombay: "mumbai",
+  madras: "chennai",
+  calcutta: "kolkata",
+  gurgaon: "gurugram",
+  mysore: "mysuru",
+  trivandrum: "thiruvananthapuram",
+  baroda: "vadodara",
+  poona: "pune",
+  cochin: "kochi",
+  benaras: "varanasi",
+  ncr: "delhi",
+  "new delhi": "delhi",
+  "delhi ncr": "delhi",
+};
+
+function canonicalCity(city: string | null | undefined): string {
+  const norm = normalizeMatchText(city);
+  if (!norm) return "";
+  return CITY_SYNONYM_MAP[norm] ?? norm;
+}
+
+function citiesMatch(cityA: string | null | undefined, cityB: string | null | undefined): boolean {
+  const a = canonicalCity(cityA);
+  const b = canonicalCity(cityB);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.split(" ").some((tok) => tok.length >= 4 && b.split(" ").includes(tok))) return true;
+  return diceCoefficient(a, b) >= 0.78;
+}
+
 function diceCoefficient(a: string, b: string): number {
-  const s1 = a.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const s2 = b.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const s1 = normalizeCompactText(a);
+  const s2 = normalizeCompactText(b);
   if (!s1 || !s2) return 0;
   if (s1 === s2) return 1;
   if (s1.length < 2 || s2.length < 2) return 0;
@@ -617,6 +705,7 @@ const COMPARE_FIELDS: { key: keyof ExistingInfluencerSnapshot & keyof Normalized
   { key: "rate_story", label: "Story Rate" },
   { key: "rate_carousel", label: "Post Rate" },
   { key: "rate_collab", label: "Collab Rate" },
+  { key: "sample_posts", label: "Reel / Post URLs" },
 ];
 
 export function buildComparisons(existing: ExistingInfluencerSnapshot, incoming: NormalizedInfluencerRecord): FieldComparison[] {
@@ -650,15 +739,35 @@ export function analyzeImportDataset(
   const byEmail = new Map<string, ExistingInfluencerSnapshot[]>();
   const byPhone = new Map<string, ExistingInfluencerSnapshot[]>();
 
+  type IndexedExistingName = {
+    ex: ExistingInfluencerSnapshot;
+    normName: string;
+    compactName: string;
+    firstToken: string;
+    city: string | null;
+  };
+  const indexedNames: IndexedExistingName[] = [];
+  const byCompactName = new Map<string, IndexedExistingName[]>();
+
   for (const ex of existingRecords) {
-    if (ex.handle) byIgHandle.set(ex.handle.toLowerCase(), ex);
-    if (ex.youtube_channel_url) byYtUrl.set(ex.youtube_channel_url.toLowerCase(), ex);
-    if (ex.facebook_profile_url) byFbUrl.set(ex.facebook_profile_url.toLowerCase(), ex);
+    const hKey = normalizeHandleKey(ex.handle) || normalizeHandleKey(ex.profile_url);
+    if (hKey) byIgHandle.set(hKey, ex);
+    const ytKey = normalizeUrlKey(ex.youtube_channel_url);
+    if (ytKey) byYtUrl.set(ytKey, ex);
+    const fbKey = normalizeUrlKey(ex.facebook_profile_url);
+    if (fbKey) byFbUrl.set(fbKey, ex);
+
     for (const op of ex.other_profiles ?? []) {
-      if (op.url) byOtherUrl.set(op.url.toLowerCase(), ex);
+      const k = normalizeMediaUrlKey(op.url);
+      if (k) byOtherUrl.set(k, ex);
     }
     for (const postUrl of ex.sample_posts ?? []) {
-      if (postUrl) byOtherUrl.set(postUrl.toLowerCase(), ex);
+      const k = normalizeMediaUrlKey(postUrl);
+      if (k) byOtherUrl.set(k, ex);
+    }
+    for (const postUrl of ex.known_post_urls ?? []) {
+      const k = normalizeMediaUrlKey(postUrl);
+      if (k) byOtherUrl.set(k, ex);
     }
     for (const [k, pid] of Object.entries(ex.platform_account_ids ?? {})) {
       if (pid) byPlatformId.set(`${k}:${pid.toLowerCase()}`, ex);
@@ -670,9 +779,25 @@ export function analyzeImportDataset(
     if (ex.phone) {
       byPhone.set(ex.phone, [...(byPhone.get(ex.phone) ?? []), ex]);
     }
+
+    const normName = normalizeMatchText(ex.name);
+    const compactName = normName.replace(/\s+/g, "");
+    if (compactName) {
+      const entry: IndexedExistingName = {
+        ex,
+        normName,
+        compactName,
+        firstToken: normName.split(" ")[0] ?? "",
+        city: ex.city,
+      };
+      indexedNames.push(entry);
+      const list = byCompactName.get(compactName);
+      if (list) list.push(entry);
+      else byCompactName.set(compactName, [entry]);
+    }
   }
 
-  // Track primary identifiers seen earlier in the uploaded file
+  // Track primary & secondary identifiers seen earlier in the uploaded file
   const fileSeenIg = new Map<string, number>();
   const fileSeenYt = new Map<string, number>();
   const fileSeenFb = new Map<string, number>();
@@ -680,6 +805,7 @@ export function analyzeImportDataset(
   const fileSeenPid = new Map<string, number>();
   const fileSeenEmail = new Map<string, number>();
   const fileSeenPhone = new Map<string, number>();
+  const fileSeenName = new Map<string, { rowNumber: number; city: string | null }[]>();
 
   const analyzed: AnalyzedImportRow[] = [];
 
@@ -767,14 +893,22 @@ export function analyzeImportDataset(
     let duplicateOfRow: number | null = null;
     let inFileReason: string | null = null;
 
-    if (normalized.handle && fileSeenIg.has(normalized.handle)) {
-      duplicateOfRow = fileSeenIg.get(normalized.handle)!;
+    const incIgKey = normalizeHandleKey(normalized.handle) || normalizeHandleKey(normalized.profile_url);
+    const incYtKey = normalizeUrlKey(normalized.youtube_channel_url);
+    const incFbKey = normalizeUrlKey(normalized.facebook_profile_url);
+    const incMediaKeys = [
+      ...normalized.other_profiles.map((op) => normalizeMediaUrlKey(op.url)),
+      ...normalized.sample_posts.map((u) => normalizeMediaUrlKey(u)),
+    ].filter(Boolean);
+
+    if (incIgKey && fileSeenIg.has(incIgKey)) {
+      duplicateOfRow = fileSeenIg.get(incIgKey)!;
       inFileReason = `Duplicate Instagram handle @${normalized.handle} (row ${duplicateOfRow})`;
-    } else if (normalized.youtube_channel_url && fileSeenYt.has(normalized.youtube_channel_url.toLowerCase())) {
-      duplicateOfRow = fileSeenYt.get(normalized.youtube_channel_url.toLowerCase())!;
+    } else if (incYtKey && fileSeenYt.has(incYtKey)) {
+      duplicateOfRow = fileSeenYt.get(incYtKey)!;
       inFileReason = `Duplicate YouTube URL (row ${duplicateOfRow})`;
-    } else if (normalized.facebook_profile_url && fileSeenFb.has(normalized.facebook_profile_url.toLowerCase())) {
-      duplicateOfRow = fileSeenFb.get(normalized.facebook_profile_url.toLowerCase())!;
+    } else if (incFbKey && fileSeenFb.has(incFbKey)) {
+      duplicateOfRow = fileSeenFb.get(incFbKey)!;
       inFileReason = `Duplicate Facebook URL (row ${duplicateOfRow})`;
     } else {
       for (const [k, pid] of Object.entries(normalized.platform_account_ids)) {
@@ -786,9 +920,8 @@ export function analyzeImportDataset(
         }
       }
       if (duplicateOfRow === null) {
-        for (const op of normalized.other_profiles) {
-          if (!op.url) continue;
-          const hit = fileSeenOther.get(op.url.toLowerCase());
+        for (const mKey of incMediaKeys) {
+          const hit = fileSeenOther.get(mKey);
           if (hit !== undefined) {
             duplicateOfRow = hit;
             inFileReason = `Duplicate social/post link (row ${duplicateOfRow})`;
@@ -817,17 +950,17 @@ export function analyzeImportDataset(
     }
 
     // Register primary keys in file map
-    if (normalized.handle) fileSeenIg.set(normalized.handle, rowNumber);
-    if (normalized.youtube_channel_url) fileSeenYt.set(normalized.youtube_channel_url.toLowerCase(), rowNumber);
-    if (normalized.facebook_profile_url) fileSeenFb.set(normalized.facebook_profile_url.toLowerCase(), rowNumber);
-    for (const op of normalized.other_profiles) {
-      if (op.url) fileSeenOther.set(op.url.toLowerCase(), rowNumber);
+    if (incIgKey) fileSeenIg.set(incIgKey, rowNumber);
+    if (incYtKey) fileSeenYt.set(incYtKey, rowNumber);
+    if (incFbKey) fileSeenFb.set(incFbKey, rowNumber);
+    for (const mKey of incMediaKeys) {
+      fileSeenOther.set(mKey, rowNumber);
     }
     for (const [k, pid] of Object.entries(normalized.platform_account_ids)) {
       fileSeenPid.set(`${k}:${pid.toLowerCase()}`, rowNumber);
     }
 
-    // Level 2: Existing DB match (Primary identifiers)
+    // Level 2: Existing DB match (Primary identifiers & associated Reel/Post links)
     let matched: ExistingInfluencerSnapshot | undefined;
     let matchReason: string | null = null;
 
@@ -839,34 +972,33 @@ export function analyzeImportDataset(
         break;
       }
     }
-    if (!matched && normalized.handle) {
-      const hit = byIgHandle.get(normalized.handle);
+    if (!matched && incIgKey) {
+      const hit = byIgHandle.get(incIgKey);
       if (hit) {
         matched = hit;
-        matchReason = `Matched existing Instagram @${normalized.handle}`;
+        matchReason = `Matched existing Instagram @${incIgKey}`;
       }
     }
-    if (!matched && normalized.youtube_channel_url) {
-      const hit = byYtUrl.get(normalized.youtube_channel_url.toLowerCase());
+    if (!matched && incYtKey) {
+      const hit = byYtUrl.get(incYtKey);
       if (hit) {
         matched = hit;
         matchReason = "Matched existing YouTube channel URL";
       }
     }
-    if (!matched && normalized.facebook_profile_url) {
-      const hit = byFbUrl.get(normalized.facebook_profile_url.toLowerCase());
+    if (!matched && incFbKey) {
+      const hit = byFbUrl.get(incFbKey);
       if (hit) {
         matched = hit;
         matchReason = "Matched existing Facebook profile URL";
       }
     }
     if (!matched) {
-      for (const op of normalized.other_profiles) {
-        if (!op.url) continue;
-        const hit = byOtherUrl.get(op.url.toLowerCase());
+      for (const mKey of incMediaKeys) {
+        const hit = byOtherUrl.get(mKey);
         if (hit) {
           matched = hit;
-          matchReason = `Matched existing profile/post link (${op.url})`;
+          matchReason = `Matched existing reel/post link on "${hit.name}" (@${hit.handle ?? "no-ig"})`;
           break;
         }
       }
@@ -890,7 +1022,7 @@ export function analyzeImportDataset(
       continue;
     }
 
-    // Secondary signals only (never auto-merge solely on email/phone/similar name!)
+    // Secondary signals (evaluated for every row including name-only & reel-link rows!)
     let potentialMatch: ExistingInfluencerSnapshot | undefined;
     let potentialReason: string | null = null;
 
@@ -909,17 +1041,82 @@ export function analyzeImportDataset(
       potentialReason = `Shares phone (${normalized.phone}) with row ${prevRow} in file`;
       duplicateOfRow = prevRow;
     } else if (normalized.name) {
-      for (const ex of existingRecords) {
-        if (diceCoefficient(normalized.name, ex.name) >= 0.88) {
-          potentialMatch = ex;
-          potentialReason = `Similar name to existing influencer "${ex.name}" (@${ex.handle ?? "no-ig"})`;
-          break;
+      const incNormName = normalizeMatchText(normalized.name);
+      const incCompact = incNormName.replace(/\s+/g, "");
+      const incFirstTok = incNormName.split(" ")[0] ?? "";
+      const isGenericPlaceholder = /^creator\s*\(/i.test(normalized.name) || /^unnamed creator/i.test(normalized.name);
+
+      if (!isGenericPlaceholder && incCompact.length >= 2) {
+        // Fast exact normalized match check first, then multi-signal scoring across existing records
+        const exactHits = byCompactName.get(incCompact);
+        if (exactHits && exactHits.length > 0) {
+          const withCity = normalized.city
+            ? exactHits.find((e) => citiesMatch(normalized.city, e.city))
+            : undefined;
+          const bestExact = withCity ?? exactHits[0];
+          potentialMatch = bestExact.ex;
+          potentialReason = withCity
+            ? `Matching name & location ("${bestExact.ex.name}", ${bestExact.ex.city}) — @${bestExact.ex.handle ?? "no-ig"}`
+            : `Exact name match with existing influencer "${bestExact.ex.name}" (@${bestExact.ex.handle ?? "no-ig"})`;
+        } else {
+          let bestCandidate: IndexedExistingName | undefined;
+          let bestCombinedScore = 0;
+          let matchedWithCity = false;
+
+          for (const entry of indexedNames) {
+            const sim = diceCoefficient(incNormName, entry.normName);
+            const sameCity = citiesMatch(normalized.city, entry.city);
+            const firstTokenPrefix =
+              sameCity &&
+              ((incFirstTok.length >= 4 && entry.firstToken === incFirstTok) ||
+                (entry.firstToken.length >= 4 && incFirstTok === entry.firstToken));
+
+            const qualifies = sim >= 0.85 || (sameCity && (sim >= 0.72 || firstTokenPrefix));
+            if (!qualifies) continue;
+
+            const combined = sim + (sameCity ? 0.2 : 0) + (firstTokenPrefix ? 0.05 : 0);
+            if (combined > bestCombinedScore) {
+              bestCombinedScore = combined;
+              bestCandidate = entry;
+              matchedWithCity = sameCity;
+            }
+          }
+
+          if (bestCandidate) {
+            potentialMatch = bestCandidate.ex;
+            potentialReason = matchedWithCity
+              ? `Similar name & matching location ("${bestCandidate.ex.name}", ${bestCandidate.ex.city}) — @${bestCandidate.ex.handle ?? "no-ig"}`
+              : `Similar name to existing influencer "${bestCandidate.ex.name}" (@${bestCandidate.ex.handle ?? "no-ig"})`;
+          }
+        }
+
+        // Also check within-file repeated normalized name (when no handle matched earlier)
+        if (!potentialMatch && fileSeenName.has(incCompact)) {
+          const prevMatches = fileSeenName.get(incCompact)!;
+          const prevSameCity = normalized.city
+            ? prevMatches.find((p) => citiesMatch(normalized.city, p.city))
+            : prevMatches[0];
+          const hit = prevSameCity ?? (prevMatches.length > 0 && incCompact.length >= 4 ? prevMatches[0] : undefined);
+          if (hit) {
+            duplicateOfRow = hit.rowNumber;
+            potentialReason = normalized.city && prevSameCity
+              ? `Same name & city (${normalized.city}) as row ${hit.rowNumber} in file`
+              : `Same name as row ${hit.rowNumber} in file`;
+          }
         }
       }
     }
 
     if (normalized.email) fileSeenEmail.set(normalized.email.toLowerCase(), rowNumber);
     if (normalized.phone) fileSeenPhone.set(normalized.phone, rowNumber);
+    if (normalized.name) {
+      const k = normalizeCompactText(normalized.name);
+      if (k.length >= 2) {
+        const list = fileSeenName.get(k);
+        if (list) list.push({ rowNumber, city: normalized.city });
+        else fileSeenName.set(k, [{ rowNumber, city: normalized.city }]);
+      }
+    }
 
     if (potentialMatch || potentialReason) {
       analyzed.push({

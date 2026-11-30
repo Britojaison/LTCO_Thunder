@@ -25,6 +25,7 @@ export async function POST(request: NextRequest) {
       mapping?: ColumnMappingRecord;
       excludedRowNumbers?: number[];
       rowOverrides?: Record<number, Record<string, string>>;
+      confirmedDuplicateMatches?: Record<number, string>;
     };
 
     const result = await executeImportJob(db, workspace.id, user.id, user.email, {
@@ -43,6 +44,7 @@ export async function POST(request: NextRequest) {
       mapping: body.mapping ?? {},
       excludedRowNumbers: body.excludedRowNumbers ?? [],
       rowOverrides: body.rowOverrides,
+      confirmedDuplicateMatches: body.confirmedDuplicateMatches,
     });
 
     return NextResponse.json(result);

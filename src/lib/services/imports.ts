@@ -140,6 +140,34 @@ export async function loadExistingInfluencersForDedupe(
     all.push(...batch);
     if (batch.length < pageSize) break;
   }
+
+  try {
+    const [{ data: deals, error: dErr }, { data: posts, error: pErr }] = await Promise.all([
+      db.from("deals_thunder").select("id, influencer_id").eq("workspace_id", workspaceId).is("deleted_at", null),
+      db.from("posts_thunder").select("deal_id, url").eq("workspace_id", workspaceId).is("deleted_at", null),
+    ]);
+    if (!dErr && !pErr && Array.isArray(deals) && Array.isArray(posts)) {
+      const dealToInf = new Map<string, string>();
+      for (const d of deals as { id: string; influencer_id: string }[]) {
+        if (d.id && d.influencer_id) dealToInf.set(d.id, d.influencer_id);
+      }
+      const urlsByInf = new Map<string, string[]>();
+      for (const p of posts as { deal_id: string; url: string }[]) {
+        const infId = dealToInf.get(p.deal_id);
+        if (!infId || !p.url) continue;
+        const list = urlsByInf.get(infId);
+        if (list) list.push(p.url);
+        else urlsByInf.set(infId, [p.url]);
+      }
+      for (const snap of all) {
+        const extra = urlsByInf.get(snap.id);
+        if (extra && extra.length > 0) snap.known_post_urls = extra;
+      }
+    }
+  } catch {
+    // Graceful fallback if deals/posts tables are unavailable in test mocks
+  }
+
   return all;
 }
 
@@ -272,6 +300,8 @@ export interface ExecuteImportInput {
   excludedRowNumbers?: number[];
   /** Optional user-approved manual overrides per rowNumber (from editable preview table) */
   rowOverrides?: Record<number, Record<string, string>>;
+  /** Optional user-confirmed existing influencer IDs per rowNumber for potential duplicates */
+  confirmedDuplicateMatches?: Record<number, string>;
 }
 
 export interface ImportExecutionResult {
@@ -522,18 +552,27 @@ export async function executeImportJob(
       continue;
     }
 
-    // Existing match (or potential duplicate that only gets created as new unless explicitly matched)
-    const isMatchedExisting = row.classification === "existing" && row.matchedInfluencerId;
+    // Existing match (or user-confirmed potential duplicate match linked to an existing influencer)
+    const confirmedMatchId = input.confirmedDuplicateMatches?.[row.rowNumber];
+    const resolvedMatchId =
+      row.classification === "existing"
+        ? row.matchedInfluencerId
+        : row.classification === "potential_duplicate" &&
+            confirmedMatchId &&
+            existingById.has(confirmedMatchId)
+          ? confirmedMatchId
+          : null;
+    const isMatchedExisting = Boolean(resolvedMatchId);
 
-    if (isMatchedExisting) {
-      const existingSnap = existingById.get(row.matchedInfluencerId!);
+    if (isMatchedExisting && resolvedMatchId) {
+      const existingSnap = existingById.get(resolvedMatchId);
       if (!existingSnap || input.duplicateStrategy === "skip") {
         skipped++;
         rowResultsBuffer.push({
           workspace_id: workspaceId,
           import_job_id: jobId,
           row_number: row.rowNumber,
-          influencer_id: row.matchedInfluencerId,
+          influencer_id: resolvedMatchId,
           action: "skipped",
           status: "existing_skipped",
           handle: row.normalized.handle,
