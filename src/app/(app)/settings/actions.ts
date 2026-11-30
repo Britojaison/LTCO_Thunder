@@ -1,8 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { requireWorkspace } from "@/lib/auth";
-import { env } from "@/lib/env";
+import { requireWorkspace, getSiteOrigin } from "@/lib/auth";
 import { ServiceError } from "@/lib/services/errors";
 import { createInvite, revokeInvite, removeMember, updateMyName, updateBranding } from "@/lib/services/team";
 
@@ -13,9 +12,10 @@ export async function inviteAction(_: State, form: FormData): Promise<State> {
   const { db, workspace, user } = await requireWorkspace();
   try {
     const token = await createInvite(db, workspace.id, user.id, form.get("email"));
+    const siteOrigin = await getSiteOrigin();
     refresh();
     const email = String(form.get("email")).trim().toLowerCase();
-    return { ok: `Invite ready for ${email}`, email, link: `${env.NEXT_PUBLIC_SITE_URL}/invite/${token}` };
+    return { ok: `Invite ready for ${email}`, email, link: `${siteOrigin}/invite/${token}` };
   } catch (e) {
     return { error: message(e) };
   }

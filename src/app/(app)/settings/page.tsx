@@ -1,6 +1,5 @@
 import { Suspense } from "react";
-import { requireWorkspace } from "@/lib/auth";
-import { env } from "@/lib/env";
+import { requireWorkspace, getSiteOrigin } from "@/lib/auth";
 import { getBranding, listMembers, listOpenInvites, teamHistory, PRESET_COLORS } from "@/lib/services/team";
 import { dateTimeIN } from "@/lib/format";
 import { signedUrls } from "@/lib/services/storage";
@@ -21,13 +20,13 @@ export default function SettingsPage() {
 
 async function Settings() {
   const { db, workspace, user } = await requireWorkspace();
-  const [branding, members, invites, history] = await Promise.all([
-    getBranding(db, workspace.id), listMembers(db, workspace.id), listOpenInvites(db, workspace.id), teamHistory(db, workspace.id),
+  const [branding, members, invites, history, siteOrigin] = await Promise.all([
+    getBranding(db, workspace.id), listMembers(db, workspace.id), listOpenInvites(db, workspace.id), teamHistory(db, workspace.id), getSiteOrigin(),
   ]);
   const urls = await signedUrls(db, [branding.logo_path]);
   return (
     <>
-      <TeamSection members={members} invites={invites} me={user.id} siteUrl={env.NEXT_PUBLIC_SITE_URL} agency={branding.name} />
+      <TeamSection members={members} invites={invites} me={user.id} siteUrl={siteOrigin} agency={branding.name} />
       <Card title="Team history">
         {history.length === 0 ? <p className="text-sm text-zinc-500">No changes yet.</p> : (
           <ol className="space-y-1.5 text-sm">

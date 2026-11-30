@@ -1,6 +1,7 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { env } from "@/lib/env";
 import { createClient, type Db } from "@/lib/supabase/server";
 import { listMyWorkspaces, type WorkspaceSummary } from "@/lib/services/workspaces";
 
@@ -30,4 +31,30 @@ export async function requireWorkspace(): Promise<WorkspaceContext> {
   const wanted = (await cookies()).get(ACTIVE_WS_COOKIE)?.value;
   const workspace = workspaces.find((w) => w.id === wanted) ?? workspaces[0];
   return { db, user, workspace, workspaces };
+}
+
+const isLocalHostOrUrl = (url: string) =>
+  /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:|\/|$)/i.test(url);
+
+/**
+ * Resolves the external site origin for auth redirects and invite/registration links.
+ * Prefers a non-local NEXT_PUBLIC_SITE_URL, otherwise derives it from request headers
+ * so non-Vercel deployments (e.g. Hostinger/VPS) don't fall back to localhost.
+ */
+export async function getSiteOrigin(): Promise<string> {
+  if (process.env.NEXT_PUBLIC_SITE_URL && !isLocalHostOrUrl(env.NEXT_PUBLIC_SITE_URL)) {
+    return env.NEXT_PUBLIC_SITE_URL;
+  }
+  const h = await headers();
+  const forwardedHost = h.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const host = forwardedHost || h.get("host")?.trim();
+  if (host && !isLocalHostOrUrl(`http://${host}`)) {
+    const proto = h.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
+    return `${proto}://${host}`;
+  }
+  const originHeader = h.get("origin")?.trim();
+  if (originHeader && !isLocalHostOrUrl(originHeader)) {
+    return originHeader.replace(/\/+$/, "");
+  }
+  return env.NEXT_PUBLIC_SITE_URL;
 }

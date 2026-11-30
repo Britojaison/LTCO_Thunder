@@ -2,8 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { getSiteOrigin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { env } from "@/lib/env";
 
 export type AuthState = { error?: string; message?: string };
 
@@ -32,11 +32,12 @@ export async function signUp(_: AuthState, form: FormData): Promise<AuthState> {
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const db = await createClient();
+  const siteOrigin = await getSiteOrigin();
   const requested = safeNext(form.get("next"));
   const next = requested === "/" ? "/onboarding" : requested; // invite links come back here after sign-up
   const { data, error } = await db.auth.signUp({
     ...parsed.data,
-    options: { emailRedirectTo: `${env.NEXT_PUBLIC_SITE_URL}/auth/callback?next=${encodeURIComponent(next)}` },
+    options: { emailRedirectTo: `${siteOrigin}/auth/callback?next=${encodeURIComponent(next)}` },
   });
   if (error) return { error: error.message };
   if (!data.session) return { message: "Check your email to confirm your account, then use the link in that email." };
@@ -45,10 +46,11 @@ export async function signUp(_: AuthState, form: FormData): Promise<AuthState> {
 
 export async function signInWithGoogle(form: FormData) {
   const db = await createClient();
+  const siteOrigin = await getSiteOrigin();
   const next = safeNext(form.get("next"));
   const { data, error } = await db.auth.signInWithOAuth({
     provider: "google",
-    options: { redirectTo: `${env.NEXT_PUBLIC_SITE_URL}/auth/callback?next=${encodeURIComponent(next)}` },
+    options: { redirectTo: `${siteOrigin}/auth/callback?next=${encodeURIComponent(next)}` },
   });
   if (error || !data.url) redirect("/login?error=google");
   redirect(data.url);

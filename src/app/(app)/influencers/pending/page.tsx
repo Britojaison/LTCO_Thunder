@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { requireWorkspace } from "@/lib/auth";
+import { requireWorkspace, getSiteOrigin } from "@/lib/auth";
 import { listPending } from "@/lib/services/influencers";
 import { getFormToken } from "@/lib/services/workspaces";
-import { env } from "@/lib/env";
 import { btnPrimary, btnSecondary, Card } from "@/components/ui";
 import { cap, dateIN } from "@/lib/format";
 import { approvePendingAction, rejectPendingAction } from "../actions";
@@ -26,8 +25,8 @@ type Payload = Record<string, string | string[] | boolean | undefined>;
 
 async function Queue() {
   const { db, workspace } = await requireWorkspace();
-  const [items, token] = await Promise.all([listPending(db, workspace.id), getFormToken(db, workspace.id)]);
-  const link = `${env.NEXT_PUBLIC_SITE_URL}/register/${token}`;
+  const [items, token, siteOrigin] = await Promise.all([listPending(db, workspace.id), getFormToken(db, workspace.id), getSiteOrigin()]);
+  const link = `${siteOrigin}/register/${token}`;
   const show = (v: unknown) => (Array.isArray(v) ? v.map((x) => cap(String(x))).join(", ") : v === true ? "Yes" : v ? String(v) : "–");
 
   return (
