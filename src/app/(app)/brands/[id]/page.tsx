@@ -48,6 +48,7 @@ async function Brand({ params }: { params: PageProps<"/brands/[id]">["params"] }
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href={`/campaigns/new?brand=${id}`} className={btnPrimary}>New campaign</Link>
+          <Link href={`/brands/${id}/report`} className={btnSecondary}>Client report</Link>
           <Link href={`/brands/${id}/edit`} className={btnSecondary}>Edit</Link>
           <ConfirmButton label="Delete" confirmText="Delete this brand?" action={deleteBrandAction.bind(null, id)} />
         </div>

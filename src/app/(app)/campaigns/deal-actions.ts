@@ -10,7 +10,7 @@ import {
   createDealUpload, attachDealFile, detachDealFile,
 } from "@/lib/services/deals";
 import { refreshPostsFromInstagram, type RefreshResult } from "@/lib/services/instagram";
-import { addPost, deletePost, saveSnapshot, deleteSnapshot, createScreenshotUpload } from "@/lib/services/posts";
+import { addPost, deletePost, saveSnapshot, deleteSnapshot, createScreenshotUpload, updatePostThumbnail } from "@/lib/services/posts";
 
 export type FormState = { error?: string; ok?: string; values?: Record<string, string | string[]> };
 const message = (e: unknown) => (e instanceof ServiceError ? e.message : "Something went wrong. Please try again.");
@@ -102,15 +102,37 @@ export async function removeFileAction(dealId: string, kind: string): Promise<{ 
 
 // ── Posts and metrics ────────────────────────────────────────
 
+function thumbnailFields(form: FormData) {
+  const file = form.get("thumbnailFile");
+  return {
+    file: file instanceof File && file.size > 0 ? file : null,
+    url: String(form.get("thumbnailUrl") ?? ""),
+    remove: form.get("removeThumbnail") === "on",
+  };
+}
+
 export async function addPostAction(dealId: string, _: FormState, form: FormData): Promise<FormState> {
   const { db, workspace, user } = await requireWorkspace();
   try {
-    await addPost(db, workspace.id, user.id, dealId, formToObject(form));
+    await addPost(db, workspace.id, user.id, dealId, formToObject(form), thumbnailFields(form));
   } catch (e) {
-    return { error: message(e), values: formToDefaults(form) };
+    const values = formToDefaults(form);
+    delete values.thumbnailFile;
+    return { error: message(e), values };
   }
   refresh();
   return { ok: "Post added" };
+}
+
+export async function updatePostThumbnailAction(postId: string, _: FormState, form: FormData): Promise<FormState> {
+  const { db, workspace } = await requireWorkspace();
+  try {
+    await updatePostThumbnail(db, workspace.id, postId, thumbnailFields(form));
+  } catch (e) {
+    return { error: message(e), values: { thumbnailUrl: String(form.get("thumbnailUrl") ?? "") } };
+  }
+  refresh();
+  return { ok: "Thumbnail saved" };
 }
 
 export async function deletePostAction(postId: string): Promise<{ error?: string }> {

@@ -20,7 +20,7 @@ export function instagramEnabled() {
 
 type GraphMedia = {
   id: string; permalink?: string; timestamp?: string; like_count?: number; comments_count?: number; view_count?: number; reposts_count?: number;
-  media_type?: string; media_product_type?: string;
+  media_type?: string; media_product_type?: string; thumbnail_url?: string;
 };
 type Discovery = {
   username: string; name?: string; biography?: string; followers_count?: number; media_count?: number;
@@ -43,7 +43,7 @@ async function discover(handle: string, mediaFields: string): Promise<Discovery>
   }
 }
 
-async function discoverOnce(handle: string, mediaFields: string): Promise<Discovery> {
+async function discoverOnce(handle: string, mediaFields: string, signal = AbortSignal.timeout(15000)): Promise<Discovery> {
   if (!instagramEnabled()) throw new ServiceError("Instagram lookup isn't set up. Add META_ACCESS_TOKEN and META_IG_USER_ID to the environment variables (.env.local, or Vercel → Settings → Environment Variables).", "validation");
   const h = normalizeHandle(handle);
   if (!/^[a-z0-9._]{1,30}$/.test(h)) throw new ServiceError("Enter a valid Instagram handle.", "validation");
@@ -51,7 +51,7 @@ async function discoverOnce(handle: string, mediaFields: string): Promise<Discov
   const url = `https://graph.facebook.com/${VERSION()}/${process.env.META_IG_USER_ID}?fields=${encodeURIComponent(fields)}`;
   let res: Response;
   try {
-    res = await fetch(url, { headers: { Authorization: `Bearer ${process.env.META_ACCESS_TOKEN}` }, cache: "no-store", signal: AbortSignal.timeout(15000) });
+    res = await fetch(url, { headers: { Authorization: `Bearer ${process.env.META_ACCESS_TOKEN}` }, cache: "no-store", redirect: "error", signal });
   } catch {
     throw new ServiceError("Couldn't reach Instagram. Try again in a minute.");
   }
@@ -120,6 +120,12 @@ export function shortcode(url: string) {
 }
 
 const MEDIA = "like_count,comments_count,view_count,timestamp,permalink,reposts_count";
+
+export async function discoverReelThumbnail(handle: string, code: string) {
+  if (!instagramEnabled()) return;
+  const discovery = await discoverOnce(handle, "media.limit(50){permalink,thumbnail_url}", AbortSignal.timeout(3500));
+  return discovery.media?.data.find((m) => m.permalink && shortcode(m.permalink) === code)?.thumbnail_url;
+}
 const MAX_PAGES = 6; // 6 × 50 = the influencer's latest 300 posts
 
 /** Finds the given posts in a creator's feed and returns likes and comments by shortcode. */

@@ -5,6 +5,10 @@ export class ServiceError extends Error {
   }
 }
 
+export function isMissingColumn(error: { code?: string; message: string } | null, column: string) {
+  return (error?.code === "PGRST204" || error?.code === "42703") && error.message.includes(column);
+}
+
 export function fromDb(error: { message: string; code?: string } | null, context: string): never | void {
   if (!error) return;
   if (error.code === "42501") throw new ServiceError(error.message || "You don't have access to this.", "forbidden");

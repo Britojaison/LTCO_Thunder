@@ -1,7 +1,8 @@
 import { z } from "zod";
 import type { Db } from "@/lib/supabase/server";
-import { ServiceError, fromDb } from "./errors";
+import { ServiceError, fromDb, isMissingColumn } from "./errors";
 import { uploadImage } from "./storage";
+import { brandReportTemplateSchema, defaultBrandReportTemplate } from "./brand-report-config";
 
 /** Brand services. Plain functions, no Next.js imports. */
 
@@ -63,7 +64,24 @@ export async function getBrand(db: Db, workspaceId: string, id: string) {
   return {
     id: data.id as string, name: data.name as string, category: data.category as string | null,
     logo_path: data.logo_path as string | null, competitor_brands: (data.competitor_brands ?? []) as string[], client_contacts,
+    reportTemplate: brandReportTemplateSchema.safeParse(data.report_template).data ?? defaultBrandReportTemplate(),
+    canSaveReportTemplate: "report_template" in data,
   };
+}
+
+export async function saveBrandReportTemplate(db: Db, workspaceId: string, brandId: string, input: unknown) {
+  if (!z.uuid().safeParse(brandId).success) throw new ServiceError("Brand not found", "not_found");
+  const parsed = brandReportTemplateSchema.nullable().safeParse(input);
+  if (!parsed.success) throw new ServiceError(parsed.error.issues[0].message, "validation");
+
+  const { data, error } = await db.from("brands_thunder").update({ report_template: parsed.data })
+    .eq("workspace_id", workspaceId).eq("id", brandId).is("deleted_at", null).select("id").maybeSingle();
+  if (isMissingColumn(error, "report_template")) {
+    throw new ServiceError("Apply database migration 20261130000020 to save report templates.", "validation");
+  }
+  fromDb(error, "Saving report template");
+  if (!data) throw new ServiceError("Brand not found or you cannot edit it.", "not_found");
+  return parsed.data ?? defaultBrandReportTemplate();
 }
 
 async function nameTaken(db: Db, workspaceId: string, name: string, exceptId?: string) {

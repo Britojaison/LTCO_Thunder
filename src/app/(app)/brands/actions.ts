@@ -1,10 +1,12 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { requireWorkspace } from "@/lib/auth";
 import { formToDefaults, formToObject } from "@/lib/form";
 import { ServiceError } from "@/lib/services/errors";
-import { createBrand, updateBrand, deleteBrand } from "@/lib/services/brands";
+import { createBrand, updateBrand, deleteBrand, saveBrandReportTemplate } from "@/lib/services/brands";
+import type { BrandReportTemplate } from "@/lib/services/brand-report-config";
 
 export type FormState = { error?: string; values?: Record<string, string | string[]> };
 const message = (e: unknown) => (e instanceof ServiceError ? e.message : "Something went wrong. Please try again.");
@@ -53,4 +55,15 @@ export async function deleteBrandAction(id: string): Promise<{ error?: string }>
     return { error: message(e) };
   }
   redirect("/brands");
+}
+
+export async function saveBrandReportTemplateAction(id: string, template: BrandReportTemplate | null) {
+  const { db, workspace } = await requireWorkspace();
+  try {
+    const saved = await saveBrandReportTemplate(db, workspace.id, id, template);
+    revalidatePath(`/brands/${id}/report`);
+    return { saved };
+  } catch (e) {
+    return { error: message(e) };
+  }
 }

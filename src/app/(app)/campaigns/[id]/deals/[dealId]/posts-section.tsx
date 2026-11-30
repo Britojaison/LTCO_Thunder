@@ -6,6 +6,9 @@ import { cap, compact, dateIN } from "@/lib/format";
 import { AddPostForm } from "./add-post-form";
 import { RefreshPostsButton } from "@/components/instagram";
 import { SnapshotForm, DeletePostButton, DeleteSnapshotButton } from "./snapshot-form";
+import { EditThumbnailForm } from "./thumbnail-fields";
+import { ReelThumbnail } from "@/components/report/reel-thumbnail";
+import { instagramPostLink } from "@/lib/reel-links";
 
 const POINTS = ["24h", "7d", "30d"] as const;
 const n = (v: number | null | undefined) => (v === null || v === undefined ? "–" : compact(v));
@@ -17,8 +20,9 @@ function nextPoint(post: Post) {
   return due.find((p) => !post.snapshots.some((s) => s.snapshot_point === p)) ?? due.at(-1) ?? "24h";
 }
 
-export function PostsSection({ dealId, posts, clientPrice, payout, shotUrls }: {
+export function PostsSection({ dealId, posts, clientPrice, payout, shotUrls, creatorHandle, creatorName }: {
   dealId: string; posts: Post[]; clientPrice: number | null; payout: number | null; shotUrls: Record<string, string>;
+  creatorHandle?: string; creatorName?: string;
 }) {
   const latest = posts.map(latestSnapshot).filter(Boolean) as Snapshot[];
   const total = sumMetrics(latest);
@@ -50,6 +54,8 @@ export function PostsSection({ dealId, posts, clientPrice, payout, shotUrls }: {
           const adhoc = p.snapshots.filter((s) => s.snapshot_point === "adhoc").at(-1);
           const cols = [...POINTS.map((pt) => ({ label: pt, s: byPoint[pt] as Snapshot | undefined })), ...(adhoc ? [{ label: "Latest", s: adhoc }] : [])];
           const shots = p.snapshots.flatMap((s) => s.screenshot_paths ?? []);
+          const reel = p.format === "reel" || instagramPostLink(p.url)?.permalink.includes("/reel/");
+          const cover = (p.thumbnail_path ? shotUrls[p.thumbnail_path] : undefined) ?? p.thumbnailUrl;
           return (
             <article key={p.id} className="rounded-lg border border-zinc-200 p-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -59,6 +65,15 @@ export function PostsSection({ dealId, posts, clientPrice, payout, shotUrls }: {
                 </div>
                 <DeletePostButton postId={p.id} />
               </div>
+              {reel && (
+                <div className="mb-3 flex flex-wrap items-start gap-4">
+                  <ReelThumbnail src={cover} creator={creatorName ?? ""} handle={creatorHandle ?? ""} className="w-16" />
+                  <div className="min-w-0 flex-1">
+                    <EditThumbnailForm postId={p.id} url={p.url} creatorHandle={creatorHandle} thumbnailUrl={p.thumbnailUrl}
+                      hasThumbnail={Boolean(p.thumbnail_path || p.thumbnailUrl)} />
+                  </div>
+                </div>
+              )}
               <div className="mt-2 overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead className="text-left text-zinc-500">
@@ -110,7 +125,7 @@ export function PostsSection({ dealId, posts, clientPrice, payout, shotUrls }: {
       </div>
 
       <div className="mt-4 flex flex-wrap items-start justify-between gap-3">
-        <AddPostForm dealId={dealId} startOpen={posts.length === 0} />
+        <AddPostForm dealId={dealId} startOpen={posts.length === 0} creatorHandle={creatorHandle} />
         {posts.length > 0 && <RefreshPostsButton dealId={dealId} />}
       </div>
     </Card>
