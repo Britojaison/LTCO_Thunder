@@ -75,6 +75,7 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
             </AutoSubmitSelect>
           </form>
           <Link href={`/campaigns/${id}/add`} className={`${toolbarButton} bg-[#ff5a1f] px-4 text-white hover:bg-[#e64a13]`}>Add influencers</Link>
+          <Link href={`/campaigns/${id}/report`} className={toolbarSecondary}>Client report</Link>
           <Link href={`/campaigns/${id}/edit`} className={toolbarSecondary}>Edit</Link>
         </div>
       </div>

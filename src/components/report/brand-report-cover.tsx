@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { CampaignReportContent } from "@/lib/services/brand-report-config";
 import type { BrandReportCampaign } from "@/lib/services/brand-reports";
 import { engagements } from "@/lib/services/metrics";
-import { formatReportNumber as number, type BrandReportData, type getReelPerformance } from "./report-presentation";
+import { BRAND_OVERALL_ID, formatReportNumber as number, type BrandReportData, type getReelPerformance } from "./report-presentation";
 
 type Performance = ReturnType<typeof getReelPerformance>;
 
@@ -53,13 +53,18 @@ export function BrandReportCover({ data, campaign, content, performance }: {
     ["Shares", number(totals.shares)],
     ["Saves", number(totals.saves)],
   ];
+  const isOverall = campaign.id === BRAND_OVERALL_ID;
   const eventLabel = content.eventLabel.trim();
   const year = (campaign.startDate ?? campaign.endDate ?? reels.find((reel) => reel.postedAt)?.postedAt)?.slice(0, 4);
-  const eventName = campaign.name.replace(/\s+(?:influencer\s+)?campaign$/i, "") || campaign.name;
+  const eventName = isOverall
+    ? `${data.campaigns.length} ${data.campaigns.length === 1 ? "Campaign" : "Campaigns"}`
+    : (campaign.name.replace(/\s+(?:influencer\s+)?campaign$/i, "") || campaign.name);
   const event = `${eventName}${year && !eventName.includes(year) ? ` ${year}` : ""}`;
   const kicker = eventLabel === "Instagram Reels" ? `${event} · ${eventLabel}` : eventLabel;
   const campaignTitle = content.reportTitle.trim() ||
-    (/\bcampaign\b/i.test(campaign.name) ? campaign.name : `${campaign.name} Influencer Campaign`);
+    (isOverall
+      ? "Overall Influencer Report"
+      : (/\bcampaign\b/i.test(campaign.name) ? campaign.name : `${campaign.name} Influencer Campaign`));
   const customSummary = content.summaryText.trim().split(/\r?\n/).map((line) =>
     line.trim().replace(/^(?:[-*•]|\d+[.)])\s+/, ""),
   ).filter(Boolean);
@@ -68,34 +73,55 @@ export function BrandReportCover({ data, campaign, content, performance }: {
   return (
     <>
       <header data-report-section="header" className="print-keep-together">
-        {kicker && <p className="mb-2 text-[10px] leading-4 font-semibold tracking-[.26em] text-[#ffcf69] uppercase">{kicker}</p>}
-        <h1 className="text-[35px] leading-[1.06] font-bold tracking-tight text-white">
+        {kicker && (
+          <p style={{ color: "var(--report-secondary)" }} className="mb-2 text-[10px] leading-4 font-semibold tracking-[.26em] uppercase">
+            {kicker}
+          </p>
+        )}
+        <h1 style={{ color: "var(--report-secondary)" }} className="text-[35px] leading-[1.06] font-bold tracking-tight">
           <span className="block">{data.brandName}</span>
           <span className="block">{campaignTitle}</span>
         </h1>
-        <p className="mt-1.5 text-[13px] leading-5 text-[#fff2f2]">{content.subtitle.trim() || "Campaign performance report"}</p>
+        <p style={{ color: "var(--report-font)", opacity: 0.85 }} className="mt-1.5 text-[13px] leading-5">
+          {content.subtitle.trim() || "Campaign performance report"}
+        </p>
       </header>
       {sections.kpiGrid && (
         <section data-report-section="kpis" aria-label="KPI summary" className="print-keep-together">
           <dl className="grid grid-cols-3 gap-2">
             {stats.map(([label, value]) => (
-              <div key={label} className="flex min-h-[69px] flex-col justify-center rounded-[10px] border border-[#d8a14d]/70 bg-white/15 px-3 py-2.5">
-                <dt className="order-2 text-[10px] leading-3 tracking-[.07em] text-[#fff4f4] uppercase">{label}</dt>
-                <dd className="text-[28px] leading-[1.04] font-bold tabular-nums text-white">{value}</dd>
+              <div
+                key={label}
+                style={{
+                  borderColor: "color-mix(in srgb, var(--report-secondary) 35%, transparent)",
+                  backgroundColor: "color-mix(in srgb, var(--report-font) 4%, transparent)",
+                }}
+                className="flex min-h-[69px] flex-col justify-center rounded-[10px] border px-3 py-2.5"
+              >
+                <dt style={{ color: "var(--report-font)", opacity: 0.8 }} className="order-2 text-[10px] leading-3 tracking-[.07em] uppercase">{label}</dt>
+                <dd style={{ color: "var(--report-font)" }} className="text-[28px] leading-[1.04] font-bold tabular-nums">{value}</dd>
               </div>
             ))}
           </dl>
         </section>
       )}
       {sections.campaignSummary && (
-        <section data-report-section="summary" className="min-h-[144px] rounded-xl bg-white p-3.5 text-[#2f2020]">
-          <h2 className="mb-1 text-[14px] leading-5 font-bold text-[#8f1d2c]">Campaign summary</h2>
+        <section
+          data-report-section="summary"
+          style={{
+            backgroundColor: "color-mix(in srgb, var(--report-font) 4%, var(--report-primary))",
+            border: "1px solid color-mix(in srgb, var(--report-font) 14%, transparent)",
+            color: "var(--report-font)",
+          }}
+          className="min-h-[144px] rounded-xl p-3.5"
+        >
+          <h2 style={{ color: "var(--report-secondary)" }} className="mb-1 text-[14px] leading-5 font-bold">Campaign summary</h2>
           <ul data-report-flow className="list-disc space-y-1 pl-4 text-[11.5px] leading-[1.4]">
             {bullets.map((bullet, index) => <li key={index}>{bullet}</li>)}
           </ul>
         </section>
       )}
-      <p data-report-section="source" className="text-[10px] leading-[1.25] text-[#fff2f2]">
+      <p data-report-section="source" style={{ color: "var(--report-font)", opacity: 0.8 }} className="text-[10px] leading-[1.25]">
         Source: Latest recorded Instagram metrics and creator Insights. Engagements = likes + comments + reposts + shares + saves. A dash indicates unavailable data.
       </p>
     </>

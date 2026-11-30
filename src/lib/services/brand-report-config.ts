@@ -4,6 +4,12 @@ const campaignId = z.union([z.literal(""), z.uuid()]).default("");
 const title = z.string().max(120).default("");
 const narrative = z.string().max(2000).default("");
 const items = z.array(z.string().max(500)).max(15).default([]);
+const hexColor = (fallback: string) =>
+  z.string().trim().regex(/^#[0-9a-fA-F]{6}$/).catch(fallback).default(fallback);
+
+export const DEFAULT_PRIMARY_COLOR = "#ffffff";
+export const DEFAULT_SECONDARY_COLOR = "#8f1d2c";
+export const DEFAULT_FONT_COLOR = "#1e293b";
 export const REPORT_SECTIONS = {
   kpiGrid: "KPI grid",
   campaignSummary: "Campaign summary",
@@ -51,6 +57,10 @@ export type BrandReportLayout = "performance_deck" | "tabular";
 
 export const brandReportTemplateSchema = z.object({
   campaignId: campaignId.optional(),
+  primaryColor: hexColor(DEFAULT_PRIMARY_COLOR).optional(),
+  secondaryColor: hexColor(DEFAULT_SECONDARY_COLOR).optional(),
+  fontColor: hexColor(DEFAULT_FONT_COLOR).optional(),
+  overall: campaignContent.optional(),
   reports: z.record(z.uuid(), campaignContent).optional(),
   unassignedDraft: campaignContent.optional(),
   layout: z.enum(["unified", "tabular", "performance_deck"]).optional(),
@@ -59,8 +69,20 @@ export const brandReportTemplateSchema = z.object({
   tabular: z.object({ reportTitle: title, customNote: narrative }).optional(),
 }).transform((stored) => {
   const layout: BrandReportLayout = stored.layout === "tabular" ? "tabular" : "performance_deck";
-  if (stored.reports) {
-    return { layout, campaignId: stored.campaignId ?? "", reports: stored.reports, unassignedDraft: stored.unassignedDraft };
+  const primaryColor = stored.primaryColor ?? DEFAULT_PRIMARY_COLOR;
+  const secondaryColor = stored.secondaryColor ?? DEFAULT_SECONDARY_COLOR;
+  const fontColor = stored.fontColor ?? DEFAULT_FONT_COLOR;
+  if (stored.reports || stored.overall) {
+    return {
+      layout,
+      primaryColor,
+      secondaryColor,
+      fontColor,
+      campaignId: stored.campaignId ?? "",
+      overall: stored.overall,
+      reports: stored.reports ?? {},
+      unassignedDraft: stored.unassignedDraft,
+    };
   }
   const deck = stored.performance_deck;
   const unified = stored.unified;
@@ -94,7 +116,11 @@ export const brandReportTemplateSchema = z.object({
   }
   return {
     layout,
+    primaryColor,
+    secondaryColor,
+    fontColor,
     campaignId: candidates.find((candidate) => candidate?.campaignId)?.campaignId ?? "",
+    overall: undefined as CampaignReportContent | undefined,
     reports,
     unassignedDraft: unassignedDraft ?? tabularDraft,
   };

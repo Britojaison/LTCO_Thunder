@@ -27,6 +27,7 @@ export function CampaignTable({ campaigns, showBrand = true }: { campaigns: Row[
             <th className="p-2 text-right">Cost to agency</th>
             <th className="p-2 text-right">Profit</th>
             <th className="p-2 text-right">Profit %</th>
+            <th className="p-2 text-right">Report</th>
           </tr>
         </thead>
         <tbody>
@@ -53,6 +54,11 @@ export function CampaignTable({ campaigns, showBrand = true }: { campaigns: Row[
                   <td className="p-2 text-right tabular-nums">{c.fin.profit_pct === null ? "–" : `${c.fin.profit_pct}%`}</td>
                 </>
               )}
+              <td className="whitespace-nowrap p-2 text-right">
+                <Link href={`/campaigns/${c.id}/report`} className="text-xs font-medium text-[#f97316] hover:underline">
+                  Client report
+                </Link>
+              </td>
             </tr>
           ))}
         </tbody>
@@ -68,6 +74,7 @@ export function CampaignTable({ campaigns, showBrand = true }: { campaigns: Row[
                 {total.missing > 0 && <div className="text-[11px] font-normal text-amber-700">partial · {total.missing} payout{total.missing > 1 ? "s" : ""} missing</div>}
               </td>
               <td className="p-2 text-right tabular-nums">{pct}</td>
+              <td className="p-2" />
             </tr>
           </tfoot>
         )}

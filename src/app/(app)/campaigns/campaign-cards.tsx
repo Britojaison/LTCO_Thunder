@@ -45,8 +45,7 @@ export function CampaignCard({ c, mix, due, logo, today }: { c: Row; mix: Pipeli
   const f = c.fin;
   const allMissing = f.influencer_count > 0 && f.missing_payout === f.influencer_count;
   return (
-    <Link href={`/campaigns/${c.id}`}
-      className="glass-card glass-interactive group flex flex-col gap-3 p-4">
+    <div className="glass-card glass-interactive group relative flex flex-col gap-3 p-4">
       <div className="flex items-start gap-3">
         {logo
           // eslint-disable-next-line @next/next/no-img-element
@@ -54,7 +53,11 @@ export function CampaignCard({ c, mix, due, logo, today }: { c: Row; mix: Pipeli
           : <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-zinc-100 text-xs font-semibold text-zinc-600">{initials(c.brand)}</span>}
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs text-zinc-500">{c.brand}</p>
-          <h3 className="truncate font-semibold text-[#111827] transition-colors group-hover:text-[#f97316]">{c.name}</h3>
+          <h3 className="truncate font-semibold text-[#111827] transition-colors group-hover:text-[#f97316]">
+            <Link href={`/campaigns/${c.id}`} className="after:absolute after:inset-0">
+              {c.name}
+            </Link>
+          </h3>
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
           <StatusBadge status={c.status} ended={ended} />
@@ -83,7 +86,13 @@ export function CampaignCard({ c, mix, due, logo, today }: { c: Row; mix: Pipeli
                 {f.profit_pct !== null && <span> · {f.profit_pct}%</span>}
                 {f.missing_payout > 0 && <span className="text-amber-700"> · partial</span>}</p>}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="relative z-10 flex items-center gap-2">
+          <Link
+            href={`/campaigns/${c.id}/report`}
+            className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:border-orange-300 hover:text-[#f97316]"
+          >
+            Client report
+          </Link>
           <span title={c.poc ? `POC: ${c.poc}` : "No POC"}
             className={`flex h-7 items-center gap-1.5 rounded-full pl-0.5 pr-2 ${c.poc ? "bg-zinc-100 text-zinc-700" : "bg-amber-50 text-amber-700"}`}>
             <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-semibold ${c.poc ? "bg-zinc-800 text-white" : "bg-amber-200"}`}>{c.poc ? initials(c.poc) : "?"}</span>
@@ -91,6 +100,6 @@ export function CampaignCard({ c, mix, due, logo, today }: { c: Row; mix: Pipeli
           </span>
         </div>
       </div>
-    </Link>
+    </div>
   );
 }

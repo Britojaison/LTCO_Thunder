@@ -10,7 +10,10 @@ import { resolveReelThumbnail } from "@/lib/services/reel-thumbnails";
 import type { Db } from "@/lib/supabase/server";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/services/instagram", () => ({ discoverReelThumbnail: async () => undefined }));
+vi.mock("@/lib/services/instagram", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/services/instagram")>();
+  return { ...actual, discoverReelThumbnail: async () => undefined };
+});
 vi.mock("@/app/(app)/brands/actions", () => ({ saveBrandReportTemplateAction: vi.fn() }));
 
 afterEach(() => vi.unstubAllGlobals());
@@ -100,19 +103,35 @@ describe("brand client reports", () => {
     expect(brandReportTemplateSchema.parse(previous)).toEqual(previous);
   });
 
-  it("restores the Template settings panel and omits the newer design controls", () => {
+  it("restores the Template settings panel, removes Campaign dropdown, and renders color controls", () => {
     const html = renderToStaticMarkup(createElement(BrandReportWorkspace, {
       brandId, data, initialTemplate: defaultBrandReportTemplate(), canSaveTemplate: true,
     }));
     for (const text of [
-      "Template settings", "Layout", "Campaign", "Event label", "Report title", "Subtitle", "Campaign summary text",
+      "Template settings", "Layout", "Primary color", "Secondary color", "Font color",
+      "Event label", "Report title", "Subtitle", "Campaign summary text",
       "Sections", ...Object.values(REPORT_SECTIONS), "Highlights", "Next steps", "Creator notes", "Choose a creator",
       "Save template", "Reset to default",
     ]) expect(html).toContain(text);
+    expect(html).not.toContain(">Campaign<");
+    expect(html.match(/type="color"/g)).toHaveLength(3);
     expect(html.match(/type="checkbox"/g)).toHaveLength(6);
     expect(html.match(/>Add item</g)).toHaveLength(2);
     expect(html).toContain("Print / Save PDF");
+    expect(html).toContain("Aggregated across 2 campaigns for Milky Mist");
     expect(html).not.toMatch(/Theme &amp; Color|Report appearance|Font Family|Reel-by-Reel Display|Add page|section order/);
+
+    const scopedHtml = renderToStaticMarkup(createElement(BrandReportWorkspace, {
+      brandId,
+      campaignId: brandId,
+      data,
+      initialTemplate: defaultBrandReportTemplate(),
+      canSaveTemplate: true,
+    }));
+    expect(scopedHtml).toContain("Scoped to Launch (Milky Mist)");
+    expect(scopedHtml).toContain("Launch Influencer Campaign");
+    expect(scopedHtml).not.toContain("Other campaign");
+    expect(scopedHtml).not.toMatch(/NUMBERS FROM|COST FIGURES|INFLUENCER DETAILS|Download PDF/);
   });
 
   it("uses the section controls without changing totals when view bars are turned off", () => {
@@ -181,6 +200,18 @@ describe("brand client reports", () => {
     expect(html).toContain("Custom campaign");
     expect(html).toContain("Custom subtitle");
     expect(html).toContain("<li>First result</li><li>Second result</li>");
+
+    const pongalHtml = renderToStaticMarkup(createElement(BrandReportDocument, {
+      data,
+      campaign: data.campaigns[0],
+      content: { ...defaultCampaignReportContent(), eventLabel: "pongal" },
+      colors: { primaryColor: "#fef3c7", secondaryColor: "#1d4ed8", fontColor: "#0f172a" },
+    }));
+    expect(pongalHtml).toContain(">pongal<");
+    expect(pongalHtml).toContain("Launch Influencer Campaign");
+    expect(pongalHtml).toContain("--report-primary:#fef3c7");
+    expect(pongalHtml).toContain("--report-secondary:#1d4ed8");
+    expect(pongalHtml).toContain("--report-font:#0f172a");
   });
 
   it("uses the compact creator cards in Tabular and indicates metrics that were not reported", () => {
@@ -212,6 +243,65 @@ describe("Instagram thumbnail lookup", () => {
     expect(await resolveReelThumbnail("https://instagram.com/reel/test_1/?igsh=tracking"))
       .toBe("https://scontent.cdninstagram.com/image.jpg?a=1&b=2");
     expect(fetch).toHaveBeenCalledWith("https://www.instagram.com/reel/test_1/", expect.objectContaining({ redirect: "error" }));
+  });
+
+  it("resolves thumbnails from /{META_IG_USER_ID}/media using thumbnail_url or media_url and handles errors gracefully", async () => {
+    const prevToken = process.env.META_ACCESS_TOKEN;
+    const prevUser = process.env.META_IG_USER_ID;
+    process.env.META_ACCESS_TOKEN = "test-meta-token";
+    process.env.META_IG_USER_ID = "17841400000000";
+
+    try {
+      const fetchMock = vi.fn().mockResolvedValueOnce(
+        Response.json({
+          data: [
+            {
+              id: "1",
+              shortcode: "test_meta_1",
+              permalink: "https://www.instagram.com/reel/test_meta_1/",
+              thumbnail_url: "https://scontent.cdninstagram.com/thumb_1.jpg",
+            },
+            {
+              id: "2",
+              shortcode: "test_meta_2",
+              permalink: "https://www.instagram.com/reel/test_meta_2/",
+              media_url: "https://scontent.cdninstagram.com/media_2.jpg",
+            },
+          ],
+        }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      expect(await resolveReelThumbnail("https://www.instagram.com/reel/test_meta_1/"))
+        .toBe("https://scontent.cdninstagram.com/thumb_1.jpg");
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining("/17841400000000/media?fields="),
+        expect.objectContaining({ headers: { Authorization: "Bearer test-meta-token" } }),
+      );
+
+      // Falls back to media_url when thumbnail_url is omitted
+      fetchMock.mockResolvedValueOnce(
+        Response.json({
+          data: [
+            {
+              id: "2",
+              shortcode: "test_meta_2",
+              permalink: "https://www.instagram.com/reel/test_meta_2/",
+              media_url: "https://scontent.cdninstagram.com/media_2.jpg",
+            },
+          ],
+        }),
+      );
+      expect(await resolveReelThumbnail("https://www.instagram.com/reel/test_meta_2/"))
+        .toBe("https://scontent.cdninstagram.com/media_2.jpg");
+
+      // Expired token or API error falls back gracefully without throwing
+      fetchMock.mockResolvedValueOnce(Response.json({ error: { code: 190, message: "Expired" } }, { status: 401 }));
+      fetchMock.mockRejectedValueOnce(new Error("blocked"));
+      expect(await resolveReelThumbnail("https://www.instagram.com/reel/missing_1/")).toBeUndefined();
+    } finally {
+      process.env.META_ACCESS_TOKEN = prevToken;
+      process.env.META_IG_USER_ID = prevUser;
+    }
   });
 
   it("treats blocked pages and network failures as missing thumbnails", async () => {

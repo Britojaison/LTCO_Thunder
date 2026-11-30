@@ -4,6 +4,7 @@ import { httpsImageUrl, instagramPostLink } from "@/lib/reel-links";
 import { memberName, type CampaignStatus, type Member } from "./campaigns";
 import { fromDb } from "./errors";
 import { signedUrls } from "./storage";
+import { resolveMissingReelThumbnails } from "./reel-thumbnails";
 import type { Metrics } from "./metrics";
 
 export type BrandReportCampaign = {
@@ -108,6 +109,16 @@ export async function loadBrandReport(db: Db, workspaceId: string, brandId: stri
         postedAt: row.posted_at,
         metrics: { views, likes, comments, shares, saves, reposts, reach },
       });
+    }
+  }
+
+  const missingThumbnails = await resolveMissingReelThumbnails(reels).catch(() => new Map<string, string>());
+  if (missingThumbnails.size > 0) {
+    for (const reel of reels) {
+      if (!reel.thumbnailUrl) {
+        const found = missingThumbnails.get(reel.id);
+        if (found) reel.thumbnailUrl = found;
+      }
     }
   }
 

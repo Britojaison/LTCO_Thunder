@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { requireWorkspace } from "@/lib/auth";
+import { getBrand } from "@/lib/services/brands";
+import { loadBrandReport } from "@/lib/services/brand-reports";
 import { getCampaign } from "@/lib/services/campaigns";
-import { loadReportData, listTemplates, listReports } from "@/lib/services/reports";
 import { ServiceError } from "@/lib/services/errors";
+import { BrandReportWorkspace } from "@/app/(app)/brands/[id]/report/workspace";
 import { CampaignTabs } from "../../campaign-tabs";
 import { StatusBadge } from "../../status-badge";
-import { ReportBuilder } from "./builder";
 
 export const metadata = { title: "Client report" };
 
@@ -43,19 +44,26 @@ async function Report({ params }: { params: PageProps<"/campaigns/[id]/report">[
     );
   }
 
-  const [data, templates, past] = await Promise.all([
-    loadReportData(db, workspace.id, id),
-    listTemplates(db, workspace.id, campaign.brand_id),
-    listReports(db, workspace.id, id),
-  ]);
+  const brand = await getBrand(db, workspace.id, campaign.brand_id);
+  const brandData = await loadBrandReport(db, workspace.id, brand.id, brand.logo_path);
+
   return (
-    <section className="space-y-4">
-      <div>
-        <Link href={`/brands/${campaign.brand_id}`} className="text-sm text-zinc-500 hover:underline">{campaign.brand?.name}</Link>
-        <h1 className="flex items-center gap-2 text-2xl font-semibold">{campaign.name} <StatusBadge status={campaign.status} /></h1>
+    <section className="space-y-4 print:space-y-0">
+      <div className="no-print space-y-4">
+        <div>
+          <Link href={`/brands/${campaign.brand_id}`} className="text-sm text-zinc-500 hover:underline">{campaign.brand?.name}</Link>
+          <h1 className="flex items-center gap-2 text-2xl font-semibold">{campaign.name} <StatusBadge status={campaign.status} /></h1>
+        </div>
+        <CampaignTabs id={id} active="report" />
       </div>
-      <CampaignTabs id={id} active="report" />
-      <ReportBuilder data={data} templates={templates} past={past} brandId={campaign.brand_id} />
+      <BrandReportWorkspace
+        key={id}
+        brandId={brand.id}
+        campaignId={id}
+        data={{ ...brandData, brandName: brand.name }}
+        initialTemplate={brand.reportTemplate}
+        canSaveTemplate={brand.canSaveReportTemplate}
+      />
     </section>
   );
 }

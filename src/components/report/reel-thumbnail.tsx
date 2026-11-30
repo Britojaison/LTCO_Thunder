@@ -42,7 +42,12 @@ function ThumbnailImage({ src, creator, handle, variant }: Pick<Props, "src" | "
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt={`Reel cover by ${creator || handle}`} referrerPolicy="no-referrer"
           onLoad={() => setStatus("loaded")} onError={() => setStatus("failed")}
-          ref={(image) => { if (image?.complete) setStatus(image.naturalWidth ? "loaded" : "failed"); }}
+          ref={(image) => {
+            if (image?.complete) {
+              const next = image.naturalWidth ? "loaded" : "failed";
+              setStatus((prev) => (prev === next ? prev : next));
+            }
+          }}
           className={`absolute inset-0 h-full w-full object-cover ${status === "loading" ? "invisible" : ""}`} />
       )}
     </div>

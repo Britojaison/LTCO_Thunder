@@ -19,8 +19,8 @@ export function instagramEnabled() {
 }
 
 type GraphMedia = {
-  id: string; permalink?: string; timestamp?: string; like_count?: number; comments_count?: number; view_count?: number; reposts_count?: number;
-  media_type?: string; media_product_type?: string; thumbnail_url?: string;
+  id: string; permalink?: string; shortcode?: string; timestamp?: string; like_count?: number; comments_count?: number; view_count?: number; reposts_count?: number;
+  media_type?: string; media_product_type?: string; media_url?: string; thumbnail_url?: string;
 };
 type Discovery = {
   username: string; name?: string; biography?: string; followers_count?: number; media_count?: number;
@@ -121,10 +121,61 @@ export function shortcode(url: string) {
 
 const MEDIA = "like_count,comments_count,view_count,timestamp,permalink,reposts_count";
 
+export async function fetchOwnMediaMap(): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  if (!instagramEnabled()) return map;
+  let nextUrl: string | undefined =
+    `https://graph.facebook.com/${VERSION()}/${process.env.META_IG_USER_ID}/media?fields=${encodeURIComponent("id,media_type,media_product_type,media_url,thumbnail_url,permalink,shortcode")}&limit=50`;
+
+  for (let page = 0; page < 3 && nextUrl; page++) {
+    let res: Response;
+    try {
+      res = await fetch(nextUrl, {
+        headers: { Authorization: `Bearer ${process.env.META_ACCESS_TOKEN}` },
+        cache: "no-store",
+        signal: AbortSignal.timeout(4500),
+      });
+    } catch {
+      break;
+    }
+    const body = (await res.json().catch(() => ({}))) as {
+      data?: GraphMedia[];
+      paging?: { next?: string };
+      error?: unknown;
+    };
+    if (!res.ok || body.error || !Array.isArray(body.data)) break;
+
+    for (const m of body.data) {
+      const thumb = m.thumbnail_url || m.media_url;
+      if (!thumb) continue;
+      const code = m.shortcode || (m.permalink ? shortcode(m.permalink) : null);
+      if (code && !map.has(code)) map.set(code, thumb);
+    }
+    nextUrl = body.paging?.next;
+  }
+  return map;
+}
+
+export async function discoverOwnMediaThumbnail(code: string): Promise<string | undefined> {
+  if (!code) return;
+  const map = await fetchOwnMediaMap();
+  return map.get(code);
+}
+
 export async function discoverReelThumbnail(handle: string, code: string) {
   if (!instagramEnabled()) return;
-  const discovery = await discoverOnce(handle, "media.limit(50){permalink,thumbnail_url}", AbortSignal.timeout(3500));
-  return discovery.media?.data.find((m) => m.permalink && shortcode(m.permalink) === code)?.thumbnail_url;
+  let after: string | undefined;
+  for (let page = 0; page < 3; page++) {
+    const edge = after
+      ? `media.after(${after}).limit(50){permalink,media_url,thumbnail_url}`
+      : `media.limit(50){permalink,media_url,thumbnail_url}`;
+    const discovery = await discoverOnce(handle, edge, AbortSignal.timeout(4500));
+    const items = discovery.media?.data ?? [];
+    const match = items.find((m) => m.permalink && shortcode(m.permalink) === code);
+    if (match) return match.thumbnail_url || match.media_url;
+    after = discovery.media?.paging?.cursors?.after;
+    if (!after || !items.length) break;
+  }
 }
 const MAX_PAGES = 6; // 6 × 50 = the influencer's latest 300 posts
 

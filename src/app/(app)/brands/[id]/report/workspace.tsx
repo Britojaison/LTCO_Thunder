@@ -4,11 +4,41 @@ import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import { btnPrimary, btnSecondary, Field, inputCls } from "@/components/ui";
 import { BrandReportDocument, reportTitle, type BrandReportData } from "@/components/report/brand-report-document";
+import { buildOverallBrandCampaign } from "@/components/report/report-presentation";
 import {
   REPORT_SECTIONS, defaultBrandReportTemplate, defaultCampaignReportContent,
   type BrandReportLayout, type BrandReportTemplate, type CampaignReportContent,
 } from "@/lib/services/brand-report-config";
 import { saveBrandReportTemplateAction } from "../../actions";
+
+function ColorControl({ label, value, onChange }: { label: string; value: string; onChange: (hex: string) => void }) {
+  const normalized = /^#[0-9a-fA-F]{6}$/.test(value) ? value : "#ffffff";
+  return (
+    <Field label={label}>
+      <div className="flex items-center gap-2">
+        <input
+          type="color"
+          aria-label={`${label} picker`}
+          value={normalized}
+          onChange={(e) => onChange(e.target.value)}
+          className="h-9 w-11 shrink-0 cursor-pointer rounded-lg border border-slate-200 bg-white p-0.5"
+        />
+        <input
+          type="text"
+          aria-label={`${label} hex`}
+          maxLength={7}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onBlur={() => {
+            if (!/^#[0-9a-fA-F]{6}$/.test(value.trim())) onChange(normalized);
+          }}
+          placeholder="#ffffff"
+          className={`${inputCls} font-mono uppercase`}
+        />
+      </div>
+    </Field>
+  );
+}
 
 function Text({ label, value, onChange, maxLength, multiline = false }: {
   label: string; value: string; onChange: (value: string) => void; maxLength: number; multiline?: boolean;
@@ -43,11 +73,12 @@ function ListEditor({ label, items, onChange }: { label: string; items: string[]
 }
 
 function ReportDetails({ campaignId, data, content, onChange }: {
-  campaignId: string; data: BrandReportData; content: CampaignReportContent;
+  campaignId?: string; data: BrandReportData; content: CampaignReportContent;
   onChange: (patch: Partial<CampaignReportContent>) => void;
 }) {
   const [creatorId, setCreatorId] = useState("");
-  const creators = new Map(data.reels.filter((reel) => reel.campaignId === campaignId).map((reel) => [reel.creatorId, reel]));
+  const relevantReels = campaignId ? data.reels.filter((reel) => reel.campaignId === campaignId) : data.reels;
+  const creators = new Map(relevantReels.map((reel) => [reel.creatorId, reel]));
   return (
     <>
       <Text label="Event label" maxLength={80} value={content.eventLabel} onChange={(eventLabel) => onChange({ eventLabel })} />
@@ -88,33 +119,76 @@ function ReportDetails({ campaignId, data, content, onChange }: {
   );
 }
 
-function initializeReport(template: BrandReportTemplate, data: BrandReportData): BrandReportTemplate {
-  const campaignId = (data.campaigns.find((campaign) => campaign.id === template.campaignId) ?? data.campaigns[0])?.id ?? "";
-  if (!campaignId || !template.unassignedDraft || template.reports[campaignId]) return { ...template, campaignId };
-  return { ...template, campaignId, reports: { ...template.reports, [campaignId]: template.unassignedDraft }, unassignedDraft: undefined };
+function initializeReport(template: BrandReportTemplate, data: BrandReportData, campaignId?: string): BrandReportTemplate {
+  if (campaignId) {
+    if (template.reports[campaignId] || !template.unassignedDraft) return template;
+    return {
+      ...template,
+      reports: { ...template.reports, [campaignId]: template.unassignedDraft },
+      unassignedDraft: undefined,
+    };
+  }
+  if (template.overall) return template;
+  const fallbackId = (data.campaigns.find((c) => template.reports[c.id]) ?? data.campaigns[0])?.id ?? "";
+  const fallbackContent = (fallbackId && template.reports[fallbackId]) || template.unassignedDraft;
+  if (!fallbackContent) return template;
+  return { ...template, overall: fallbackContent, unassignedDraft: undefined };
 }
 
-export function BrandReportWorkspace({ brandId, data, initialTemplate, canSaveTemplate }: {
-  brandId: string; data: BrandReportData; initialTemplate: BrandReportTemplate; canSaveTemplate: boolean;
+export function BrandReportWorkspace({
+  brandId,
+  campaignId,
+  data,
+  initialTemplate,
+  canSaveTemplate,
+}: {
+  brandId: string;
+  campaignId?: string;
+  data: BrandReportData;
+  initialTemplate: BrandReportTemplate;
+  canSaveTemplate: boolean;
 }) {
-  const [saved, setSaved] = useState(() => initializeReport(initialTemplate, data));
+  const [saved, setSaved] = useState(() => initializeReport(initialTemplate, data, campaignId));
   const [template, setTemplate] = useState(saved);
   const [pending, startTransition] = useTransition();
   const [saveStatus, setSaveStatus] = useState<{ text: string; error?: boolean }>();
   const [exportStatus, setExportStatus] = useState("");
   const preview = useRef<HTMLElement>(null);
-  const campaign = data.campaigns.find((entry) => entry.id === template.campaignId);
-  const content = template.reports[template.campaignId] ?? defaultCampaignReportContent();
+  const scopedCampaign = campaignId ? data.campaigns.find((c) => c.id === campaignId) : undefined;
+  const hasReportTarget = campaignId ? Boolean(scopedCampaign) : data.campaigns.length > 0;
+  const activeCampaign = scopedCampaign ?? buildOverallBrandCampaign(data);
+  const content = campaignId
+    ? (template.reports[campaignId] ?? defaultCampaignReportContent())
+    : (template.overall ?? defaultCampaignReportContent());
   const dirty = JSON.stringify(template) !== JSON.stringify(saved);
 
   function save(reset = false) {
-    if (!campaign) return;
+    if (!hasReportTarget) return;
     let nextTemplate = template;
     if (reset) {
-      if (!window.confirm("Reset the layout and report settings for this campaign to their defaults?")) return;
-      const reports = { ...template.reports };
-      delete reports[campaign.id];
-      nextTemplate = { ...template, layout: defaultBrandReportTemplate().layout, reports };
+      if (!window.confirm(`Reset the layout, colors, and report settings for this ${campaignId ? "campaign" : "brand"} to their defaults?`)) return;
+      const defaults = defaultBrandReportTemplate();
+      if (campaignId) {
+        const reports = { ...template.reports };
+        delete reports[campaignId];
+        nextTemplate = {
+          ...template,
+          layout: defaults.layout,
+          primaryColor: defaults.primaryColor,
+          secondaryColor: defaults.secondaryColor,
+          fontColor: defaults.fontColor,
+          reports,
+        };
+      } else {
+        nextTemplate = {
+          ...template,
+          layout: defaults.layout,
+          primaryColor: defaults.primaryColor,
+          secondaryColor: defaults.secondaryColor,
+          fontColor: defaults.fontColor,
+          overall: defaultCampaignReportContent(),
+        };
+      }
       if (!canSaveTemplate) {
         setTemplate(nextTemplate);
         setSaveStatus({ text: "Default settings restored in the preview." });
@@ -156,11 +230,11 @@ export function BrandReportWorkspace({ brandId, data, initialTemplate, canSaveTe
   }
 
   function download() {
-    if (!campaign) return;
+    if (!hasReportTarget) return;
     const url = URL.createObjectURL(new Blob([reportText()], { type: "text/plain;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${reportTitle(campaign, content).replace(/[<>:"/\\|?*\x00-\x1f]/g, "-")}.txt`;
+    link.download = `${reportTitle(activeCampaign, content).replace(/[<>:"/\\|?*\x00-\x1f]/g, "-")}.txt`;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setExportStatus("Report text downloaded.");
@@ -169,11 +243,17 @@ export function BrandReportWorkspace({ brandId, data, initialTemplate, canSaveTe
   return (
     <section className="brand-client-report space-y-4 print:space-y-0">
       <div className="no-print flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <Link href={`/brands/${brandId}`} className="text-sm text-slate-600 hover:underline">← {data.brandName}</Link>
-          <h1 className="mt-1 text-2xl font-semibold text-slate-950">Client report</h1>
-        </div>
-        {campaign && (
+        {!campaignId ? (
+          <div>
+            <Link href={`/brands/${brandId}`} className="text-sm text-slate-600 hover:underline">← {data.brandName}</Link>
+            <h1 className="mt-1 text-2xl font-semibold text-slate-950">Client report</h1>
+          </div>
+        ) : (
+          <p className="text-sm text-slate-600">
+            Campaign report for <span className="font-semibold text-slate-900">{activeCampaign.name}</span>
+          </p>
+        )}
+        {hasReportTarget && (
           <div className="flex flex-wrap gap-2" aria-label="Export report preview">
             <button type="button" className={btnSecondary} onClick={copy}>Copy text</button>
             <button type="button" className={btnSecondary} onClick={download}>Download text</button>
@@ -185,10 +265,15 @@ export function BrandReportWorkspace({ brandId, data, initialTemplate, canSaveTe
         )}
         {exportStatus && <p role="status" className="w-full text-right text-sm text-slate-600">{exportStatus}</p>}
       </div>
-      {campaign ? (
+      {hasReportTarget ? (
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(290px,360px)_minmax(0,1fr)] print:block">
           <aside className="no-print glass-card p-4" aria-label="Template settings">
             <h2 className="mb-3 text-base font-semibold">Template settings</h2>
+            <p className="mb-3 text-xs text-slate-500">
+              {campaignId
+                ? `Scoped to ${activeCampaign.name} (${data.brandName}).`
+                : `Aggregated across ${data.campaigns.length} ${data.campaigns.length === 1 ? "campaign" : "campaigns"} for ${data.brandName}.`}
+            </p>
             {!canSaveTemplate && <p className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
               Preview and export are available. Apply database migration 20261130000020 to save templates.
             </p>}
@@ -199,17 +284,36 @@ export function BrandReportWorkspace({ brandId, data, initialTemplate, canSaveTe
                   <option value="tabular">Tabular</option>
                 </select>
               </Field>
-              <Field label="Campaign">
-                <select value={campaign.id} onChange={(e) => {
-                  setTemplate({ ...template, campaignId: e.target.value });
-                  setSaveStatus(undefined);
-                  setExportStatus("");
-                }} className={inputCls}>
-                  {data.campaigns.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-                </select>
-              </Field>
-              <ReportDetails key={campaign.id} campaignId={campaign.id} data={data} content={content} onChange={(patch) =>
-                setTemplate({ ...template, reports: { ...template.reports, [campaign.id]: { ...content, ...patch } } })} />
+              <div className="space-y-3 border-t border-slate-200 pt-3">
+                <ColorControl
+                  label="Primary color"
+                  value={template.primaryColor}
+                  onChange={(primaryColor) => setTemplate({ ...template, primaryColor })}
+                />
+                <ColorControl
+                  label="Secondary color"
+                  value={template.secondaryColor}
+                  onChange={(secondaryColor) => setTemplate({ ...template, secondaryColor })}
+                />
+                <ColorControl
+                  label="Font color"
+                  value={template.fontColor}
+                  onChange={(fontColor) => setTemplate({ ...template, fontColor })}
+                />
+              </div>
+              <ReportDetails
+                campaignId={campaignId}
+                data={data}
+                content={content}
+                onChange={(patch) => {
+                  const nextContent = { ...content, ...patch };
+                  setTemplate(
+                    campaignId
+                      ? { ...template, reports: { ...template.reports, [campaignId]: nextContent } }
+                      : { ...template, overall: nextContent },
+                  );
+                }}
+              />
               <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-4">
                 <button type="button" className={btnPrimary} disabled={!canSaveTemplate || !dirty} onClick={() => save()}>{pending ? "Saving…" : "Save template"}</button>
                 <button type="button" className={btnSecondary} onClick={() => save(true)}>Reset to default</button>
@@ -223,7 +327,17 @@ export function BrandReportWorkspace({ brandId, data, initialTemplate, canSaveTe
               {dirty && <span>Unsaved edits</span>}
             </div>
             <article ref={preview} aria-label="Client report preview">
-              <BrandReportDocument data={data} campaign={campaign} content={content} layout={template.layout} />
+              <BrandReportDocument
+                data={data}
+                campaign={activeCampaign}
+                content={content}
+                layout={template.layout}
+                colors={{
+                  primaryColor: template.primaryColor,
+                  secondaryColor: template.secondaryColor,
+                  fontColor: template.fontColor,
+                }}
+              />
             </article>
           </div>
         </div>
