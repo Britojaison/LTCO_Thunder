@@ -104,6 +104,7 @@ export async function refreshInfluencerFromInstagram(db: Db, workspaceId: string
   const { data: inf, error } = await db.from("influencers_thunder").select("handle").eq("workspace_id", workspaceId).eq("id", influencerId).maybeSingle();
   fromDb(error, "Loading influencer");
   if (!inf) throw new ServiceError("Influencer not found", "not_found");
+  if (!inf.handle) throw new ServiceError("This influencer has no Instagram handle.", "validation");
   const p = await lookupProfile(inf.handle);
   const patch: Record<string, unknown> = { followers_updated_at: new Date().toISOString() };
   if (p.followers !== null) patch.followers = p.followers;

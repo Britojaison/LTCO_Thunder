@@ -1,12 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { requireWorkspace } from "@/lib/auth";
+import { requireWorkspaceForApi } from "@/lib/auth";
 import { apiErrorResponse } from "@/lib/import/api-response";
 import { buildJobReportCsv, getImportJobDetails } from "@/lib/services/imports";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ jobId: string }> }) {
   try {
     const { jobId } = await params;
-    const { db, workspace } = await requireWorkspace();
+    const { db, workspace } = await requireWorkspaceForApi();
     const download = request.nextUrl.searchParams.get("download");
 
     if (download === "all" || download === "failed") {

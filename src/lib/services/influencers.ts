@@ -205,8 +205,8 @@ export async function softDeleteInfluencer(db: Db, workspaceId: string, id: stri
 }
 
 export async function restoreInfluencer(db: Db, workspaceId: string, id: string) {
-  const { data: row } = await db.from("influencers_thunder").select("handle").eq("id", id).maybeSingle();
-  if (row && (await findByHandle(db, workspaceId, row.handle)))
+  const { data: row } = await db.from("influencers_thunder").select("handle").eq("workspace_id", workspaceId).eq("id", id).maybeSingle();
+  if (row?.handle && (await findByHandle(db, workspaceId, row.handle)))
     throw new ServiceError(`Another active profile already uses @${row.handle}.`, "validation");
   const { error } = await db.from("influencers_thunder").update({ deleted_at: null }).eq("workspace_id", workspaceId).eq("id", id);
   fromDb(error, "Restoring influencer");

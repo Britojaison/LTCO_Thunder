@@ -10,70 +10,74 @@ export function AnimatedDropdown({ label, children, ariaLabel }: { label: string
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const openRef = useRef(false);
+  const hasMounted = useRef(false);
   const reducedMotion = useRef(false);
   const [open, setOpen] = useState(false);
-  const { contextSafe } = useGSAP({ scope: root });
 
   useGSAP(() => {
     const media = gsap.matchMedia();
     media.add("(prefers-reduced-motion: reduce)", () => { reducedMotion.current = true; });
     media.add("(prefers-reduced-motion: no-preference)", () => { reducedMotion.current = false; });
-    gsap.set(menu.current, { autoAlpha: 0, y: 6, scale: 0.97, transformOrigin: "top right" });
     if (menu.current) {
-      gsap.set(menu.current.querySelectorAll<HTMLElement>("[data-menu-item]"), { autoAlpha: 0, y: 6 });
+      gsap.set(menu.current, { autoAlpha: 0, y: 6, scale: 0.97, transformOrigin: "top right" });
+      const items = menu.current.querySelectorAll<HTMLElement>("[data-menu-item]");
+      if (items.length) {
+        gsap.set(items, { autoAlpha: 0, y: 6 });
+      }
     }
     return () => media.revert();
   }, { scope: root });
 
-  const animateOpen = contextSafe(() => {
+  useGSAP(() => {
     const panel = menu.current;
-    const items = panel?.querySelectorAll<HTMLElement>("[data-menu-item]");
     if (!panel) return;
-    gsap.killTweensOf([panel, ...(items ? Array.from(items) : [])]);
-    gsap.set([panel, ...(items ? Array.from(items) : [])], { visibility: "visible" });
-    const duration = reducedMotion.current ? 0 : 0.24;
-    const timeline = gsap.timeline({ defaults: { overwrite: "auto" } });
-    timeline.to(panel, { autoAlpha: 1, y: 0, scale: 1, duration, ease: "power3.out" }, 0);
-    if (items?.length) timeline.to(items, { autoAlpha: 1, y: 0, duration: reducedMotion.current ? 0 : 0.2, stagger: reducedMotion.current ? 0 : 0.035, ease: "power3.out" }, 0.025);
-  });
-
-  const animateClose = contextSafe(() => {
-    const panel = menu.current;
-    const items = panel?.querySelectorAll<HTMLElement>("[data-menu-item]");
-    if (!panel) return;
-    gsap.killTweensOf([panel, ...(items ? Array.from(items) : [])]);
-    if (reducedMotion.current) {
-      gsap.set([panel, ...(items ? Array.from(items) : [])], { autoAlpha: 0, y: 6, scale: 0.97 });
+    if (!hasMounted.current) {
+      hasMounted.current = true;
       return;
     }
-    const timeline = gsap.timeline({ defaults: { overwrite: "auto" } });
-    if (items?.length) timeline.to(items, { autoAlpha: 0, y: 6, duration: 0.12, stagger: { each: 0.015, from: "end" }, ease: "power2.in" }, 0);
-    timeline.to(panel, { autoAlpha: 0, y: 6, scale: 0.97, duration: 0.16, ease: "power2.in" }, 0);
-  });
+    const items = panel.querySelectorAll<HTMLElement>("[data-menu-item]");
+    const itemList = Array.from(items);
+    gsap.killTweensOf([panel, ...itemList]);
 
-  const toggle = () => {
-    const next = !openRef.current;
-    openRef.current = next;
-    setOpen(next);
-    if (next) animateOpen();
-    else animateClose();
-  };
+    if (open) {
+      gsap.set([panel, ...itemList], { visibility: "visible" });
+      const duration = reducedMotion.current ? 0 : 0.24;
+      const timeline = gsap.timeline({ defaults: { overwrite: "auto" } });
+      timeline.to(panel, { autoAlpha: 1, y: 0, scale: 1, duration, ease: "power3.out" }, 0);
+      if (items.length) {
+        timeline.to(items, {
+          autoAlpha: 1, y: 0, duration: reducedMotion.current ? 0 : 0.2,
+          stagger: reducedMotion.current ? 0 : 0.035, ease: "power3.out",
+        }, 0.025);
+      }
+    } else {
+      if (reducedMotion.current) {
+        gsap.set([panel, ...itemList], { autoAlpha: 0, y: 6, scale: 0.97 });
+        return;
+      }
+      const timeline = gsap.timeline({ defaults: { overwrite: "auto" } });
+      if (items.length) {
+        timeline.to(items, {
+          autoAlpha: 0, y: 6, duration: 0.12,
+          stagger: { each: 0.015, from: "end" }, ease: "power2.in",
+        }, 0);
+      }
+      timeline.to(panel, { autoAlpha: 0, y: 6, scale: 0.97, duration: 0.16, ease: "power2.in" }, 0);
+    }
+  }, { scope: root, dependencies: [open] });
+
+  const toggle = () => setOpen((prev) => !prev);
 
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
       if (root.current && !root.current.contains(event.target as Node)) {
-        openRef.current = false;
         setOpen(false);
-        animateClose();
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        openRef.current = false;
         setOpen(false);
-        animateClose();
         trigger.current?.focus();
       }
     };
@@ -83,7 +87,7 @@ export function AnimatedDropdown({ label, children, ariaLabel }: { label: string
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [open, animateClose]);
+  }, [open]);
 
   return (
     <div ref={root} className="relative">
@@ -96,9 +100,7 @@ export function AnimatedDropdown({ label, children, ariaLabel }: { label: string
         style={{ visibility: "hidden", opacity: 0, transform: "translateY(6px) scale(.97)", transformOrigin: "top right", willChange: "transform, opacity" }}
         onClick={(event) => {
           if ((event.target as HTMLElement).closest("[data-menu-item]")) {
-            openRef.current = false;
             setOpen(false);
-            animateClose();
           }
         }}>
         {children}
