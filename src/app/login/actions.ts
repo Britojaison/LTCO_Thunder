@@ -2,8 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
 import { env } from "@/lib/env";
+import { inviteInfo } from "@/lib/services/team";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 export type AuthState = { error?: string; message?: string };
 
@@ -34,6 +35,36 @@ export async function signUp(_: AuthState, form: FormData): Promise<AuthState> {
   const db = await createClient();
   const requested = safeNext(form.get("next"));
   const next = requested === "/" ? "/onboarding" : requested; // invite links come back here after sign-up
+
+  // Invited users already hold a private invite token: auto-confirm their email on signup
+  // when SUPABASE_SERVICE_ROLE_KEY is configured, so Supabase doesn't send a verification mail.
+  const inviteToken = next.match(/^\/invite\/([a-f0-9]{32})(?:[?#]|$)/i)?.[1];
+  if (inviteToken) {
+    const invite = await inviteInfo(db, inviteToken).catch(() => null);
+    if (invite && invite.status === "open") {
+      if (invite.email.toLowerCase() !== parsed.data.email.toLowerCase()) {
+        return { error: `This invite was sent to ${invite.email}. Sign up with that email to join.` };
+      }
+      const admin = createAdminClient();
+      if (admin) {
+        const { error: createError } = await admin.auth.admin.createUser({
+          email: parsed.data.email,
+          password: parsed.data.password,
+          email_confirm: true,
+        });
+        if (createError) {
+          if (/already.*registered|exists/i.test(createError.message)) {
+            return { error: "An account with this email already exists. Please sign in instead." };
+          }
+          return { error: createError.message };
+        }
+        const { error: signInError } = await db.auth.signInWithPassword(parsed.data);
+        if (signInError) return { error: signInError.message };
+        redirect(next);
+      }
+    }
+  }
+
   const { data, error } = await db.auth.signUp({
     ...parsed.data,
     options: { emailRedirectTo: `${env.NEXT_PUBLIC_SITE_URL}/auth/callback?next=${encodeURIComponent(next)}` },
