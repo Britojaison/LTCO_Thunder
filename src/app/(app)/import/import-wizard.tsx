@@ -120,13 +120,24 @@ export function ImportWizard({
     return parseBulkSocialUrls(bulkUrlsText, maxRows);
   }, [method, bulkUrlsText, maxRows]);
 
-  const mappedTargetsUsed = useMemo(() => {
-    const used = new Map<ThunderFieldKey, string>();
+  const mappedTargetsColumns = useMemo(() => {
+    const used = new Map<ThunderFieldKey, string[]>();
     for (const [col, target] of Object.entries(mapping)) {
-      if (target) used.set(target, col);
+      if (!target) continue;
+      const list = used.get(target);
+      if (list) list.push(col);
+      else used.set(target, [col]);
     }
     return used;
   }, [mapping]);
+
+  const duplicateMappingConflicts = useMemo(() => {
+    const conflicts: { field: ThunderFieldKey; columns: string[] }[] = [];
+    for (const [field, cols] of mappedTargetsColumns.entries()) {
+      if (cols.length > 1) conflicts.push({ field, columns: cols });
+    }
+    return conflicts;
+  }, [mappedTargetsColumns]);
 
   async function refreshJobs() {
     try {
@@ -376,19 +387,10 @@ export function ImportWizard({
   }
 
   function updateColumnMapping(sourceColumn: string, nextField: ThunderFieldKey | null) {
-    setMapping((prev) => {
-      const copy = { ...prev };
-      // Prevent another column from pointing to the same destination field
-      if (nextField) {
-        for (const [k, v] of Object.entries(copy)) {
-          if (k !== sourceColumn && v === nextField) {
-            copy[k] = null;
-          }
-        }
-      }
-      copy[sourceColumn] = nextField;
-      return copy;
-    });
+    setMapping((prev) => ({
+      ...prev,
+      [sourceColumn]: nextField,
+    }));
     setIdempotencyKey(crypto.randomUUID());
   }
 
@@ -530,7 +532,11 @@ export function ImportWizard({
   const filteredPreviewRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return analyzedRows.filter((r) => {
-      if (statusFilter !== "all" && r.classification !== statusFilter) return false;
+      if (statusFilter === "excluded") {
+        if (!r.excluded) return false;
+      } else if (statusFilter !== "all" && r.classification !== statusFilter) {
+        return false;
+      }
       if (categoryFilter === "__unclassified" && r.normalized.niche_tags.length > 0) return false;
       if (categoryFilter !== "all" && categoryFilter !== "__unclassified" && !r.normalized.niche_tags.includes(categoryFilter)) {
         return false;
@@ -578,35 +584,94 @@ export function ImportWizard({
       )}
 
       {/* Multi-step Progress Stepper */}
-      <div className="glass-card p-3">
-        <ol className="grid grid-cols-2 gap-2 sm:grid-cols-6">
-          {STEPS.map((s) => {
+      <nav aria-label="Import progress" className="glass-card px-4 py-3.5">
+        <ol className="flex items-center overflow-x-auto">
+          {STEPS.map((s, idx) => {
             const active = step === s.num;
             const completed = step > s.num;
-            return (
-              <li
-                key={s.num}
-                className={`flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium transition ${
-                  active
-                    ? "bg-[#f97316] text-white shadow-sm"
-                    : completed
-                      ? "bg-orange-50 text-[#c2410c]"
-                      : "bg-zinc-50 text-zinc-500"
+            const canJump =
+              completed &&
+              step < 6 &&
+              !busy &&
+              !(method === "urls" && s.num === 2);
+            const connectorFilled = completed;
+
+            const badge = (
+              <span
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition ${
+                  completed
+                    ? "bg-[#ff5a1f] text-white shadow-xs"
+                    : active
+                      ? "border-2 border-[#ff5a1f] bg-white text-[#ff5a1f] shadow-xs"
+                      : "border border-stone-200 bg-stone-100 text-stone-500"
                 }`}
               >
+                {completed ? (
+                  <svg className="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="m3.5 8.2 3 3L12.5 4.8" />
+                  </svg>
+                ) : (
+                  s.num
+                )}
+              </span>
+            );
+
+            const content = (
+              <>
+                {badge}
                 <span
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${
-                    active ? "bg-white/20 text-white" : completed ? "bg-[#f97316] text-white" : "bg-zinc-200 text-zinc-600"
+                  className={`whitespace-nowrap text-xs ${
+                    active
+                      ? "font-bold text-slate-900"
+                      : completed
+                        ? "font-semibold text-slate-800"
+                        : "font-medium text-slate-500"
                   }`}
                 >
-                  {completed ? "✓" : s.num}
+                  {s.label}
                 </span>
-                <span className="truncate">{s.label}</span>
+              </>
+            );
+
+            const pillCls = `flex shrink-0 items-center gap-2 rounded-full px-2.5 py-1.5 transition ${
+              active
+                ? "border border-orange-200 bg-orange-50/90 shadow-xs"
+                : completed
+                  ? "hover:bg-orange-50/60"
+                  : ""
+            }`;
+
+            return (
+              <li key={s.num} className="flex flex-1 items-center last:flex-none">
+                {canJump ? (
+                  <button
+                    type="button"
+                    onClick={() => setStep(s.num)}
+                    className={`${pillCls} cursor-pointer text-left`}
+                  >
+                    {content}
+                  </button>
+                ) : (
+                  <div
+                    aria-current={active ? "step" : undefined}
+                    className={pillCls}
+                  >
+                    {content}
+                  </div>
+                )}
+                {idx < STEPS.length - 1 && (
+                  <div
+                    aria-hidden="true"
+                    className={`h-[2px] min-w-4 flex-1 mx-2 rounded-full transition-colors ${
+                      connectorFilled ? "bg-[#ff5a1f]" : "bg-stone-200"
+                    }`}
+                  />
+                )}
               </li>
             );
           })}
         </ol>
-      </div>
+      </nav>
 
       {error && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -941,6 +1006,18 @@ export function ImportWizard({
               </p>
             )}
 
+            {duplicateMappingConflicts.length > 0 && (
+              <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                Each destination field can only be mapped once. Resolve duplicate assignments before continuing:{" "}
+                {duplicateMappingConflicts
+                  .map(
+                    (c) =>
+                      `${THUNDER_FIELDS.find((f) => f.key === c.field)?.label ?? c.field} (${c.columns.join(", ")})`,
+                  )
+                  .join("; ")}
+              </div>
+            )}
+
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="border-b border-[#e5e7eb] text-left text-xs font-medium text-slate-500">
@@ -992,11 +1069,11 @@ export function ImportWizard({
                             {FIELD_GROUPS.map((group) => (
                               <optgroup key={group} label={group}>
                                 {THUNDER_FIELDS.filter((f) => f.group === group).map((f) => {
-                                  const claimedBy = mappedTargetsUsed.get(f.key);
-                                  const isTakenElsewhere = Boolean(claimedBy && claimedBy !== header);
+                                  const claimedByOther = (mappedTargetsColumns.get(f.key) ?? []).filter((c) => c !== header);
+                                  const isTakenElsewhere = claimedByOther.length > 0;
                                   return (
-                                    <option key={f.key} value={f.key}>
-                                      {f.label}{isTakenElsewhere ? ` (currently ${claimedBy})` : ""}
+                                    <option key={f.key} value={f.key} disabled={isTakenElsewhere}>
+                                      {f.label}{isTakenElsewhere ? ` (mapped to ${claimedByOther.join(", ")})` : ""}
                                     </option>
                                   );
                                 })}
@@ -1018,7 +1095,7 @@ export function ImportWizard({
               </div>
               <button
                 type="button"
-                disabled={busy || activeMappingCount === 0}
+                disabled={busy || activeMappingCount === 0 || duplicateMappingConflicts.length > 0}
                 onClick={() => runServerValidation()}
                 className={btnPrimary}
               >
@@ -1087,6 +1164,7 @@ export function ImportWizard({
                   <option value="potential_duplicate">Potential duplicate</option>
                   <option value="requires_review">Needs review</option>
                   <option value="invalid">Invalid</option>
+                  <option value="excluded">Excluded</option>
                 </select>
                 <select
                   value={categoryFilter}
@@ -1148,19 +1226,21 @@ export function ImportWizard({
                     <th className="p-2">Socials</th>
                     <th className="p-2 text-right">Followers</th>
                     <th className="p-2">Category & Tier</th>
-                    <th className="p-2">Status & Messages</th>
+                    <th className="min-w-[220px] p-2 whitespace-nowrap">Status & Messages</th>
                     <th className="p-2 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {pagedPreviewRows.map((row) => {
                     const b = CLASSIFICATION_BADGE[row.classification];
+                    const hasMessages =
+                      row.errors.length > 0 || Boolean(row.matchReason) || row.warnings.length > 0;
                     return (
                       <tr
                         key={row.rowNumber}
-                        className={`border-b border-zinc-100 last:border-0 ${row.excluded ? "opacity-50 bg-zinc-50" : ""}`}
+                        className={`border-b border-zinc-100 last:border-0 ${row.excluded ? "opacity-60 bg-zinc-50" : ""}`}
                       >
-                        <td className="p-2">
+                        <td className="p-2 align-top">
                           <input
                             type="checkbox"
                             checked={selectedRows.has(row.rowNumber)}
@@ -1172,25 +1252,25 @@ export function ImportWizard({
                             }}
                           />
                         </td>
-                        <td className="p-2 text-xs tabular-nums text-zinc-500">#{row.rowNumber}</td>
-                        <td className="p-2">
+                        <td className="p-2 align-top text-xs tabular-nums text-zinc-500">#{row.rowNumber}</td>
+                        <td className="p-2 align-top">
                           <div className="font-medium text-zinc-900">{row.normalized.name || "–"}</div>
                           <div className="text-xs text-zinc-500">
                             {[row.normalized.email, row.normalized.phone, row.normalized.city].filter(Boolean).join(" · ") || "No contact/city"}
                           </div>
                         </td>
-                        <td className="p-2 text-xs text-zinc-600">
+                        <td className="p-2 align-top text-xs text-zinc-600">
                           {row.normalized.handle && <div>IG: @{row.normalized.handle}</div>}
                           {row.normalized.youtube_channel_url && <div className="truncate max-w-44">YT: {row.normalized.youtube_channel_url}</div>}
                           {row.normalized.facebook_profile_url && <div className="truncate max-w-44">FB: {row.normalized.facebook_profile_url}</div>}
                         </td>
-                        <td className="p-2 text-right tabular-nums text-xs">
+                        <td className="p-2 align-top text-right tabular-nums text-xs">
                           <div>{row.normalized.followers !== null ? compact(row.normalized.followers) : "–"}</div>
                           {row.normalized.youtube_subscribers !== null && (
                             <div className="text-zinc-500">YT: {compact(row.normalized.youtube_subscribers)}</div>
                           )}
                         </td>
-                        <td className="p-2 text-xs">
+                        <td className="p-2 align-top text-xs">
                           <div className="flex flex-wrap gap-1">
                             {row.normalized.niche_tags.length > 0 ? (
                               row.normalized.niche_tags.map((c) => <Badge key={c}>{cap(c)}</Badge>)
@@ -1203,16 +1283,36 @@ export function ImportWizard({
                             {row.normalized.auto_categorized ? " · auto-categorised" : ""}
                           </div>
                         </td>
-                        <td className="p-2 text-xs">
-                          <div className="flex flex-wrap items-center gap-1">
+                        <td className="min-w-[220px] p-2 align-top text-xs">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <Badge tone={b.tone}>{b.label}</Badge>
                             {row.excluded && <Badge tone="zinc">Excluded</Badge>}
                           </div>
-                          {row.errors.length > 0 && <div className="mt-1 text-red-600">{row.errors.join("; ")}</div>}
-                          {row.matchReason && <div className="mt-1 text-amber-800">{row.matchReason}</div>}
-                          {row.warnings.length > 0 && <div className="mt-1 text-amber-700">{row.warnings.join("; ")}</div>}
+                          {hasMessages ? (
+                            <ul className="mt-1.5 space-y-1 leading-snug">
+                              {row.errors.map((err, i) => (
+                                <li key={`err-${i}`} className="text-red-600">
+                                  {err}
+                                </li>
+                              ))}
+                              {row.matchReason && (
+                                <li className={row.classification === "duplicate_in_file" ? "text-zinc-600" : "text-amber-800"}>
+                                  {row.matchReason}
+                                </li>
+                              )}
+                              {row.warnings.map((warn, i) => (
+                                <li key={`warn-${i}`} className="text-amber-700">
+                                  {warn}
+                                </li>
+                              ))}
+                            </ul>
+                          ) : row.excluded ? (
+                            <p className="mt-1.5 text-zinc-500">Excluded from this import</p>
+                          ) : row.classification === "new" ? (
+                            <p className="mt-1.5 text-emerald-700/80">Ready to import</p>
+                          ) : null}
                         </td>
-                        <td className="p-2 text-right whitespace-nowrap">
+                        <td className="p-2 align-top text-right whitespace-nowrap">
                           <div className="inline-flex gap-1">
                             <button
                               type="button"

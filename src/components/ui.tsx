@@ -44,7 +44,7 @@ export function Badge({ children, tone = "zinc" }: { children: ReactNode; tone?:
     green: "border border-emerald-100 bg-emerald-50 text-emerald-700",
     amber: "bg-amber-50 text-amber-800",
   };
-  return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs ${tones[tone]}`}>{children}</span>;
+  return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs ${tones[tone]}`}>{children}</span>;
 }
 
 export function Input(props: ComponentProps<"input">) {

@@ -224,18 +224,23 @@ export function normalizeAndValidateRow(
   // 1. Social identifiers
   let handle: string | null = null;
   let profileUrl: string | null = null;
+  let hadSocialError = false;
   if (mapped.handle) {
     const ig = normalizeInstagramInput(mapped.handle);
-    if (ig.error) errors.push(ig.error);
-    else {
+    if (ig.error) {
+      errors.push(ig.error);
+      hadSocialError = true;
+    } else {
       handle = ig.handle;
       profileUrl = ig.profileUrl;
     }
   }
   if (mapped.instagram_profile_url) {
     const igUrl = normalizeInstagramInput(mapped.instagram_profile_url);
-    if (igUrl.error) errors.push(igUrl.error);
-    else if (igUrl.handle) {
+    if (igUrl.error) {
+      errors.push(igUrl.error);
+      hadSocialError = true;
+    } else if (igUrl.handle) {
       if (handle && handle !== igUrl.handle) {
         warnings.push(`Instagram username (@${handle}) differs from profile URL (@${igUrl.handle}); using profile URL.`);
       }
@@ -249,8 +254,10 @@ export function normalizeAndValidateRow(
   let youtubeAccountId: string | null = null;
   if (mapped.youtube_channel_url) {
     const yt = normalizeYouTubeUrl(mapped.youtube_channel_url);
-    if (yt.error) errors.push(yt.error);
-    else {
+    if (yt.error) {
+      errors.push(yt.error);
+      hadSocialError = true;
+    } else {
       youtubeHandle = yt.handle;
       youtubeUrl = yt.canonicalUrl;
       youtubeAccountId = yt.accountId;
@@ -261,8 +268,10 @@ export function normalizeAndValidateRow(
   let facebookAccountId: string | null = null;
   if (mapped.facebook_profile_url) {
     const fb = normalizeFacebookUrl(mapped.facebook_profile_url);
-    if (fb.error) errors.push(fb.error);
-    else {
+    if (fb.error) {
+      errors.push(fb.error);
+      hadSocialError = true;
+    } else {
       facebookUrl = fb.canonicalUrl;
       facebookAccountId = fb.accountId;
     }
@@ -295,7 +304,7 @@ export function normalizeAndValidateRow(
   if (facebookAccountId) platformAccountIds.facebook = facebookAccountId;
 
   // Must have at least one unique social identity
-  if (!handle && !youtubeUrl && !youtubeHandle && !facebookUrl && otherProfiles.length === 0) {
+  if (!hadSocialError && !handle && !youtubeUrl && !youtubeHandle && !facebookUrl && otherProfiles.length === 0) {
     errors.push("Missing social identifier: provide an Instagram handle/URL, YouTube URL, Facebook URL, or other social profile.");
   }
 
@@ -309,7 +318,7 @@ export function normalizeAndValidateRow(
     } else if (youtubeHandle) {
       name = youtubeHandle;
       warnings.push("Name was blank — defaulted to YouTube handle.");
-    } else {
+    } else if (!hadSocialError) {
       errors.push("Influencer name is required when no username is available.");
     }
   }

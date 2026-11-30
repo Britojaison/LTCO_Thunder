@@ -182,7 +182,11 @@ export function parseAnySocialInput(raw: unknown): ParsedSocialProfile {
 
   if (/youtube\.com|youtu\.be/i.test(txt)) return normalizeYouTubeUrl(txt);
   if (/facebook\.com|fb\.com/i.test(txt)) return normalizeFacebookUrl(txt);
-  if (/instagram\.com|instagr\.am/i.test(txt) || (!/^https?:\/\//i.test(txt) && !txt.includes("."))) {
+  if (
+    /instagram\.com|instagr\.am/i.test(txt) ||
+    txt.startsWith("@") ||
+    (!/^https?:\/\//i.test(txt) && !txt.includes("."))
+  ) {
     const ig = normalizeInstagramInput(txt);
     return { platform: "instagram", handle: ig.handle, canonicalUrl: ig.profileUrl, accountId: null, error: ig.error };
   }
@@ -281,6 +285,7 @@ export function normalizePrice(raw: unknown, defaultCurrency: string | null = nu
   let working = txt;
 
   for (const [pattern, code] of CURRENCY_PATTERNS) {
+    pattern.lastIndex = 0;
     if (pattern.test(working)) {
       detectedCurrency = code;
       working = working.replace(pattern, " ").trim();
