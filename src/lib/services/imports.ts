@@ -74,6 +74,8 @@ const EXISTING_SELECT_FIELDS = [
   "manager_contact",
   "negotiation_notes",
   "tags",
+  "sample_posts",
+  "custom_fields",
   "enrichment_required",
   "platform_tiers",
   "updated_at",

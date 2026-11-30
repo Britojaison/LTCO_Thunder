@@ -6,13 +6,23 @@ import { z } from "zod";
  * Zero AI APIs. Never fabricates missing data.
  */
 
-const NULL_SENTINELS = new Set(["", "n/a", "na", "null", "none", "nil", "-", "--", "—", "undefined"]);
+const NULL_SENTINELS = new Set(["", "n/a", "na", "n/r", "nr", "not reported", "null", "none", "nil", "-", "--", "—", "undefined"]);
 
 export function cleanText(value: unknown): string | null {
   if (value === null || value === undefined) return null;
   const trimmed = String(value).replace(/\u00A0/g, " ").replace(/\s+/g, " ").trim();
   if (!trimmed || NULL_SENTINELS.has(trimmed.toLowerCase())) return null;
   return trimmed;
+}
+
+/** Removes accidental spaces/newlines inside wrapped spreadsheet URLs (e.g. from Excel wrap-text). */
+export function cleanUrlText(value: unknown): string | null {
+  const txt = cleanText(value);
+  if (!txt) return null;
+  if (/^https?:\/\/|instagram\.com|instagr\.am|youtube\.com|youtu\.be|facebook\.com|fb\.com|tiktok\.com|twitter\.com|x\.com|linkedin\.com|threads\.(?:net|com)|^www\./i.test(txt)) {
+    return txt.replace(/\s+/g, "");
+  }
+  return txt;
 }
 
 export function cleanMultilineText(value: unknown): string | null {
@@ -42,7 +52,7 @@ export interface NormalizedInstagram {
  * Rejects post/reel/story URLs when a profile is expected.
  */
 export function normalizeInstagramInput(raw: unknown): NormalizedInstagram {
-  const txt = cleanText(raw);
+  const txt = cleanUrlText(raw);
   if (!txt) return { handle: null, profileUrl: null };
 
   // Check URL-like strings
@@ -85,6 +95,69 @@ export function normalizeInstagramInput(raw: unknown): NormalizedInstagram {
   };
 }
 
+export interface ExtractedInstagramMedia {
+  kind: "reel" | "post" | "tv" | "story";
+  handle: string | null;
+  profileUrl: string | null;
+  canonicalUrl: string;
+}
+
+/**
+ * Extracts a canonical Instagram Reel, Post, IGTV, or Story link (and `@handle`
+ * when present in `/stories/<user>/...` or `/<user>/reel/...`) so campaign/tracking
+ * sheets that list content URLs can still import creators cleanly.
+ */
+export function extractInstagramMediaUrl(raw: unknown): ExtractedInstagramMedia | null {
+  const txt = cleanUrlText(raw);
+  if (!txt) return null;
+  if (!/instagram\.com|instagr\.am/i.test(txt)) return null;
+
+  let url: URL;
+  try {
+    url = new URL(/^https?:\/\//i.test(txt) ? txt : `https://${txt}`);
+  } catch {
+    return null;
+  }
+
+  const host = url.hostname.toLowerCase().replace(/^www\.|^m\./, "");
+  if (host !== "instagram.com" && host !== "instagr.am") return null;
+
+  const segments = url.pathname.split("/").filter(Boolean);
+  if (segments.length < 2) return null;
+
+  const first = segments[0].toLowerCase();
+  if (first === "stories") {
+    const candidate = segments[1].replace(/^@/, "").toLowerCase();
+    const validHandle = /^[a-z0-9._]{1,30}$/.test(candidate) && candidate !== "highlights" ? candidate : null;
+    const itemId = segments[2] ? `${segments[2]}/` : "";
+    return {
+      kind: "story",
+      handle: validHandle,
+      profileUrl: validHandle ? `https://www.instagram.com/${validHandle}/` : null,
+      canonicalUrl: validHandle
+        ? `https://www.instagram.com/stories/${validHandle}/${itemId}`
+        : `https://www.instagram.com/stories/${segments[1]}/${itemId}`,
+    };
+  }
+
+  const postMatch = /^\/(?:([a-z0-9._]{1,30})\/)?(reels?|p|tv)\/([a-z0-9_-]{1,80})\/?$/i.exec(url.pathname);
+  if (!postMatch) return null;
+
+  const [, rawUser, rawType, code] = postMatch;
+  const userHandle = rawUser ? rawUser.toLowerCase() : null;
+  const lowerType = rawType.toLowerCase();
+  const kind: ExtractedInstagramMedia["kind"] =
+    lowerType.startsWith("reel") ? "reel" : lowerType === "tv" ? "tv" : "post";
+  const pathKind = kind === "reel" ? "reel" : kind === "tv" ? "tv" : "p";
+
+  return {
+    kind,
+    handle: userHandle,
+    profileUrl: userHandle ? `https://www.instagram.com/${userHandle}/` : null,
+    canonicalUrl: `https://www.instagram.com/${pathKind}/${code}/`,
+  };
+}
+
 // ── Social platform URL normalisation ────────────────────────
 export type SocialPlatform = "instagram" | "youtube" | "facebook" | "tiktok" | "x" | "linkedin" | "threads" | "other";
 
@@ -97,7 +170,7 @@ export interface ParsedSocialProfile {
 }
 
 export function normalizeYouTubeUrl(raw: unknown): ParsedSocialProfile {
-  const txt = cleanText(raw);
+  const txt = cleanUrlText(raw);
   if (!txt) return { platform: "youtube", handle: null, canonicalUrl: null, accountId: null };
 
   // Bare @handle
@@ -147,7 +220,7 @@ export function normalizeYouTubeUrl(raw: unknown): ParsedSocialProfile {
 }
 
 export function normalizeFacebookUrl(raw: unknown): ParsedSocialProfile {
-  const txt = cleanText(raw);
+  const txt = cleanUrlText(raw);
   if (!txt) return { platform: "facebook", handle: null, canonicalUrl: null, accountId: null };
 
   let url: URL;
@@ -177,7 +250,7 @@ export function normalizeFacebookUrl(raw: unknown): ParsedSocialProfile {
 }
 
 export function parseAnySocialInput(raw: unknown): ParsedSocialProfile {
-  const txt = cleanText(raw);
+  const txt = cleanUrlText(raw);
   if (!txt) return { platform: "other", handle: null, canonicalUrl: null, accountId: null, error: "Empty input" };
 
   if (/youtube\.com|youtu\.be/i.test(txt)) return normalizeYouTubeUrl(txt);

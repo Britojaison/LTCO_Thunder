@@ -54,7 +54,11 @@ async function Profile({ params }: { params: PageProps<"/influencers/[id]">["par
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">{inf.name}</h1>
-          <a href={inf.profile_url} target="_blank" rel="noreferrer" className="text-sm text-zinc-600 hover:underline">@{inf.handle} ↗</a>
+          {inf.handle ? (
+            <a href={inf.profile_url} target="_blank" rel="noreferrer" className="text-sm text-zinc-600 hover:underline">@{inf.handle} ↗</a>
+          ) : (
+            <span className="text-sm text-zinc-500">Instagram handle pending</span>
+          )}
           <div className="mt-2 flex flex-wrap gap-1">
             {(inf.niche_tags as string[]).map((t) => <Badge key={t}>{cap(t)}</Badge>)}
           </div>

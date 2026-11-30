@@ -272,4 +272,78 @@ describe("Duplicate detection, merging & bulk URLs", () => {
     expect(() => parseGoogleSheetUrl("http://127.0.0.1:8080/spreadsheets/d/abc")).toThrow();
     expect(() => parseGoogleSheetUrl("https://evil.example.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms")).toThrow();
   });
+
+  it("imports campaign rows with Instagram Reel/Post/Story URLs without marking valid rows invalid", () => {
+    const rows: Record<string, string>[] = [
+      { Name: "Mansi", IG: "https://www.instagram.com/reel/DAbC123/?igsh=xyz", City: "Delhi NCR" },
+      { Name: "Darshan", IG: "https://www.instagram.com/stories/darshan.fit/123456/", City: "Gujarat" },
+      { Name: "Mansi Dup", IG: "https://www.instagram.com/reel/DAbC123/", City: "Delhi NCR" },
+      { Name: "", IG: "", City: "", ExtraUnmappedTotal: "Total" },
+    ];
+    const analysis = analyzeImportDataset(rows, { Name: "name", IG: "instagram_profile_url", City: "city" }, []);
+    expect(analysis.rows[0].classification).toBe("requires_review");
+    expect(analysis.rows[0].normalized.handle).toBeNull();
+    expect(analysis.rows[0].normalized.sample_posts).toEqual(["https://www.instagram.com/reel/DAbC123/"]);
+    expect(analysis.rows[0].normalized.other_profiles).toEqual([
+      { platform: "instagram_post", url: "https://www.instagram.com/reel/DAbC123/", handle: null },
+    ]);
+    expect(analysis.rows[0].normalized.enrichment_required).toBe(true);
+    expect(analysis.rows[1].classification).toBe("requires_review");
+    expect(analysis.rows[1].normalized.handle).toBe("darshan.fit");
+    expect(analysis.rows[2].classification).toBe("duplicate_in_file");
+    expect(analysis.rows).toHaveLength(3);
+    expect(analysis.summary.readyToImportCount).toBe(2);
+  });
+
+  it("handles irregular campaign sheets, divider/total rows, wrapped URLs, reel metrics & name-only metric rows", () => {
+    const csv =
+      "Campaign,Skyr 4P,,,,,,,\n" +
+      '"Creator\nName",Location,"Video Link",Views,Likes,Comments,Shares,Saves,Reposts,Cost\n' +
+      'Mansi,Delhi NCR,"https://www.instagram.com/\nreel/DAbC123/",2.3M,14.4K,322,12.6K,310,247,₹15000\n' +
+      'Campaign,Skyr 4P UGC,,,,,,,,\n' +
+      '"Creator\nName",Location,Video Link,Views,Likes,Comments,Shares,Saves,Reposts,Cost\n' +
+      'Vandana,Chennai,,49247,455,7,281,600,n/r,5000\n' +
+      'Grand Total,,,2.35M,14.8K,329,12.8K,910,247,20000\n';
+
+    const parsed = parseCsvText(csv);
+    expect(parsed.detectedHeaderRow).toBe(1);
+    expect(parsed.headers[0]).toBe("Creator Name");
+
+    const suggestions = suggestColumnMappings(parsed.headers, parsed.rows);
+    const map = mappingRecordFromSuggestions(suggestions);
+    expect(map["Creator Name"]).toBe("name");
+    expect(map["Location"]).toBe("city");
+    expect(map["Video Link"]).toBe("sample_posts");
+    expect(map["Views"]).toBe("avg_reel_views");
+    expect(map["Likes"]).toBe("avg_likes");
+    expect(map["Comments"]).toBe("avg_comments");
+    expect(map["Shares"]).toBe("avg_shares");
+    expect(map["Saves"]).toBe("avg_saves");
+    expect(map["Reposts"]).toBe("avg_reposts");
+    expect(map["Cost"]).toBe("rate_reel");
+
+    // Also ensure "IG Link" containing /reel/ sample values auto-maps to sample_posts instead of instagram_profile_url
+    const igLinkSugs = suggestColumnMappings(
+      ["Creator", "IG Link"],
+      [{ Creator: "Mansi", "IG Link": "https://www.instagram.com/reel/DAbC123/" }],
+    );
+    expect(mappingRecordFromSuggestions(igLinkSugs)["IG Link"]).toBe("sample_posts");
+
+    const analysis = analyzeImportDataset(parsed.rows, map, []);
+    // Divider ("Campaign | Skyr 4P UGC"), repeated header, and "Grand Total" rows are skipped automatically
+    expect(analysis.rows).toHaveLength(2);
+    expect(analysis.summary.invalidCount).toBe(0);
+    expect(analysis.summary.readyToImportCount).toBe(2);
+    expect(analysis.rows[0].normalized.sample_posts).toEqual(["https://www.instagram.com/reel/DAbC123/"]);
+    expect(analysis.rows[0].normalized.custom_fields).toEqual({
+      avg_shares: 12600,
+      avg_saves: 310,
+      avg_reposts: 247,
+    });
+    expect(analysis.rows[1].normalized.name).toBe("Vandana");
+    expect(analysis.rows[1].normalized.custom_fields).toEqual({
+      avg_shares: 281,
+      avg_saves: 600,
+    });
+  });
 });

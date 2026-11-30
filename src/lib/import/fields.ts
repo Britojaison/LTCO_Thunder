@@ -8,6 +8,7 @@ export type ThunderFieldKey =
   | "name"
   | "handle"
   | "instagram_profile_url"
+  | "sample_posts"
   | "youtube_channel_name"
   | "youtube_channel_url"
   | "facebook_profile_url"
@@ -21,6 +22,9 @@ export type ThunderFieldKey =
   | "avg_reel_views"
   | "avg_likes"
   | "avg_comments"
+  | "avg_shares"
+  | "avg_saves"
+  | "avg_reposts"
   | "niche_tags"
   | "subcategory"
   | "bio"
@@ -99,6 +103,17 @@ export const THUNDER_FIELDS: ThunderFieldDef[] = [
     synonyms: [
       "instagram link", "ig url", "insta profile", "instagram url", "instagram profile url",
       "ig link", "insta url", "insta link", "profile link", "profile url", "ig profile",
+    ],
+  },
+  {
+    key: "sample_posts",
+    label: "Reel / Sample Post URL",
+    dbColumn: "sample_posts",
+    group: "Identity & Social",
+    description: "Instagram Reel, Post, or content deliverable link",
+    synonyms: [
+      "video link", "reel url", "reel link", "post link", "post url", "sample post", "sample posts",
+      "content link", "live link", "deliverable link", "reels link", "reel", "reel video link",
     ],
   },
   {
@@ -215,7 +230,7 @@ export const THUNDER_FIELDS: ThunderFieldDef[] = [
     group: "Metrics",
     description: "Average reel / video views",
     isNumeric: true,
-    synonyms: ["average views", "avg views", "avg reel views", "reel views", "views", "mean views"],
+    synonyms: ["average views", "avg views", "avg reel views", "reel views", "views", "mean views", "video views", "total views", "view count"],
   },
   {
     key: "avg_likes",
@@ -224,7 +239,7 @@ export const THUNDER_FIELDS: ThunderFieldDef[] = [
     group: "Metrics",
     description: "Average likes per post",
     isNumeric: true,
-    synonyms: ["average likes", "avg likes", "likes"],
+    synonyms: ["average likes", "avg likes", "likes", "like count", "total likes"],
   },
   {
     key: "avg_comments",
@@ -233,7 +248,34 @@ export const THUNDER_FIELDS: ThunderFieldDef[] = [
     group: "Metrics",
     description: "Average comments per post",
     isNumeric: true,
-    synonyms: ["average comments", "avg comments", "comments"],
+    synonyms: ["average comments", "avg comments", "comments", "comment count", "total comments"],
+  },
+  {
+    key: "avg_shares",
+    label: "Shares",
+    dbColumn: "custom_fields",
+    group: "Metrics",
+    description: "Reel / post shares count",
+    isNumeric: true,
+    synonyms: ["shares", "share", "avg shares", "average shares", "share count", "total shares"],
+  },
+  {
+    key: "avg_saves",
+    label: "Saves",
+    dbColumn: "custom_fields",
+    group: "Metrics",
+    description: "Reel / post saves count",
+    isNumeric: true,
+    synonyms: ["saves", "save", "avg saves", "average saves", "save count", "total saves"],
+  },
+  {
+    key: "avg_reposts",
+    label: "Reposts",
+    dbColumn: "custom_fields",
+    group: "Metrics",
+    description: "Reel / post reposts count",
+    isNumeric: true,
+    synonyms: ["reposts", "repost", "avg reposts", "average reposts", "repost count", "total reposts"],
   },
 
   // Profile & Location
@@ -338,7 +380,10 @@ export const THUNDER_FIELDS: ThunderFieldDef[] = [
     group: "Pricing",
     description: "Quoted rate for an Instagram Reel",
     isMoney: true,
-    synonyms: ["reel pricing", "reel cost", "reel rate", "reel charges", "reel price", "ig reel rate", "reel fee"],
+    synonyms: [
+      "reel pricing", "reel cost", "reel rate", "reel charges", "reel price", "ig reel rate", "reel fee",
+      "cost", "rate", "pricing", "charges", "fee", "payout", "budget", "commercials",
+    ],
   },
   {
     key: "rate_story",
@@ -379,7 +424,7 @@ export const THUNDER_FIELDS: ThunderFieldDef[] = [
     isMoney: true,
     synonyms: [
       "collaboration pricing", "collab pricing", "collab rate", "collab cost",
-      "package rate", "bundle rate", "commercials", "rate", "pricing", "charges", "fee",
+      "package rate", "bundle rate",
     ],
   },
   {

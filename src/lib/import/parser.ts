@@ -19,8 +19,9 @@ export const MAX_CELL_CHARS = 10_000;
 const HEADER_KEYWORDS = new Set([
   "name", "influencer", "creator", "handle", "username", "instagram", "ig", "youtube", "yt",
   "facebook", "email", "mail", "phone", "mobile", "whatsapp", "followers", "subscribers",
-  "engagement", "er", "views", "likes", "comments", "category", "niche", "city", "state",
-  "country", "language", "rate", "cost", "pricing", "price", "reel", "story", "bio", "tags", "notes",
+  "engagement", "er", "views", "likes", "comments", "shares", "saves", "repost", "reposts",
+  "category", "niche", "city", "location", "state", "country", "language", "rate", "cost",
+  "pricing", "price", "reel", "story", "bio", "tags", "notes", "link",
 ]);
 
 export interface ParsedTableResult {
@@ -48,6 +49,10 @@ function sanitizeCell(value: unknown): string {
   if (value === null || value === undefined) return "";
   const str = String(value).replace(/\r\n/g, "\n").trim();
   return str.length > MAX_CELL_CHARS ? str.slice(0, MAX_CELL_CHARS) : str;
+}
+
+function sanitizeHeaderCell(value: unknown): string {
+  return sanitizeCell(value).replace(/\s+/g, " ").trim();
 }
 
 function isEmptyRow(row: string[]): boolean {
@@ -94,14 +99,14 @@ export function validateUploadedFileMeta(fileName: string, bytes: Uint8Array, ma
   throw new ImportParseError("Unsupported file format. Upload a CSV or Excel file. If your data is in a PDF, export it to CSV or Excel first.");
 }
 
-/** Scores candidate rows in the top 10 rows to detect the most likely header row index. */
+/** Scores candidate rows in the top 15 rows to detect the most likely header row index. */
 export function detectHeaderRowIndex(matrix: string[][]): number {
-  const limit = Math.min(10, matrix.length);
+  const limit = Math.min(15, matrix.length);
   let bestIdx = 0;
   let bestScore = -1;
 
   for (let i = 0; i < limit; i++) {
-    const row = matrix[i].map(sanitizeCell);
+    const row = matrix[i].map(sanitizeHeaderCell);
     const nonEmpty = row.filter(Boolean);
     if (nonEmpty.length === 0) continue;
 
@@ -115,7 +120,8 @@ export function detectHeaderRowIndex(matrix: string[][]): number {
       if (tokens.some((t) => HEADER_KEYWORDS.has(t))) keywordHits += 1;
     }
 
-    const score = nonEmpty.length * 1.5 + textCells.length * 1.5 + uniqueRatio * 3 + keywordHits * 4 - i * 0.2;
+    const narrowPenalty = nonEmpty.length <= 2 ? -4 : 0;
+    const score = nonEmpty.length * 1.5 + textCells.length * 1.5 + uniqueRatio * 3 + keywordHits * 4 + narrowPenalty - i * 0.2;
     if (score > bestScore) {
       bestScore = score;
       bestIdx = i;
@@ -129,7 +135,7 @@ export function detectHeaderRowIndex(matrix: string[][]): number {
 export function makeUniqueHeaders(rawHeaders: string[]): string[] {
   const counts = new Map<string, number>();
   return rawHeaders.slice(0, MAX_COLUMNS).map((h, idx) => {
-    const base = sanitizeCell(h) || `Column ${idx + 1}`;
+    const base = sanitizeHeaderCell(h) || `Column ${idx + 1}`;
     const key = base.toLowerCase();
     const seen = (counts.get(key) ?? 0) + 1;
     counts.set(key, seen);

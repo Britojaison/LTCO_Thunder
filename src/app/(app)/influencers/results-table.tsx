@@ -86,7 +86,7 @@ export function ResultsTable({ rows, campaigns, rateFormat }: { rows: SearchRow[
                     <div className="min-w-0">
                       <Link href={`/influencers/${r.id}`} className="font-semibold text-slate-900 hover:underline">{r.name}</Link>
                       <div className="flex flex-wrap items-center gap-1 text-xs text-slate-500">
-                        @{r.handle}
+                        <span>{r.handle ? `@${r.handle}` : "Handle pending"}</span>
                         {r.worked_before && <Badge tone="green"><svg className="mr-1 h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m3 8 3.2 3.2L13 4.8" /></svg>Worked with us</Badge>}
                         {r.is_blacklisted && <Badge tone="red">Blacklisted</Badge>}
                       </div>

@@ -1,4 +1,5 @@
 import Fuse from "fuse.js";
+import { extractInstagramMediaUrl, normalizeInstagramInput } from "./cleaner";
 import { THUNDER_FIELDS, type ThunderFieldKey } from "./fields";
 
 /**
@@ -113,16 +114,32 @@ export function suggestColumnMappings(
 
     const exact = EXACT_LOOKUP.get(norm);
     if (exact) {
-      const confidence = exact.isPrimary ? 1.0 : 0.94;
+      let targetField = exact.fieldKey;
+      let confidence = exact.isPrimary ? 1.0 : 0.94;
+      let needsReview = false;
+      let reason = exact.isPrimary ? "Exact Thunder field match" : "Synonym dictionary match";
+
+      if (
+        (targetField === "instagram_profile_url" || targetField === "handle") &&
+        sampleValues.length > 0 &&
+        sampleValues.some((v) => extractInstagramMediaUrl(v) !== null) &&
+        !sampleValues.some((v) => !normalizeInstagramInput(v).error && normalizeInstagramInput(v).handle !== null)
+      ) {
+        targetField = "sample_posts";
+        confidence = 0.92;
+        needsReview = true;
+        reason = "Detected Instagram Reel/Post links — mapped to Reel / Sample Post URL";
+      }
+
       return {
         sourceColumn,
         normalizedHeader: norm,
         sampleValues,
-        targetField: exact.fieldKey,
+        targetField,
         confidence,
         matchKind: exact.isPrimary ? ("exact" as MappingMatchKind) : ("synonym" as MappingMatchKind),
-        needsReview: false,
-        reason: exact.isPrimary ? "Exact Thunder field match" : "Synonym dictionary match",
+        needsReview,
+        reason,
       };
     }
 

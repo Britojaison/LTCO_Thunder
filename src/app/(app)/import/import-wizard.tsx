@@ -5,6 +5,7 @@ import { useMemo, useRef, useState } from "react";
 import type { CountryCode } from "libphonenumber-js";
 import { Badge, btnDanger, btnPrimary, btnSecondary, Card, Field, inputCls } from "@/components/ui";
 import { THUNDER_FIELDS, type ThunderFieldGroup } from "@/lib/import/fields";
+import { extractInstagramMediaUrl } from "@/lib/import/cleaner";
 import { buildCsvDocument } from "@/lib/import/parser";
 import { parseBulkSocialUrls } from "@/lib/import/url-importer";
 import { cap, compact } from "@/lib/format";
@@ -254,14 +255,18 @@ export function ImportWizard({
 
     // Build synthetic rows + mapping and jump straight to server validation (Step 3)
     const rows: Record<string, string>[] = validUnique.map((item) => {
+      const media = item.platform === "instagram" && !item.valid ? extractInstagramMediaUrl(item.rawInput) : null;
       const base: Record<string, string> = {
-        Name: item.handle ?? "",
+        Name: item.handle ?? media?.handle ?? "",
         Instagram: "",
+        SamplePost: "",
         YouTube: "",
         Facebook: "",
         Other: "",
       };
-      if (item.platform === "instagram") base.Instagram = item.canonicalUrl ?? item.rawInput;
+      if (media) {
+        base.SamplePost = media.canonicalUrl;
+      } else if (item.platform === "instagram") base.Instagram = item.canonicalUrl ?? item.rawInput;
       else if (item.platform === "youtube") base.YouTube = item.canonicalUrl ?? item.rawInput;
       else if (item.platform === "facebook") base.Facebook = item.canonicalUrl ?? item.rawInput;
       else base.Other = item.canonicalUrl ?? item.rawInput;
@@ -271,6 +276,7 @@ export function ImportWizard({
     const urlMapping: ColumnMappingRecord = {
       Name: "name",
       Instagram: "instagram_profile_url",
+      SamplePost: "sample_posts",
       YouTube: "youtube_channel_url",
       Facebook: "facebook_profile_url",
       Other: "other_profiles",
@@ -285,7 +291,7 @@ export function ImportWizard({
         selectedSheet: "URLs",
         detectedHeaderRow: 0,
         headerRow: 0,
-        headers: ["Name", "Instagram", "YouTube", "Facebook", "Other"],
+        headers: ["Name", "Instagram", "SamplePost", "YouTube", "Facebook", "Other"],
         rows,
         rawPreviewRows: [],
         totalRowsBeforeLimit: rows.length,
@@ -855,22 +861,27 @@ export function ImportWizard({
                         <tr><th className="py-1">Line</th><th>Platform</th><th>Normalized Handle / URL</th><th>Status</th></tr>
                       </thead>
                       <tbody>
-                        {bulkUrlPreview.slice(0, 50).map((item) => (
-                          <tr key={item.lineNumber} className="border-t border-zinc-100">
-                            <td className="py-1 text-zinc-400">#{item.lineNumber}</td>
-                            <td className="py-1 font-medium">{cap(item.platform)}</td>
-                            <td className="py-1 truncate max-w-xs">{item.canonicalUrl ?? item.rawInput}</td>
-                            <td className="py-1">
-                              {!item.valid ? (
-                                <Badge tone="red">{item.error || "Invalid"}</Badge>
-                              ) : item.duplicateInPaste ? (
-                                <Badge tone="zinc">Duplicate in paste</Badge>
-                              ) : (
-                                <Badge tone="green">Ready</Badge>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
+                        {bulkUrlPreview.slice(0, 50).map((item) => {
+                          const media = !item.valid && item.platform === "instagram" ? extractInstagramMediaUrl(item.rawInput) : null;
+                          return (
+                            <tr key={item.lineNumber} className="border-t border-zinc-100">
+                              <td className="py-1 text-zinc-400">#{item.lineNumber}</td>
+                              <td className="py-1 font-medium">{cap(item.platform)}</td>
+                              <td className="py-1 truncate max-w-xs">{item.canonicalUrl ?? media?.canonicalUrl ?? item.rawInput}</td>
+                              <td className="py-1">
+                                {media ? (
+                                  <Badge tone="amber">Reel / Post link</Badge>
+                                ) : !item.valid ? (
+                                  <Badge tone="red">{item.error || "Invalid"}</Badge>
+                                ) : item.duplicateInPaste ? (
+                                  <Badge tone="zinc">Duplicate in paste</Badge>
+                                ) : (
+                                  <Badge tone="green">Ready</Badge>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -1263,6 +1274,17 @@ export function ImportWizard({
                           {row.normalized.handle && <div>IG: @{row.normalized.handle}</div>}
                           {row.normalized.youtube_channel_url && <div className="truncate max-w-44">YT: {row.normalized.youtube_channel_url}</div>}
                           {row.normalized.facebook_profile_url && <div className="truncate max-w-44">FB: {row.normalized.facebook_profile_url}</div>}
+                          {row.normalized.other_profiles
+                            .filter((op) => Boolean(op.url))
+                            .map((op, i) => (
+                              <div key={`${op.url}-${i}`} className="truncate max-w-48" title={op.url}>
+                                {op.platform === "instagram_post" ? "IG Post" : cap(op.platform)}: {op.url.replace(/^https?:\/\/(www\.)?/, "")}
+                              </div>
+                            ))}
+                          {!row.normalized.handle &&
+                            !row.normalized.youtube_channel_url &&
+                            !row.normalized.facebook_profile_url &&
+                            row.normalized.other_profiles.every((op) => !op.url) && <span className="text-zinc-400">–</span>}
                         </td>
                         <td className="p-2 align-top text-right tabular-nums text-xs">
                           <div>{row.normalized.followers !== null ? compact(row.normalized.followers) : "–"}</div>
