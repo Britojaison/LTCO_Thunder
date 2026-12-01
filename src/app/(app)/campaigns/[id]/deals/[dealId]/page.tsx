@@ -40,7 +40,7 @@ async function Deal({ params }: { params: PageProps<"/campaigns/[id]/deals/[deal
     listPosts(db, workspace.id, dealId),
   ]);
   const products = deal.campaign ? await brandProducts(db, workspace.id, deal.campaign.brand_id) : [];
-  const shotUrls = await signedUrls(db, posts.flatMap((p) => p.snapshots.flatMap((s) => s.screenshot_paths ?? [])));
+  const shotUrls = await signedUrls(db, posts.flatMap((p) => [p.thumbnail_path, ...p.snapshots.flatMap((s) => s.screenshot_paths ?? [])]));
   const memberName = new Map(members.map((m) => [m.user_id, m.full_name || m.email]));
   const inf = deal.influencer;
 
@@ -73,7 +73,8 @@ async function Deal({ params }: { params: PageProps<"/campaigns/[id]/deals/[deal
             products={products}
             initial={deal}
           />
-          <PostsSection dealId={dealId} posts={posts} clientPrice={deal.client_price} payout={deal.payout} shotUrls={shotUrls} />
+          <PostsSection dealId={dealId} posts={posts} clientPrice={deal.client_price} payout={deal.payout} shotUrls={shotUrls}
+            creatorName={inf?.name} creatorHandle={inf?.handle} />
           <Card title="Contract">
             <FileField dealId={dealId} kind="contract" label="Agreement" url={deal.contract_path ? urls[deal.contract_path] : undefined} />
           </Card>

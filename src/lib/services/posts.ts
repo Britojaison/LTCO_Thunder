@@ -1,9 +1,10 @@
 import { z } from "zod";
 import type { Db } from "@/lib/supabase/server";
-import { ServiceError, fromDb } from "./errors";
-import { BUCKET } from "./storage";
+import { ServiceError, fromDb, isMissingColumn } from "./errors";
+import { BUCKET, uploadImage } from "./storage";
 import { METRIC_KEYS, type Metrics } from "./metrics";
 import { listDeals } from "./deals";
+import { canonicalMediaUrl, httpsImageUrl } from "@/lib/reel-links";
 
 /** Posts (per deal) and their 24h / 7d / 30d metric snapshots. */
 
@@ -14,14 +15,20 @@ export type SnapshotPoint = (typeof SNAPSHOT_POINTS)[number];
 export type Snapshot = Metrics & { id: string; snapshot_point: SnapshotPoint; captured_at: string; screenshot_paths: string[] };
 export type Post = {
   id: string; url: string; format: string; posted_at: string | null; caption: string | null;
+  thumbnail_path: string | null; thumbnailUrl?: string;
   snapshots: Snapshot[];
 };
+type PostRow = Omit<Post, "snapshots" | "thumbnailUrl"> & { thumbnail_url?: string | null };
 
 const SNAP_COLS = `id, post_id, snapshot_point, captured_at, screenshot_paths, ${METRIC_KEYS.join(", ")}`;
 
 export async function listPosts(db: Db, workspaceId: string, dealId: string): Promise<Post[]> {
-  const { data: posts, error } = await db.from("posts_thunder").select("id, url, format, posted_at, caption")
-    .eq("workspace_id", workspaceId).eq("deal_id", dealId).is("deleted_at", null).order("posted_at", { ascending: true, nullsFirst: false });
+  const postColumns = "id, url, format, posted_at, caption, thumbnail_path";
+  const load = (columns: string) =>
+    db.from("posts_thunder").select(columns).eq("workspace_id", workspaceId).eq("deal_id", dealId)
+      .is("deleted_at", null).order("posted_at", { ascending: true, nullsFirst: false }).overrideTypes<PostRow[], { merge: false }>();
+  const current = await load(`${postColumns}, thumbnail_url`);
+  const { data: posts, error } = isMissingColumn(current.error, "thumbnail_url") ? await load(postColumns) : current;
   fromDb(error, "Loading posts");
   const ids = (posts ?? []).map((p) => p.id);
   const snaps = ids.length
@@ -32,7 +39,9 @@ export async function listPosts(db: Db, workspaceId: string, dealId: string): Pr
   for (const s of (snaps.data ?? []) as unknown as (Snapshot & { post_id: string })[]) {
     byPost.set(s.post_id, [...(byPost.get(s.post_id) ?? []), s]);
   }
-  return (posts ?? []).map((p) => ({ ...(p as Omit<Post, "snapshots">), snapshots: byPost.get(p.id) ?? [] }));
+  return (posts ?? []).map(({ thumbnail_url, ...p }) => ({
+    ...p, thumbnailUrl: httpsImageUrl(thumbnail_url), snapshots: byPost.get(p.id) ?? [],
+  }));
 }
 
 /** Latest snapshot of a post (most recently captured), or null. */
@@ -47,20 +56,67 @@ export const postInput = z.object({
   caption: z.preprocess((v) => (v === "" ? null : v), z.string().trim().max(2200).nullable()).optional(),
 });
 
-export async function addPost(db: Db, workspaceId: string, userId: string, dealId: string, input: unknown) {
+type ThumbnailInput = { url: string; file: File | null; remove: boolean };
+type ThumbnailPatch = { thumbnail_url?: string | null; thumbnail_path?: string | null };
+
+async function prepareThumbnail(db: Db, workspaceId: string, input: ThumbnailInput): Promise<ThumbnailPatch> {
+  if (input.remove) return { thumbnail_url: null, thumbnail_path: null };
+  if (input.file) {
+    if (!["image/png", "image/jpeg", "image/webp"].includes(input.file.type) || input.file.size > 900_000) {
+      throw new ServiceError("Choose a PNG, JPG or WebP thumbnail under 900 KB.", "validation");
+    }
+    const path = await uploadImage(db, workspaceId, "reel-thumbnails", crypto.randomUUID(), input.file);
+    return { thumbnail_url: null, thumbnail_path: path };
+  }
+  const url = httpsImageUrl(input.url.trim());
+  if (input.url.trim() && !url) throw new ServiceError("Enter a valid HTTPS image URL.", "validation");
+  return url ? { thumbnail_url: url, thumbnail_path: null } : {};
+}
+
+async function writeWithThumbnail<T extends { error: { message: string; code?: string } | null }>(
+  image: ThumbnailPatch, write: (fields: ThumbnailPatch) => PromiseLike<T>,
+) {
+  const result = await write(image);
+  if (image.thumbnail_url === null && isMissingColumn(result.error, "thumbnail_url")) {
+    return write({ thumbnail_path: image.thumbnail_path });
+  }
+  return result;
+}
+
+function checkThumbnailWrite(error: { message: string; code?: string } | null, label: string) {
+  if (isMissingColumn(error, "thumbnail_url")) {
+    throw new ServiceError("Apply database migration 20261130000020 to save thumbnail URLs. You can still upload a thumbnail.", "validation");
+  }
+  fromDb(error, label);
+}
+
+export async function addPost(db: Db, workspaceId: string, userId: string, dealId: string, input: unknown, thumbnail?: ThumbnailInput) {
   const p = postInput.safeParse(input);
   if (!p.success) throw new ServiceError(p.error.issues[0].message, "validation");
   const postedAt = p.data.posted_at ? toIstTimestamp(p.data.posted_at) : null;
-  const { error } = await db.from("posts_thunder").insert({
-    workspace_id: workspaceId, deal_id: dealId, url: p.data.url.split("?")[0], format: p.data.format,
-    posted_at: postedAt, caption: p.data.caption ?? null, created_by: userId,
-  });
-  fromDb(error, "Saving post");
+  const image = thumbnail ? await prepareThumbnail(db, workspaceId, thumbnail) : {};
+  const { error } = await writeWithThumbnail(image, (fields) => db.from("posts_thunder").insert({
+    workspace_id: workspaceId, deal_id: dealId, url: canonicalMediaUrl(p.data.url), format: p.data.format,
+    posted_at: postedAt, caption: p.data.caption ?? null, created_by: userId, ...fields,
+  }));
+  if (error && image.thumbnail_path) await db.storage.from(BUCKET).remove([image.thumbnail_path]);
+  checkThumbnailWrite(error, "Saving post");
   // First post sets the deal's posting date if it wasn't set.
   if (postedAt) {
     await db.from("deals_thunder").update({ posting_date: postedAt.slice(0, 10) })
       .eq("workspace_id", workspaceId).eq("id", dealId).is("posting_date", null);
   }
+}
+
+export async function updatePostThumbnail(db: Db, workspaceId: string, postId: string, thumbnail: ThumbnailInput) {
+  if (!z.uuid().safeParse(postId).success) throw new ServiceError("Post not found", "not_found");
+  const image = await prepareThumbnail(db, workspaceId, thumbnail);
+  if (!Object.keys(image).length) throw new ServiceError("Choose an image, enter a URL or select Remove thumbnail.", "validation");
+  const { data, error } = await writeWithThumbnail(image, (fields) => db.from("posts_thunder").update(fields)
+    .eq("workspace_id", workspaceId).eq("id", postId).is("deleted_at", null).select("id").maybeSingle());
+  if ((!data || error) && image.thumbnail_path) await db.storage.from(BUCKET).remove([image.thumbnail_path]);
+  checkThumbnailWrite(error, "Saving thumbnail");
+  if (!data) throw new ServiceError("Post not found or you cannot edit it.", "not_found");
 }
 
 export async function deletePost(db: Db, workspaceId: string, postId: string) {
@@ -82,7 +138,10 @@ const metric = z.preprocess(
 export const snapshotInput = z.object({
   snapshot_point: z.enum(SNAPSHOT_POINTS),
   ...Object.fromEntries(METRIC_KEYS.map((k) => [k, metric])) as Record<(typeof METRIC_KEYS)[number], typeof metric>,
-  screenshot_paths: z.preprocess((v) => (typeof v === "string" ? (v ? v.split("|") : []) : v ?? []), z.array(z.string()).max(10)),
+  screenshot_paths: z.preprocess(
+    (v) => (typeof v === "string" ? (v ? v.split("|") : []) : v ?? []),
+    z.array(z.string()).transform((paths) => [...new Set(paths)]).pipe(z.array(z.string()).max(10)),
+  ),
 });
 
 /** Saves a snapshot. 24h / 7d / 30d replace the existing one for that point; ad-hoc adds a new one. */

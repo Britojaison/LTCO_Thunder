@@ -1,0 +1,1384 @@
+import type { CountryCode } from "libphonenumber-js";
+import { mediaUrlKey, uniqueMedia, uniqueMediaUrls } from "@/lib/reel-links";
+import { categorizeInfluencer } from "./categorizer";
+import {
+  cleanMultilineText,
+  cleanText,
+  cleanUrlText,
+  extractInstagramMediaUrl,
+  normalizeBoolean,
+  normalizeEmail,
+  normalizeFacebookUrl,
+  normalizeGender,
+  normalizeInstagramInput,
+  normalizeList,
+  normalizePercentage,
+  normalizePhone,
+  normalizePrice,
+  normalizeYouTubeUrl,
+  parseAbbreviatedCount,
+  parseAnySocialInput,
+  standardizeCategories,
+} from "./cleaner";
+import type { ThunderFieldKey } from "./fields";
+import type { ColumnMappingRecord } from "./mapper";
+import { classifyPlatformTiers, type PlatformTiers } from "./tiers";
+
+/**
+ * Normalisation, validation, categorisation, tiering & 2-level duplicate detection pipeline.
+ * Pure TypeScript — runs identically on server and in unit tests.
+ */
+
+export type RowClassification =
+  | "new"
+  | "existing"
+  | "duplicate_in_file"
+  | "potential_duplicate"
+  | "invalid"
+  | "requires_review";
+
+export type DuplicateStrategy = "skip" | "update" | "merge";
+
+export interface ExistingInfluencerSnapshot {
+  id: string;
+  name: string;
+  handle: string | null;
+  profile_url: string | null;
+  youtube_channel_name: string | null;
+  youtube_handle: string | null;
+  youtube_channel_url: string | null;
+  youtube_subscribers: number | null;
+  facebook_profile_url: string | null;
+  other_profiles: { platform: string; url: string; handle?: string | null }[];
+  platform_account_ids: Record<string, string>;
+  email: string | null;
+  phone: string | null;
+  whatsapp: string | null;
+  followers: number | null;
+  avg_reel_views: number | null;
+  avg_likes: number | null;
+  avg_comments: number | null;
+  engagement_rate: number | null;
+  niche_tags: string[];
+  subcategory: string | null;
+  bio: string | null;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+  languages: string[];
+  gender: string | null;
+  age_group: string | null;
+  content_styles: string[];
+  formats: string[];
+  rate_reel: number | null;
+  rate_story: number | null;
+  rate_carousel: number | null;
+  rate_youtube_video: number | null;
+  rate_collab: number | null;
+  rate_currency: string | null;
+  open_to_barter: boolean;
+  gst_registered: boolean | null;
+  manager_name: string | null;
+  manager_contact: string | null;
+  negotiation_notes: string | null;
+  tags: string[];
+  sample_posts?: string[];
+  known_post_urls?: string[];
+  custom_fields?: Record<string, unknown>;
+  enrichment_required: boolean;
+  platform_tiers: Record<string, string>;
+  updated_at?: string;
+}
+
+export interface NormalizedInfluencerRecord {
+  name: string | null;
+  handle: string | null;
+  profile_url: string | null;
+  youtube_channel_name: string | null;
+  youtube_handle: string | null;
+  youtube_channel_url: string | null;
+  youtube_subscribers: number | null;
+  facebook_profile_url: string | null;
+  other_profiles: { platform: string; url: string; handle: string | null }[];
+  sample_posts: string[];
+  custom_fields: Record<string, unknown>;
+  platform_account_ids: Record<string, string>;
+  email: string | null;
+  phone: string | null;
+  whatsapp: string | null;
+  followers: number | null;
+  avg_reel_views: number | null;
+  avg_likes: number | null;
+  avg_comments: number | null;
+  engagement_rate: number | null;
+  niche_tags: string[];
+  subcategory: string | null;
+  bio: string | null;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+  languages: string[];
+  gender: "female" | "male" | "other" | "mixed" | null;
+  age_group: string | null;
+  content_styles: string[];
+  formats: string[];
+  rate_reel: number | null;
+  rate_story: number | null;
+  rate_carousel: number | null;
+  rate_youtube_video: number | null;
+  rate_collab: number | null;
+  rate_currency: string | null;
+  open_to_barter: boolean | null;
+  gst_registered: boolean | null;
+  manager_name: string | null;
+  manager_contact: string | null;
+  negotiation_notes: string | null;
+  tags: string[];
+  source: "import";
+  enrichment_required: boolean;
+  platform_tiers: PlatformTiers;
+  auto_categorized: boolean;
+}
+
+export interface FieldComparison {
+  field: string;
+  label: string;
+  existingValue: string;
+  incomingValue: string;
+  conflicting: boolean;
+}
+
+export interface AnalyzedImportRow {
+  rowNumber: number;
+  raw: Record<string, string>;
+  normalized: NormalizedInfluencerRecord;
+  classification: RowClassification;
+  errors: string[];
+  warnings: string[];
+  matchedInfluencerId: string | null;
+  matchedInfluencerName: string | null;
+  matchReason: string | null;
+  duplicateOfRow: number | null;
+  duplicatePostMatch?: { url: string; reason: string; influencerId?: string };
+  isDuplicate?: boolean;
+  comparisons: FieldComparison[];
+  excluded: boolean;
+}
+
+export interface ImportAnalysisSummary {
+  total: number;
+  newCount: number;
+  existingCount: number;
+  duplicateInFileCount: number;
+  potentialDuplicateCount: number;
+  invalidCount: number;
+  requiresReviewCount: number;
+  readyToImportCount: number;
+}
+
+export interface PipelineOptions {
+  defaultCountry?: CountryCode;
+  defaultCurrency?: string | null;
+  autoCategorize?: boolean;
+  allowCategoryOverwrite?: boolean;
+  enrichmentRequired?: boolean;
+}
+
+function normalizeMatchText(value: string | null | undefined): string {
+  if (!value) return "";
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizeCompactText(value: string | null | undefined): string {
+  return normalizeMatchText(value).replace(/\s+/g, "");
+}
+
+function normalizeHandleKey(value: string | null | undefined): string {
+  const cleaned = cleanUrlText(value);
+  if (!cleaned) return "";
+  const strippedUrl = cleaned
+    .replace(/^https?:\/\//i, "")
+    .replace(/^(?:www\.|m\.)?instagram\.com\//i, "")
+    .replace(/^(?:www\.|m\.)?instagr\.am\//i, "");
+  const withoutQuery = strippedUrl.split(/[?#]/)[0] ?? "";
+  return withoutQuery.replace(/^@+/, "").replace(/^\/+|\/+$/g, "").split("/")[0]?.toLowerCase() ?? "";
+}
+
+function normalizeUrlKey(value: string | null | undefined): string {
+  const cleaned = cleanUrlText(value);
+  if (!cleaned) return "";
+  try {
+    const parsed = new URL(/^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`);
+    const host = parsed.hostname.toLowerCase().replace(/^(?:www\.|m\.|mbasic\.)/, "");
+    const pathname = parsed.pathname.replace(/\/+$/, "").toLowerCase();
+    // Preserve facebook profile.php?id=...
+    if (host.includes("facebook.com") && pathname === "/profile.php" && parsed.searchParams.get("id")) {
+      return `${host}${pathname}?id=${parsed.searchParams.get("id")!.toLowerCase()}`;
+    }
+    return `${host}${pathname}`;
+  } catch {
+    return cleaned.replace(/^https?:\/\/(www\.|m\.)?/i, "").split(/[?#]/)[0]!.replace(/\/+$/, "").toLowerCase();
+  }
+}
+
+function normalizeMediaUrlKey(value: string | null | undefined): string {
+  const cleaned = cleanUrlText(value);
+  if (!cleaned) return "";
+  return mediaUrlKey(extractInstagramMediaUrl(cleaned)?.canonicalUrl ?? cleaned) ?? "";
+}
+
+const CITY_SYNONYM_MAP: Record<string, string> = {
+  bangalore: "bengaluru",
+  bombay: "mumbai",
+  madras: "chennai",
+  calcutta: "kolkata",
+  gurgaon: "gurugram",
+  mysore: "mysuru",
+  trivandrum: "thiruvananthapuram",
+  baroda: "vadodara",
+  poona: "pune",
+  cochin: "kochi",
+  benaras: "varanasi",
+  ncr: "delhi",
+  "new delhi": "delhi",
+  "delhi ncr": "delhi",
+};
+
+function canonicalCity(city: string | null | undefined): string {
+  const norm = normalizeMatchText(city);
+  if (!norm) return "";
+  return CITY_SYNONYM_MAP[norm] ?? norm;
+}
+
+function citiesMatch(cityA: string | null | undefined, cityB: string | null | undefined): boolean {
+  const a = canonicalCity(cityA);
+  const b = canonicalCity(cityB);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.split(" ").some((tok) => tok.length >= 4 && b.split(" ").includes(tok))) return true;
+  return diceCoefficient(a, b) >= 0.78;
+}
+
+function diceCoefficient(a: string, b: string): number {
+  const s1 = normalizeCompactText(a);
+  const s2 = normalizeCompactText(b);
+  if (!s1 || !s2) return 0;
+  if (s1 === s2) return 1;
+  if (s1.length < 2 || s2.length < 2) return 0;
+
+  const bigrams = new Map<string, number>();
+  for (let i = 0; i < s1.length - 1; i++) {
+    const bg = s1.slice(i, i + 2);
+    bigrams.set(bg, (bigrams.get(bg) ?? 0) + 1);
+  }
+  let hits = 0;
+  for (let i = 0; i < s2.length - 1; i++) {
+    const bg = s2.slice(i, i + 2);
+    const count = bigrams.get(bg) ?? 0;
+    if (count > 0) {
+      bigrams.set(bg, count - 1);
+      hits++;
+    }
+  }
+  return (2 * hits) / (s1.length - 1 + (s2.length - 1));
+}
+
+function collectMappedValues(raw: Record<string, string>, mapping: ColumnMappingRecord): Partial<Record<ThunderFieldKey, string>> {
+  const out: Partial<Record<ThunderFieldKey, string>> = {};
+  for (const [col, target] of Object.entries(mapping)) {
+    if (!target) continue;
+    const val = raw[col];
+    if (val !== undefined && val !== "") {
+      out[target] = val;
+    }
+  }
+  return out;
+}
+
+export function normalizeAndValidateRow(
+  raw: Record<string, string>,
+  mapping: ColumnMappingRecord,
+  options: PipelineOptions = {},
+): { normalized: NormalizedInfluencerRecord; errors: string[]; warnings: string[] } {
+  const mapped = collectMappedValues(raw, mapping);
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const defaultCountry = options.defaultCountry ?? "IN";
+  const defaultCurrency = options.defaultCurrency ?? null;
+
+  // 1. Social identifiers
+  let handle: string | null = null;
+  let profileUrl: string | null = null;
+  let hadSocialError = false;
+  let needsHandleEnrichment = false;
+  let samplePosts: string[] = [];
+
+  const handleInstagramMediaFallback = (rawVal: string, errorMsg: string) => {
+    const media = extractInstagramMediaUrl(rawVal);
+    if (!media) {
+      errors.push(errorMsg);
+      hadSocialError = true;
+      return;
+    }
+    samplePosts.push(media.canonicalUrl);
+    if (media.handle) {
+      if (!handle) {
+        handle = media.handle;
+        profileUrl = media.profileUrl;
+        warnings.push(`Extracted @${media.handle} from Instagram ${media.kind} link.`);
+      } else if (handle !== media.handle) {
+        warnings.push(`Instagram username (@${handle}) differs from ${media.kind} link (@${media.handle}).`);
+      }
+    } else {
+      needsHandleEnrichment = true;
+      const label = media.kind === "reel" ? "Reel" : media.kind === "tv" ? "IGTV" : media.kind === "story" ? "Story" : "Post";
+      warnings.push(`Instagram ${label} link saved under sample posts — add @username later to enable profile sync.`);
+    }
+  };
+
+  if (mapped.handle) {
+    const ig = normalizeInstagramInput(mapped.handle);
+    if (ig.error) {
+      handleInstagramMediaFallback(mapped.handle, ig.error);
+    } else {
+      handle = ig.handle;
+      profileUrl = ig.profileUrl;
+    }
+  }
+  if (mapped.instagram_profile_url) {
+    const igUrl = normalizeInstagramInput(mapped.instagram_profile_url);
+    if (igUrl.error) {
+      handleInstagramMediaFallback(mapped.instagram_profile_url, igUrl.error);
+    } else if (igUrl.handle) {
+      if (handle && handle !== igUrl.handle) {
+        warnings.push(`Instagram username (@${handle}) differs from profile URL (@${igUrl.handle}); using profile URL.`);
+      }
+      handle = igUrl.handle;
+      profileUrl = igUrl.profileUrl;
+    }
+  }
+
+  let youtubeHandle: string | null = null;
+  let youtubeUrl: string | null = null;
+  let youtubeAccountId: string | null = null;
+  if (mapped.youtube_channel_url) {
+    const yt = normalizeYouTubeUrl(mapped.youtube_channel_url);
+    if (yt.error) {
+      errors.push(yt.error);
+      hadSocialError = true;
+    } else {
+      youtubeHandle = yt.handle;
+      youtubeUrl = yt.canonicalUrl;
+      youtubeAccountId = yt.accountId;
+    }
+  }
+
+  let facebookUrl: string | null = null;
+  let facebookAccountId: string | null = null;
+  if (mapped.facebook_profile_url) {
+    const fb = normalizeFacebookUrl(mapped.facebook_profile_url);
+    if (fb.error) {
+      errors.push(fb.error);
+      hadSocialError = true;
+    } else {
+      facebookUrl = fb.canonicalUrl;
+      facebookAccountId = fb.accountId;
+    }
+  }
+
+  const splitMultiUrls = (rawVal: string): string[] => {
+    const joinedWrapped = rawVal.replace(/\r\n/g, "\n").replace(/\n+(?!\s*(?:https?:\/\/|www\.|@))/gi, "");
+    return joinedWrapped
+      .split(/[,;\n]+/)
+      .map((s) => cleanUrlText(s) ?? "")
+      .filter(Boolean);
+  };
+
+  const otherProfiles: { platform: string; url: string; handle: string | null }[] = [];
+  if (mapped.other_profiles) {
+    for (const part of splitMultiUrls(mapped.other_profiles)) {
+      const parsed = parseAnySocialInput(part);
+      if (parsed.error || !parsed.canonicalUrl) {
+        warnings.push(`Skipped unrecognized social profile "${part}": ${parsed.error ?? "invalid URL"}`);
+      } else if (parsed.platform === "instagram" && !handle && parsed.handle) {
+        handle = parsed.handle;
+        profileUrl = parsed.canonicalUrl;
+      } else if (parsed.platform === "youtube" && !youtubeUrl && parsed.canonicalUrl) {
+        youtubeUrl = parsed.canonicalUrl;
+        youtubeHandle = parsed.handle;
+      } else if (parsed.platform === "facebook" && !facebookUrl && parsed.canonicalUrl) {
+        facebookUrl = parsed.canonicalUrl;
+      } else {
+        otherProfiles.push({ platform: parsed.platform, url: parsed.canonicalUrl, handle: parsed.handle });
+      }
+    }
+  }
+
+  if (mapped.sample_posts) {
+    for (const part of splitMultiUrls(mapped.sample_posts)) {
+      const media = extractInstagramMediaUrl(part);
+      if (media) {
+        samplePosts.push(media.canonicalUrl);
+        if (media.handle && !handle) {
+          handle = media.handle;
+          profileUrl = media.profileUrl;
+          warnings.push(`Extracted @${media.handle} from Instagram ${media.kind} link.`);
+        }
+        continue;
+      }
+      const ig = normalizeInstagramInput(part);
+      if (!ig.error && ig.handle) {
+        if (!handle) {
+          handle = ig.handle;
+          profileUrl = ig.profileUrl;
+        }
+        continue;
+      }
+      if (/^https?:\/\//i.test(part)) {
+        samplePosts.push(part);
+      } else {
+        warnings.push(`Skipped unrecognized sample post link "${part}".`);
+      }
+    }
+    if (!handle && samplePosts.length > 0) {
+      needsHandleEnrichment = true;
+      warnings.push("Instagram Reel/Post link saved under sample posts — add @username later to enable profile sync.");
+    }
+  }
+
+  samplePosts = uniqueMediaUrls(samplePosts);
+  if (!handle && samplePosts.length > 0) {
+    for (const postUrl of samplePosts) {
+      otherProfiles.push({ platform: "instagram_post", url: postUrl, handle: null });
+    }
+  }
+
+  const platformAccountIds: Record<string, string> = {};
+  const explicitPlatformId = cleanText(mapped.platform_account_id);
+  if (explicitPlatformId) platformAccountIds.primary = explicitPlatformId;
+  if (youtubeAccountId) platformAccountIds.youtube = youtubeAccountId;
+  if (facebookAccountId) platformAccountIds.facebook = facebookAccountId;
+
+  // 2. Contact
+  const emailRes = normalizeEmail(mapped.email);
+  if (emailRes.error) errors.push(emailRes.error);
+
+  const phoneRes = normalizePhone(mapped.phone, defaultCountry);
+  if (phoneRes.error) errors.push(phoneRes.error);
+
+  const waRes = normalizePhone(mapped.whatsapp, defaultCountry);
+  if (waRes.error) errors.push(waRes.error);
+
+  // 3. Metrics (never treat missing as 0)
+  const followersRes = parseAbbreviatedCount(mapped.followers);
+  if (followersRes.error) errors.push(followersRes.error);
+
+  const ytSubsRes = parseAbbreviatedCount(mapped.youtube_subscribers);
+  if (ytSubsRes.error) errors.push(ytSubsRes.error);
+
+  const avgViewsRes = parseAbbreviatedCount(mapped.avg_reel_views);
+  if (avgViewsRes.error) errors.push(avgViewsRes.error);
+
+  const avgLikesRes = parseAbbreviatedCount(mapped.avg_likes);
+  if (avgLikesRes.error) errors.push(avgLikesRes.error);
+
+  const avgCommentsRes = parseAbbreviatedCount(mapped.avg_comments);
+  if (avgCommentsRes.error) errors.push(avgCommentsRes.error);
+
+  const avgSharesRes = parseAbbreviatedCount(mapped.avg_shares);
+  if (avgSharesRes.error) errors.push(avgSharesRes.error);
+
+  const avgSavesRes = parseAbbreviatedCount(mapped.avg_saves);
+  if (avgSavesRes.error) errors.push(avgSavesRes.error);
+
+  const avgRepostsRes = parseAbbreviatedCount(mapped.avg_reposts);
+  if (avgRepostsRes.error) errors.push(avgRepostsRes.error);
+
+  const erRes = normalizePercentage(mapped.engagement_rate);
+  if (erRes.error) errors.push(erRes.error);
+
+  // 4. Pricing
+  const reelPrice = normalizePrice(mapped.rate_reel, defaultCurrency);
+  if (reelPrice.error) errors.push(reelPrice.error);
+
+  const storyPrice = normalizePrice(mapped.rate_story, defaultCurrency);
+  if (storyPrice.error) errors.push(storyPrice.error);
+
+  const postPrice = normalizePrice(mapped.rate_carousel, defaultCurrency);
+  if (postPrice.error) errors.push(postPrice.error);
+
+  const ytPrice = normalizePrice(mapped.rate_youtube_video, defaultCurrency);
+  if (ytPrice.error) errors.push(ytPrice.error);
+
+  const collabPrice = normalizePrice(mapped.rate_collab, defaultCurrency);
+  if (collabPrice.error) errors.push(collabPrice.error);
+
+  const cityClean = cleanText(mapped.city);
+
+  // 5. Name & non-blocking social identity check
+  const youtubeChannelName = cleanText(mapped.youtube_channel_name);
+  let name = cleanText(mapped.name) ?? youtubeChannelName;
+  if (!name) {
+    if (handle) {
+      name = handle;
+      warnings.push("Name was blank — defaulted to Instagram handle.");
+    } else if (youtubeHandle) {
+      name = youtubeHandle;
+      warnings.push("Name was blank — defaulted to YouTube handle.");
+    } else if (samplePosts.length > 0) {
+      const codeMatch = samplePosts[0].match(/\/(?:reel|p|tv)\/([a-z0-9_-]+)/i);
+      name = cityClean ? `Creator (${cityClean})` : codeMatch ? `Creator (${codeMatch[1]})` : "Unnamed Creator";
+      warnings.push("Name was blank — defaulted from Reel/Post link; update creator name & @username later.");
+    } else if (!hadSocialError) {
+      errors.push("Influencer name is required when no username is available.");
+    }
+  }
+
+  const hasSupportingRowData =
+    followersRes.value !== null ||
+    ytSubsRes.value !== null ||
+    avgViewsRes.value !== null ||
+    avgLikesRes.value !== null ||
+    avgCommentsRes.value !== null ||
+    avgSharesRes.value !== null ||
+    avgSavesRes.value !== null ||
+    avgRepostsRes.value !== null ||
+    erRes.value !== null ||
+    reelPrice.amount !== null ||
+    storyPrice.amount !== null ||
+    postPrice.amount !== null ||
+    ytPrice.amount !== null ||
+    collabPrice.amount !== null ||
+    emailRes.value !== null ||
+    phoneRes.value !== null ||
+    waRes.value !== null ||
+    cityClean !== null;
+
+  if (!hadSocialError && !handle && !youtubeUrl && !youtubeHandle && !facebookUrl && otherProfiles.length === 0) {
+    if (name && hasSupportingRowData) {
+      otherProfiles.push({ platform: "unlinked", url: "", handle: null });
+      needsHandleEnrichment = true;
+      warnings.push("No social handle or URL provided — saved for review so you can attach @username later.");
+    } else {
+      errors.push("Missing social identifier: provide an Instagram handle/URL, YouTube URL, Facebook URL, or other social profile.");
+    }
+  }
+
+  const rateCurrency =
+    reelPrice.currency ??
+    storyPrice.currency ??
+    postPrice.currency ??
+    ytPrice.currency ??
+    collabPrice.currency ??
+    defaultCurrency ??
+    null;
+
+  // 6. Profile, location, tags & booleans
+  const genderRes = normalizeGender(mapped.gender);
+  if (genderRes.error) warnings.push(genderRes.error);
+
+  const barterRes = normalizeBoolean(mapped.open_to_barter);
+  if (barterRes.error) warnings.push(barterRes.error);
+
+  const gstRes = normalizeBoolean(mapped.gst_registered);
+  if (gstRes.error) warnings.push(gstRes.error);
+
+  const bio = cleanMultilineText(mapped.bio);
+  const subcategory = cleanText(mapped.subcategory);
+  const notes = cleanMultilineText(mapped.negotiation_notes);
+  const tagsList = normalizeList(mapped.tags);
+  const explicitCategories = standardizeCategories(mapped.niche_tags);
+
+  const autoCat = options.autoCategorize === false
+    ? { categories: explicitCategories, autoAssigned: false }
+    : categorizeInfluencer(
+        {
+          explicitCategories,
+          bio,
+          subcategory,
+          tags: tagsList,
+          notes,
+        },
+        { allowOverwrite: options.allowCategoryOverwrite },
+      );
+
+  const platformTiers = classifyPlatformTiers({
+    followers: followersRes.value,
+    youtubeSubscribers: ytSubsRes.value,
+  });
+
+  const customFields: Record<string, unknown> = {};
+  if (avgSharesRes.value !== null) customFields.avg_shares = avgSharesRes.value;
+  if (avgSavesRes.value !== null) customFields.avg_saves = avgSavesRes.value;
+  if (avgRepostsRes.value !== null) customFields.avg_reposts = avgRepostsRes.value;
+
+  const normalized: NormalizedInfluencerRecord = {
+    name,
+    handle,
+    profile_url: profileUrl,
+    youtube_channel_name: youtubeChannelName,
+    youtube_handle: youtubeHandle,
+    youtube_channel_url: youtubeUrl,
+    youtube_subscribers: ytSubsRes.value,
+    facebook_profile_url: facebookUrl,
+    other_profiles: uniqueMedia(otherProfiles, (profile) => profile.url),
+    sample_posts: samplePosts,
+    custom_fields: customFields,
+    platform_account_ids: platformAccountIds,
+    email: emailRes.value,
+    phone: phoneRes.value,
+    whatsapp: waRes.value,
+    followers: followersRes.value,
+    avg_reel_views: avgViewsRes.value,
+    avg_likes: avgLikesRes.value,
+    avg_comments: avgCommentsRes.value,
+    engagement_rate: erRes.value,
+    niche_tags: autoCat.categories,
+    subcategory,
+    bio,
+    city: cleanText(mapped.city),
+    state: cleanText(mapped.state),
+    country: cleanText(mapped.country),
+    languages: normalizeList(mapped.languages),
+    gender: genderRes.value,
+    age_group: cleanText(mapped.age_group),
+    content_styles: normalizeList(mapped.content_styles),
+    formats: normalizeList(mapped.formats),
+    rate_reel: reelPrice.amount,
+    rate_story: storyPrice.amount,
+    rate_carousel: postPrice.amount,
+    rate_youtube_video: ytPrice.amount,
+    rate_collab: collabPrice.amount,
+    rate_currency: rateCurrency,
+    open_to_barter: barterRes.value,
+    gst_registered: gstRes.value,
+    manager_name: cleanText(mapped.manager_name),
+    manager_contact: cleanText(mapped.manager_contact),
+    negotiation_notes: notes,
+    tags: tagsList,
+    source: "import",
+    enrichment_required:
+      options.enrichmentRequired === true ||
+      needsHandleEnrichment ||
+      (followersRes.value === null && ytSubsRes.value === null && !emailRes.value && !phoneRes.value),
+    platform_tiers: platformTiers,
+    auto_categorized: autoCat.autoAssigned,
+  };
+
+  return { normalized, errors, warnings };
+}
+
+function stringifyCompareVal(val: unknown): string {
+  if (val === null || val === undefined || val === "") return "";
+  if (Array.isArray(val)) return val.join(", ");
+  return String(val);
+}
+
+const COMPARE_FIELDS: { key: keyof ExistingInfluencerSnapshot & keyof NormalizedInfluencerRecord; label: string }[] = [
+  { key: "name", label: "Name" },
+  { key: "handle", label: "Instagram Handle" },
+  { key: "youtube_channel_url", label: "YouTube URL" },
+  { key: "facebook_profile_url", label: "Facebook URL" },
+  { key: "email", label: "Email" },
+  { key: "phone", label: "Phone" },
+  { key: "whatsapp", label: "WhatsApp" },
+  { key: "followers", label: "Followers" },
+  { key: "youtube_subscribers", label: "Subscribers" },
+  { key: "engagement_rate", label: "Engagement Rate" },
+  { key: "avg_reel_views", label: "Avg Views" },
+  { key: "city", label: "City" },
+  { key: "state", label: "State" },
+  { key: "niche_tags", label: "Category" },
+  { key: "rate_reel", label: "Reel Rate" },
+  { key: "rate_story", label: "Story Rate" },
+  { key: "rate_carousel", label: "Post Rate" },
+  { key: "rate_collab", label: "Collab Rate" },
+  { key: "sample_posts", label: "Reel / Post URLs" },
+];
+
+export function buildComparisons(existing: ExistingInfluencerSnapshot, incoming: NormalizedInfluencerRecord): FieldComparison[] {
+  const out: FieldComparison[] = [];
+  for (const f of COMPARE_FIELDS) {
+    const ex = stringifyCompareVal(existing[f.key]);
+    const inc = stringifyCompareVal(incoming[f.key]);
+    if (!ex && !inc) continue;
+    const conflicting = Boolean(ex && inc && ex.toLowerCase() !== inc.toLowerCase());
+    out.push({ field: f.key, label: f.label, existingValue: ex || "—", incomingValue: inc || "—", conflicting });
+  }
+  return out;
+}
+
+/**
+ * Runs 2-level duplicate detection (within-file + against existing DB records)
+ * and computes final classifications and summary counts.
+ */
+export function analyzeImportDataset(
+  rows: Record<string, string>[],
+  mapping: ColumnMappingRecord,
+  existingRecords: ExistingInfluencerSnapshot[],
+  options: PipelineOptions = {},
+): { rows: AnalyzedImportRow[]; summary: ImportAnalysisSummary } {
+  // Build fast lookup indexes for existing DB influencers
+  const byIgHandle = new Map<string, ExistingInfluencerSnapshot>();
+  const byYtUrl = new Map<string, ExistingInfluencerSnapshot>();
+  const byFbUrl = new Map<string, ExistingInfluencerSnapshot>();
+  const byOtherUrl = new Map<string, ExistingInfluencerSnapshot>();
+  const byPlatformId = new Map<string, ExistingInfluencerSnapshot>();
+  const byEmail = new Map<string, ExistingInfluencerSnapshot[]>();
+  const byPhone = new Map<string, ExistingInfluencerSnapshot[]>();
+
+  type IndexedExistingName = {
+    ex: ExistingInfluencerSnapshot;
+    normName: string;
+    compactName: string;
+    firstToken: string;
+    city: string | null;
+  };
+  const indexedNames: IndexedExistingName[] = [];
+  const byCompactName = new Map<string, IndexedExistingName[]>();
+
+  for (const ex of existingRecords) {
+    const hKey = normalizeHandleKey(ex.handle) || normalizeHandleKey(ex.profile_url);
+    if (hKey) byIgHandle.set(hKey, ex);
+    const ytKey = normalizeUrlKey(ex.youtube_channel_url);
+    if (ytKey) byYtUrl.set(ytKey, ex);
+    const fbKey = normalizeUrlKey(ex.facebook_profile_url);
+    if (fbKey) byFbUrl.set(fbKey, ex);
+
+    for (const op of ex.other_profiles ?? []) {
+      const k = normalizeMediaUrlKey(op.url);
+      if (k) byOtherUrl.set(k, ex);
+    }
+    for (const postUrl of ex.sample_posts ?? []) {
+      const k = normalizeMediaUrlKey(postUrl);
+      if (k) byOtherUrl.set(k, ex);
+    }
+    for (const postUrl of ex.known_post_urls ?? []) {
+      const k = normalizeMediaUrlKey(postUrl);
+      if (k) byOtherUrl.set(k, ex);
+    }
+    for (const [k, pid] of Object.entries(ex.platform_account_ids ?? {})) {
+      if (pid) byPlatformId.set(`${k}:${pid.toLowerCase()}`, ex);
+    }
+    if (ex.email) {
+      const k = ex.email.toLowerCase();
+      byEmail.set(k, [...(byEmail.get(k) ?? []), ex]);
+    }
+    if (ex.phone) {
+      byPhone.set(ex.phone, [...(byPhone.get(ex.phone) ?? []), ex]);
+    }
+
+    const normName = normalizeMatchText(ex.name);
+    const compactName = normName.replace(/\s+/g, "");
+    if (compactName) {
+      const entry: IndexedExistingName = {
+        ex,
+        normName,
+        compactName,
+        firstToken: normName.split(" ")[0] ?? "",
+        city: ex.city,
+      };
+      indexedNames.push(entry);
+      const list = byCompactName.get(compactName);
+      if (list) list.push(entry);
+      else byCompactName.set(compactName, [entry]);
+    }
+  }
+
+  // Track primary & secondary identifiers seen earlier in the uploaded file
+  const fileSeenIg = new Map<string, number>();
+  const fileSeenYt = new Map<string, number>();
+  const fileSeenFb = new Map<string, number>();
+  const fileSeenOther = new Map<string, number>();
+  const fileSeenPid = new Map<string, number>();
+  const fileSeenEmail = new Map<string, number>();
+  const fileSeenPhone = new Map<string, number>();
+  const fileSeenName = new Map<string, { rowNumber: number; city: string | null }[]>();
+
+  const analyzed: AnalyzedImportRow[] = [];
+
+  const SUMMARY_LABEL_RE = /^(?:grand\s+total|sub[-\s]?total|total(?:\s*[:(].*)?|summary|overall\s+total|average|avg)(?:\s*\(\d+\))?$/i;
+  const DIVIDER_LABEL_RE = /^(?:campaign(?:\s+name)?|section)(?:\s*[:\-].*)?$/i;
+
+  const isSummaryOrDividerRow = (raw: Record<string, string>): boolean => {
+    const mapped = collectMappedValues(raw, mapping);
+    const nonEmptyMapped = Object.values(mapped).map((v) => cleanText(v)).filter((v): v is string => v !== null);
+    if (nonEmptyMapped.length === 0) return true;
+
+    const firstRawCell = Object.values(raw).map((v) => cleanText(v)).find((v) => v !== null) ?? "";
+    const leadText = cleanText(mapped.name) ?? firstRawCell;
+
+    const hasSocialOrContact = Boolean(
+      cleanText(mapped.handle) ||
+        cleanText(mapped.instagram_profile_url) ||
+        cleanText(mapped.sample_posts) ||
+        cleanText(mapped.youtube_channel_url) ||
+        cleanText(mapped.facebook_profile_url) ||
+        cleanText(mapped.other_profiles) ||
+        cleanText(mapped.email) ||
+        cleanText(mapped.phone) ||
+        cleanText(mapped.whatsapp),
+    );
+
+    if (!hasSocialOrContact && SUMMARY_LABEL_RE.test(leadText)) return true;
+
+    const hasMetricOrPrice = Boolean(
+      cleanText(mapped.followers) ||
+        cleanText(mapped.youtube_subscribers) ||
+        cleanText(mapped.avg_reel_views) ||
+        cleanText(mapped.avg_likes) ||
+        cleanText(mapped.avg_comments) ||
+        cleanText(mapped.avg_shares) ||
+        cleanText(mapped.avg_saves) ||
+        cleanText(mapped.avg_reposts) ||
+        cleanText(mapped.rate_reel) ||
+        cleanText(mapped.rate_collab),
+    );
+
+    if (!hasSocialOrContact && !hasMetricOrPrice && DIVIDER_LABEL_RE.test(leadText)) return true;
+
+    // Repeated header rows inside multi-section spreadsheets (e.g. Name == "Name", City == "City")
+    const matchingHeaders = Object.entries(raw).filter(([col, val]) => {
+      const cleaned = cleanText(val);
+      return cleaned !== null && cleaned.toLowerCase() === col.trim().toLowerCase();
+    });
+    if (matchingHeaders.length >= 2 && matchingHeaders.length >= Math.min(3, nonEmptyMapped.length)) {
+      return true;
+    }
+
+    return false;
+  };
+
+  const hasAnyValidDataRow = rows.some((r) => !isSummaryOrDividerRow(r));
+
+  for (let i = 0; i < rows.length; i++) {
+    const rowNumber = i + 1;
+    const raw = rows[i];
+    if (hasAnyValidDataRow && isSummaryOrDividerRow(raw)) {
+      continue;
+    }
+    const { normalized, errors, warnings } = normalizeAndValidateRow(raw, mapping, options);
+
+    if (errors.length > 0) {
+      analyzed.push({
+        rowNumber,
+        raw,
+        normalized,
+        classification: "invalid",
+        errors,
+        warnings,
+        matchedInfluencerId: null,
+        matchedInfluencerName: null,
+        matchReason: null,
+        duplicateOfRow: null,
+        comparisons: [],
+        excluded: false,
+      });
+      continue;
+    }
+
+    // Level 1: Within-file duplicate check (primary identifiers first)
+    let duplicateOfRow: number | null = null;
+    let inFileReason: string | null = null;
+
+    const incIgKey = normalizeHandleKey(normalized.handle) || normalizeHandleKey(normalized.profile_url);
+    const incYtKey = normalizeUrlKey(normalized.youtube_channel_url);
+    const incFbKey = normalizeUrlKey(normalized.facebook_profile_url);
+    const incMediaKeys = [
+      ...normalized.other_profiles.map((op) => normalizeMediaUrlKey(op.url)),
+      ...normalized.sample_posts.map((u) => normalizeMediaUrlKey(u)),
+    ].filter(Boolean);
+
+    const postUrls = [
+      ...normalized.sample_posts.filter((url) => extractInstagramMediaUrl(url)?.kind !== "story"),
+      ...normalized.other_profiles.flatMap(({ url }) => {
+        const post = extractInstagramMediaUrl(url);
+        return post && post.kind !== "story" ? [url] : [];
+      }),
+    ];
+    let duplicatePostMatch: AnalyzedImportRow["duplicatePostMatch"];
+    for (const url of postUrls) {
+      const key = normalizeMediaUrlKey(url);
+      const earlierRow = fileSeenOther.get(key);
+      const existing = byOtherUrl.get(key);
+      if (earlierRow !== undefined || existing) {
+        duplicatePostMatch = {
+          url,
+          reason: earlierRow !== undefined
+            ? `This Reel/Post URL also appears in row ${earlierRow}.`
+            : `This Reel/Post URL is already linked to ${existing?.name ?? "an existing influencer"}.`,
+          influencerId: existing?.id,
+        };
+        break;
+      }
+    }
+
+    if (incIgKey && fileSeenIg.has(incIgKey)) {
+      duplicateOfRow = fileSeenIg.get(incIgKey)!;
+      inFileReason = `Duplicate Instagram handle @${normalized.handle} (row ${duplicateOfRow})`;
+    } else if (incYtKey && fileSeenYt.has(incYtKey)) {
+      duplicateOfRow = fileSeenYt.get(incYtKey)!;
+      inFileReason = `Duplicate YouTube URL (row ${duplicateOfRow})`;
+    } else if (incFbKey && fileSeenFb.has(incFbKey)) {
+      duplicateOfRow = fileSeenFb.get(incFbKey)!;
+      inFileReason = `Duplicate Facebook URL (row ${duplicateOfRow})`;
+    } else {
+      for (const [k, pid] of Object.entries(normalized.platform_account_ids)) {
+        const key = `${k}:${pid.toLowerCase()}`;
+        if (fileSeenPid.has(key)) {
+          duplicateOfRow = fileSeenPid.get(key)!;
+          inFileReason = `Duplicate platform account ID (row ${duplicateOfRow})`;
+          break;
+        }
+      }
+      if (duplicateOfRow === null) {
+        for (const mKey of incMediaKeys) {
+          const hit = fileSeenOther.get(mKey);
+          if (hit !== undefined) {
+            duplicateOfRow = hit;
+            inFileReason = `Duplicate social/post link (row ${duplicateOfRow})`;
+            break;
+          }
+        }
+      }
+    }
+
+    if (duplicateOfRow !== null) {
+      analyzed.push({
+        rowNumber,
+        raw,
+        normalized,
+        classification: "duplicate_in_file",
+        errors: [],
+        warnings,
+        matchedInfluencerId: null,
+        matchedInfluencerName: null,
+        matchReason: inFileReason,
+        duplicateOfRow,
+        duplicatePostMatch,
+        comparisons: [],
+        excluded: false,
+      });
+      continue;
+    }
+
+    // Register primary keys in file map
+    if (incIgKey) fileSeenIg.set(incIgKey, rowNumber);
+    if (incYtKey) fileSeenYt.set(incYtKey, rowNumber);
+    if (incFbKey) fileSeenFb.set(incFbKey, rowNumber);
+    for (const mKey of incMediaKeys) {
+      fileSeenOther.set(mKey, rowNumber);
+    }
+    for (const [k, pid] of Object.entries(normalized.platform_account_ids)) {
+      fileSeenPid.set(`${k}:${pid.toLowerCase()}`, rowNumber);
+    }
+
+    // Level 2: Existing DB match (Primary identifiers & associated Reel/Post links)
+    let matched: ExistingInfluencerSnapshot | undefined;
+    let matchReason: string | null = null;
+
+    for (const [k, pid] of Object.entries(normalized.platform_account_ids)) {
+      const hit = byPlatformId.get(`${k}:${pid.toLowerCase()}`);
+      if (hit) {
+        matched = hit;
+        matchReason = `Matched existing platform account ID (${pid})`;
+        break;
+      }
+    }
+    if (!matched && incIgKey) {
+      const hit = byIgHandle.get(incIgKey);
+      if (hit) {
+        matched = hit;
+        matchReason = `Matched existing Instagram @${incIgKey}`;
+      }
+    }
+    if (!matched && incYtKey) {
+      const hit = byYtUrl.get(incYtKey);
+      if (hit) {
+        matched = hit;
+        matchReason = "Matched existing YouTube channel URL";
+      }
+    }
+    if (!matched && incFbKey) {
+      const hit = byFbUrl.get(incFbKey);
+      if (hit) {
+        matched = hit;
+        matchReason = "Matched existing Facebook profile URL";
+      }
+    }
+    if (!matched) {
+      for (const mKey of incMediaKeys) {
+        const hit = byOtherUrl.get(mKey);
+        if (hit) {
+          matched = hit;
+          matchReason = `Matched existing reel/post link on "${hit.name}" (@${hit.handle ?? "no-ig"})`;
+          break;
+        }
+      }
+    }
+
+    if (matched) {
+      analyzed.push({
+        rowNumber,
+        raw,
+        normalized,
+        classification: "existing",
+        errors: [],
+        warnings,
+        matchedInfluencerId: matched.id,
+        matchedInfluencerName: matched.name,
+        matchReason,
+        duplicateOfRow: null,
+        duplicatePostMatch,
+        comparisons: buildComparisons(matched, normalized),
+        excluded: false,
+      });
+      continue;
+    }
+
+    // Secondary signals (evaluated for every row including name-only & reel-link rows!)
+    let potentialMatch: ExistingInfluencerSnapshot | undefined;
+    let potentialReason: string | null = null;
+
+    if (normalized.email && byEmail.has(normalized.email.toLowerCase())) {
+      potentialMatch = byEmail.get(normalized.email.toLowerCase())![0];
+      potentialReason = `Shares email (${normalized.email}) with "${potentialMatch.name}" — review before merging`;
+    } else if (normalized.phone && byPhone.has(normalized.phone)) {
+      potentialMatch = byPhone.get(normalized.phone)![0];
+      potentialReason = `Shares phone (${normalized.phone}) with "${potentialMatch.name}" — review before merging`;
+    } else if (normalized.email && fileSeenEmail.has(normalized.email.toLowerCase())) {
+      const prevRow = fileSeenEmail.get(normalized.email.toLowerCase())!;
+      potentialReason = `Shares email (${normalized.email}) with row ${prevRow} in file`;
+      duplicateOfRow = prevRow;
+    } else if (normalized.phone && fileSeenPhone.has(normalized.phone)) {
+      const prevRow = fileSeenPhone.get(normalized.phone)!;
+      potentialReason = `Shares phone (${normalized.phone}) with row ${prevRow} in file`;
+      duplicateOfRow = prevRow;
+    } else if (normalized.name) {
+      const incNormName = normalizeMatchText(normalized.name);
+      const incCompact = incNormName.replace(/\s+/g, "");
+      const incFirstTok = incNormName.split(" ")[0] ?? "";
+      const isGenericPlaceholder = /^creator\s*\(/i.test(normalized.name) || /^unnamed creator/i.test(normalized.name);
+
+      if (!isGenericPlaceholder && incCompact.length >= 2) {
+        // Fast exact normalized match check first, then multi-signal scoring across existing records
+        const exactHits = byCompactName.get(incCompact);
+        if (exactHits && exactHits.length > 0) {
+          const withCity = normalized.city
+            ? exactHits.find((e) => citiesMatch(normalized.city, e.city))
+            : undefined;
+          const bestExact = withCity ?? exactHits[0];
+          potentialMatch = bestExact.ex;
+          potentialReason = withCity
+            ? `Matching name & location ("${bestExact.ex.name}", ${bestExact.ex.city}) — @${bestExact.ex.handle ?? "no-ig"}`
+            : `Exact name match with existing influencer "${bestExact.ex.name}" (@${bestExact.ex.handle ?? "no-ig"})`;
+        } else {
+          let bestCandidate: IndexedExistingName | undefined;
+          let bestCombinedScore = 0;
+          let matchedWithCity = false;
+
+          for (const entry of indexedNames) {
+            const sim = diceCoefficient(incNormName, entry.normName);
+            const sameCity = citiesMatch(normalized.city, entry.city);
+            const firstTokenPrefix =
+              sameCity &&
+              ((incFirstTok.length >= 4 && entry.firstToken === incFirstTok) ||
+                (entry.firstToken.length >= 4 && incFirstTok === entry.firstToken));
+
+            const qualifies = sim >= 0.85 || (sameCity && (sim >= 0.72 || firstTokenPrefix));
+            if (!qualifies) continue;
+
+            const combined = sim + (sameCity ? 0.2 : 0) + (firstTokenPrefix ? 0.05 : 0);
+            if (combined > bestCombinedScore) {
+              bestCombinedScore = combined;
+              bestCandidate = entry;
+              matchedWithCity = sameCity;
+            }
+          }
+
+          if (bestCandidate) {
+            potentialMatch = bestCandidate.ex;
+            potentialReason = matchedWithCity
+              ? `Similar name & matching location ("${bestCandidate.ex.name}", ${bestCandidate.ex.city}) — @${bestCandidate.ex.handle ?? "no-ig"}`
+              : `Similar name to existing influencer "${bestCandidate.ex.name}" (@${bestCandidate.ex.handle ?? "no-ig"})`;
+          }
+        }
+
+        // Also check within-file repeated normalized name (when no handle matched earlier)
+        if (!potentialMatch && fileSeenName.has(incCompact)) {
+          const prevMatches = fileSeenName.get(incCompact)!;
+          const prevSameCity = normalized.city
+            ? prevMatches.find((p) => citiesMatch(normalized.city, p.city))
+            : prevMatches[0];
+          const hit = prevSameCity ?? (prevMatches.length > 0 && incCompact.length >= 4 ? prevMatches[0] : undefined);
+          if (hit) {
+            duplicateOfRow = hit.rowNumber;
+            potentialReason = normalized.city && prevSameCity
+              ? `Same name & city (${normalized.city}) as row ${hit.rowNumber} in file`
+              : `Same name as row ${hit.rowNumber} in file`;
+          }
+        }
+      }
+    }
+
+    if (normalized.email) fileSeenEmail.set(normalized.email.toLowerCase(), rowNumber);
+    if (normalized.phone) fileSeenPhone.set(normalized.phone, rowNumber);
+    if (normalized.name) {
+      const k = normalizeCompactText(normalized.name);
+      if (k.length >= 2) {
+        const list = fileSeenName.get(k);
+        if (list) list.push({ rowNumber, city: normalized.city });
+        else fileSeenName.set(k, [{ rowNumber, city: normalized.city }]);
+      }
+    }
+
+    if (potentialMatch || potentialReason) {
+      analyzed.push({
+        rowNumber,
+        raw,
+        normalized,
+        classification: "potential_duplicate",
+        errors: [],
+        warnings,
+        matchedInfluencerId: potentialMatch?.id ?? null,
+        matchedInfluencerName: potentialMatch?.name ?? null,
+        matchReason: potentialReason,
+        duplicateOfRow,
+        duplicatePostMatch,
+        comparisons: potentialMatch ? buildComparisons(potentialMatch, normalized) : [],
+        excluded: false,
+      });
+      continue;
+    }
+
+    const classification: RowClassification = warnings.length > 0 ? "requires_review" : "new";
+    analyzed.push({
+      rowNumber,
+      raw,
+      normalized,
+      classification,
+      errors: [],
+      warnings,
+      matchedInfluencerId: null,
+      matchedInfluencerName: null,
+      matchReason: null,
+      duplicateOfRow: null,
+      duplicatePostMatch,
+      comparisons: [],
+      excluded: false,
+    });
+  }
+
+  return {
+    rows: analyzed,
+    summary: summarizeAnalyzedRows(analyzed),
+  };
+}
+
+export function summarizeAnalyzedRows(rows: AnalyzedImportRow[]): ImportAnalysisSummary {
+  let newCount = 0;
+  let existingCount = 0;
+  let duplicateInFileCount = 0;
+  let potentialDuplicateCount = 0;
+  let invalidCount = 0;
+  let requiresReviewCount = 0;
+  let readyToImportCount = 0;
+
+  for (const r of rows) {
+    if (r.classification === "new") newCount++;
+    else if (r.classification === "existing") existingCount++;
+    else if (r.classification === "duplicate_in_file") duplicateInFileCount++;
+    else if (r.classification === "potential_duplicate") potentialDuplicateCount++;
+    else if (r.classification === "invalid") invalidCount++;
+    else if (r.classification === "requires_review") requiresReviewCount++;
+
+    if (!r.excluded && r.classification !== "invalid" && r.classification !== "duplicate_in_file") {
+      readyToImportCount++;
+    }
+  }
+
+  return {
+    total: rows.length,
+    newCount,
+    existingCount,
+    duplicateInFileCount,
+    potentialDuplicateCount,
+    invalidCount,
+    requiresReviewCount,
+    readyToImportCount,
+  };
+}
+
+const SCALAR_DB_KEYS = [
+  "name",
+  "handle",
+  "youtube_channel_name",
+  "youtube_handle",
+  "youtube_channel_url",
+  "youtube_subscribers",
+  "facebook_profile_url",
+  "email",
+  "phone",
+  "whatsapp",
+  "followers",
+  "avg_reel_views",
+  "avg_likes",
+  "avg_comments",
+  "engagement_rate",
+  "subcategory",
+  "bio",
+  "city",
+  "state",
+  "country",
+  "gender",
+  "age_group",
+  "rate_reel",
+  "rate_story",
+  "rate_carousel",
+  "rate_youtube_video",
+  "rate_collab",
+  "rate_currency",
+  "open_to_barter",
+  "gst_registered",
+  "manager_name",
+  "manager_contact",
+  "negotiation_notes",
+] as const;
+
+const ARRAY_DB_KEYS = ["niche_tags", "languages", "content_styles", "formats", "tags"] as const;
+
+/**
+ * Builds the database patch object for an existing influencer according to the
+ * chosen DuplicateStrategy ("merge" or "update").
+ * Never overwrites existing information with blank/null/empty imported values.
+ */
+export function buildDbPatchForExisting(
+  existing: ExistingInfluencerSnapshot,
+  incoming: NormalizedInfluencerRecord,
+  strategy: Exclude<DuplicateStrategy, "skip">,
+): Record<string, unknown> {
+  const patch: Record<string, unknown> = {};
+
+  for (const key of SCALAR_DB_KEYS) {
+    const incVal = incoming[key];
+    if (incVal === null || incVal === undefined || incVal === "") continue;
+    const exVal = existing[key];
+    const isEmptyExisting = exVal === null || exVal === undefined || exVal === "";
+
+    if (strategy === "update") {
+      if (exVal !== incVal) patch[key] = incVal;
+    } else if (strategy === "merge" && isEmptyExisting) {
+      patch[key] = incVal;
+    }
+  }
+
+  for (const key of ARRAY_DB_KEYS) {
+    const incArr = incoming[key] ?? [];
+    if (incArr.length === 0) continue;
+    const exArr = existing[key] ?? [];
+    if (strategy === "update") {
+      patch[key] = incArr;
+    } else if (strategy === "merge") {
+      const merged = [...new Set([...exArr, ...incArr])];
+      if (merged.length > exArr.length) patch[key] = merged;
+    }
+  }
+
+  // Merge platform_account_ids and platform_tiers without erasing existing keys
+  const mergedIds = { ...(existing.platform_account_ids ?? {}), ...(incoming.platform_account_ids ?? {}) };
+  if (Object.keys(mergedIds).length > Object.keys(existing.platform_account_ids ?? {}).length) {
+    patch.platform_account_ids = mergedIds;
+  }
+
+  const mergedTiers = { ...(existing.platform_tiers ?? {}), ...(incoming.platform_tiers ?? {}) };
+  if (JSON.stringify(mergedTiers) !== JSON.stringify(existing.platform_tiers ?? {})) {
+    patch.platform_tiers = mergedTiers;
+  }
+
+  const existingProfiles = existing.other_profiles ?? [];
+  const combinedProfiles = uniqueMedia([...existingProfiles, ...incoming.other_profiles.filter((p) => p.url)], (p) => p.url);
+  if (JSON.stringify(combinedProfiles) !== JSON.stringify(existingProfiles)) {
+    patch.other_profiles = combinedProfiles;
+  }
+
+  if (Object.keys(incoming.custom_fields).length > 0) {
+    const existingCustom = existing.custom_fields ?? {};
+    const mergedCustom =
+      strategy === "update"
+        ? { ...existingCustom, ...incoming.custom_fields }
+        : { ...incoming.custom_fields, ...existingCustom };
+    if (JSON.stringify(mergedCustom) !== JSON.stringify(existingCustom)) {
+      patch.custom_fields = mergedCustom;
+    }
+  }
+
+  const existingPosts = existing.sample_posts ?? [];
+  const combinedPosts = uniqueMediaUrls([...existingPosts, ...incoming.sample_posts]);
+  if (combinedPosts.length !== existingPosts.length || combinedPosts.some((url, index) => url !== existingPosts[index])) {
+    patch.sample_posts = combinedPosts;
+  }
+
+  return patch;
+}
+
+export function buildDbInsertPayload(
+  incoming: NormalizedInfluencerRecord,
+  workspaceId: string,
+  userId: string,
+): Record<string, unknown> {
+  return {
+    workspace_id: workspaceId,
+    created_by: userId,
+    source: "import",
+    name: incoming.name,
+    handle: incoming.handle,
+    youtube_channel_name: incoming.youtube_channel_name,
+    youtube_handle: incoming.youtube_handle,
+    youtube_channel_url: incoming.youtube_channel_url,
+    youtube_subscribers: incoming.youtube_subscribers,
+    facebook_profile_url: incoming.facebook_profile_url,
+    other_profiles: uniqueMedia(incoming.other_profiles, (profile) => profile.url),
+    sample_posts: uniqueMediaUrls(incoming.sample_posts),
+    custom_fields: incoming.custom_fields,
+    platform_account_ids: incoming.platform_account_ids,
+    email: incoming.email,
+    phone: incoming.phone,
+    whatsapp: incoming.whatsapp,
+    followers: incoming.followers,
+    avg_reel_views: incoming.avg_reel_views,
+    avg_likes: incoming.avg_likes,
+    avg_comments: incoming.avg_comments,
+    engagement_rate: incoming.engagement_rate,
+    niche_tags: incoming.niche_tags,
+    subcategory: incoming.subcategory,
+    bio: incoming.bio,
+    city: incoming.city,
+    state: incoming.state,
+    country: incoming.country,
+    languages: incoming.languages,
+    gender: incoming.gender,
+    age_group: incoming.age_group,
+    content_styles: incoming.content_styles,
+    formats: incoming.formats,
+    rate_reel: incoming.rate_reel,
+    rate_story: incoming.rate_story,
+    rate_carousel: incoming.rate_carousel,
+    rate_youtube_video: incoming.rate_youtube_video,
+    rate_collab: incoming.rate_collab,
+    rate_currency: incoming.rate_currency ?? "INR",
+    open_to_barter: incoming.open_to_barter ?? false,
+    gst_registered: incoming.gst_registered,
+    manager_name: incoming.manager_name,
+    manager_contact: incoming.manager_contact,
+    negotiation_notes: incoming.negotiation_notes,
+    tags: incoming.tags,
+    enrichment_required: incoming.enrichment_required,
+    platform_tiers: incoming.platform_tiers,
+  };
+}

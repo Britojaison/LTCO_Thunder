@@ -1,24 +1,175 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 }
 
 body {
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  background-color: #f8fafc;
+}
+
+.bg-thunder-mesh {
+  background-color: #f8fafc;
+}
+
+@utility glass-card {
+  border: 1px solid rgb(226 232 240 / 0.8);
+  border-radius: 24px;
+  background-color: #ffffff;
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+}
+
+@utility glass-interactive {
+  @media (hover: hover) {
+    &:hover {
+      box-shadow: 0 16px 40px rgb(79 70 229 / 0.11);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: translate 300ms ease, box-shadow 300ms ease;
+
+      &:hover {
+        translate: 0 -2px;
+      }
+    }
+  }
+}
+
+body,
+body * {
+  caret-color: transparent;
+}
+
+input,
+textarea,
+select,
+[contenteditable="true"] {
+  caret-color: auto;
+}
+
+input[type="checkbox"] {
+  accent-color: #ff5a1f;
+}
+
+::selection {
+  background: rgba(108, 92, 231, 0.18);
+}
+
+.app-main :is(.rounded-lg, .rounded-xl).border.border-zinc-200.bg-white:not(.paper-preview) {
+  @apply glass-card;
+}
+
+.app-main :where(table thead) {
+  background-color: rgb(255 255 255 / 0.4);
+}
+
+.app-main .bg-zinc-900.text-white {
+  background-color: #ff5a1f;
+}
+
+.app-main .border-zinc-900.bg-zinc-900 {
+  border-color: #ff5a1f;
+}
+
+.app-main .text-blue-700 {
+  color: #ff5a1f;
+}
+
+.brand-report-source {
+  position: fixed;
+  inset: 0 auto auto -10000px;
+  width: 186mm;
+  visibility: hidden;
+  pointer-events: none;
+}
+.brand-report-viewport { overflow-x: auto; }
+.brand-report-sheets { display: grid; gap: 1rem; justify-content: safe center; }
+.brand-report-sheet {
+  position: relative;
+  box-sizing: border-box;
+  width: 210mm;
+  height: 296.8mm;
+  padding: 12mm;
+  background: var(--report-primary, var(--brand-report-paper, #fff));
+  color: var(--report-font, #1e293b);
+}
+.brand-report-sheet-body { display: flow-root; height: 100%; overflow-wrap: anywhere; }
+.brand-report-sheet-body > * + * { margin-top: 1.25rem; }
+.brand-report-sheet-cover {
+  padding: 22.75mm 14.8mm 12mm;
+  color: var(--report-font, #1e293b);
+  font-family: Arial, Helvetica, sans-serif;
+  background: var(--report-primary, #ffffff);
+}
+.brand-report-sheet-cover .brand-report-sheet-body > * + [data-report-section="kpis"] { margin-top: 31px; }
+.brand-report-sheet-cover .brand-report-sheet-body > * + [data-report-section="summary"] { margin-top: 30px; }
+.brand-report-sheet-cover .brand-report-sheet-body > * + [data-report-section="source"] { margin-top: 32px; }
+.brand-report-sheet-overflow { height: auto; min-height: 296.8mm; }
+.brand-report-sheet-overflow .brand-report-sheet-body { height: auto; }
+.brand-report-sheet-caption {
+  position: absolute;
+  inset: auto 12mm 3mm auto;
+  font-size: .7rem;
+  color: var(--report-font, #64748b);
+  opacity: 0.75;
+}
+.brand-performance-deck { --brand-report-paper: #ffffff; }
+.brand-report-sheet:has(> .brand-report-sheet-body > .brand-creator-scorecards) {
+  background: var(--report-primary, #fff);
+}
+.brand-creator-scorecards {
+  font-family: Arial, Helvetica, sans-serif;
+  color: var(--report-font, #1e293b);
+}
+.brand-report-sheet-footer {
+  position: absolute;
+  inset: auto 12mm 4mm;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-top: 1px solid color-mix(in srgb, var(--report-font, #1e293b) 20%, transparent);
+  padding-top: 4px;
+  color: var(--report-font, #1e293b);
+  opacity: 0.8;
+  font-size: .65rem;
+}
+.brand-report-sheet-footer-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.brand-report-sheet-footer > :last-child { flex-shrink: 0; }
+.brand-report-sheet-cover .brand-report-sheet-footer,
+.brand-report-sheet-cover .brand-report-sheet-caption { color: var(--report-font, #1e293b); }
+.brand-report-sheet-cover .brand-report-sheet-footer {
+  inset-inline: 14.8mm;
+  border-color: color-mix(in srgb, var(--report-font, #1e293b) 22%, transparent);
 }
 
 /* Client report: A4 print layout */
 @media print {
   @page { size: A4; margin: 0; }
+  @page brand-report { size: A4; margin: 0; }
+  .app-main:has(.brand-client-report) { page: brand-report; padding: 0; }
+  body:has(.brand-client-report) .app-topbar { display: none; }
+  .brand-report-viewport { overflow: visible; }
+  .brand-report-sheets { display: block; }
+  .brand-report-sheet { break-after: page; }
+  .brand-report-sheet:last-child { break-after: auto; }
+  .print-keep-together { break-inside: avoid; page-break-inside: avoid; }
   html, body { background: #fff !important; }
   .no-print { display: none !important; }
   .report-page { break-after: page; }
   .report-page:last-child { break-after: auto; }
-  .report-doc { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .report-doc,
+  .report-doc * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   a { text-decoration: none; }
 }
 @media screen {
   .report-sheet .report-page { border-bottom: 1px dashed #e4e4e7; }
+  .brand-report-sheet { border-radius: 3px; box-shadow: 0 1px 3px #0f172a24; }
 }

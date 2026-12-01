@@ -57,7 +57,7 @@ async function Picker({ params, searchParams }: { params: PageProps<"/campaigns/
   const source = options.find((o) => o.id === fromParam);
   const q = base.q ? normalizeHandle(base.q) : "";
   const prevRows = source
-    ? (await previousCampaignInfluencers(db, workspace.id, source.id)).filter((r) => !q || r.influencer.handle.includes(q) || r.influencer.name.toLowerCase().includes(base.q!.toLowerCase()))
+    ? (await previousCampaignInfluencers(db, workspace.id, source.id)).filter((r) => !q || (r.influencer.handle ?? "").includes(q) || r.influencer.name.toLowerCase().includes(base.q!.toLowerCase()))
     : [];
   const { rows, total } = source ? { rows: [], total: 0 } : await searchInfluencers(db, workspace.id, filters, "fit", page);
 

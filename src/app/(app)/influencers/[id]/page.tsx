@@ -9,6 +9,7 @@ import { cap, compact, dateIN, inr, pct } from "@/lib/format";
 import { removePromoAction } from "../actions";
 import { AddPromoForm, BlacklistControl, DeleteControl } from "./profile-actions";
 import { RefreshProfileButton } from "@/components/instagram";
+import { uniqueMediaUrls } from "@/lib/reel-links";
 
 export const metadata = { title: "Influencer" };
 
@@ -41,6 +42,7 @@ async function Profile({ params }: { params: PageProps<"/influencers/[id]">["par
   const history = await influencerHistory(db, workspace.id, id);
   const deleted = Boolean(inf.deleted_at);
   const ratings = [inf.rating_reliability, inf.rating_quality, inf.rating_ease];
+  const samplePosts = uniqueMediaUrls((inf.sample_posts as string[] | null) ?? []);
 
   return (
     <section className="space-y-4">
@@ -54,7 +56,11 @@ async function Profile({ params }: { params: PageProps<"/influencers/[id]">["par
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">{inf.name}</h1>
-          <a href={inf.profile_url} target="_blank" rel="noreferrer" className="text-sm text-zinc-600 hover:underline">@{inf.handle} ↗</a>
+          {inf.handle ? (
+            <a href={inf.profile_url} target="_blank" rel="noreferrer" className="text-sm text-zinc-600 hover:underline">@{inf.handle} ↗</a>
+          ) : (
+            <span className="text-sm text-zinc-500">Instagram handle pending</span>
+          )}
           <div className="mt-2 flex flex-wrap gap-1">
             {(inf.niche_tags as string[]).map((t) => <Badge key={t}>{cap(t)}</Badge>)}
           </div>
@@ -105,9 +111,9 @@ async function Profile({ params }: { params: PageProps<"/influencers/[id]">["par
           <Row label="Formats">{(inf.formats as string[]).map(cap).join(", ")}</Row>
           <Row label="On camera">{inf.on_camera === null ? "–" : inf.on_camera ? "Yes" : "No"}</Row>
           <Row label="Gender / age">{[cap(inf.gender), inf.age_group].filter(Boolean).join(" · ")}</Row>
-          {(inf.sample_posts as string[]).length > 0 && (
+          {samplePosts.length > 0 && (
             <ul className="mt-2 space-y-1 text-sm">
-              {(inf.sample_posts as string[]).map((u) => (
+              {samplePosts.map((u) => (
                 <li key={u}><a href={u} target="_blank" rel="noreferrer" className="break-all text-zinc-600 hover:underline">{u}</a></li>
               ))}
             </ul>

@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { env } from "@/lib/env";
 import { createClient, type Db } from "@/lib/supabase/server";
+import { ServiceError } from "@/lib/services/errors";
 import { listMyWorkspaces, type WorkspaceSummary } from "@/lib/services/workspaces";
 
 export const ACTIVE_WS_COOKIE = "thunder_ws";
@@ -57,4 +58,22 @@ export async function getSiteOrigin(): Promise<string> {
     return originHeader.replace(/\/+$/, "");
   }
   return env.NEXT_PUBLIC_SITE_URL;
+}
+
+/** API route variant: throws ServiceError (401/403) instead of calling redirect(). */
+export async function requireWorkspaceForApi(): Promise<WorkspaceContext> {
+  const db = await createClient();
+  const { data, error } = await db.auth.getUser();
+  if (error || !data.user) {
+    throw new ServiceError("Sign in to continue.", "unauthorized");
+  }
+  const user = { id: data.user.id, email: data.user.email ?? "" };
+  const workspaces = await listMyWorkspaces(db);
+  if (workspaces.length === 0) {
+    throw new ServiceError("Create or join a workspace first.", "forbidden");
+  }
+
+  const wanted = (await cookies()).get(ACTIVE_WS_COOKIE)?.value;
+  const workspace = workspaces.find((w) => w.id === wanted) ?? workspaces[0];
+  return { db, user, workspace, workspaces };
 }

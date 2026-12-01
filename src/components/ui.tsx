@@ -1,30 +1,34 @@
 import type { ComponentProps, ReactNode } from "react";
 
-export const inputCls =
-  "w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-zinc-900 disabled:bg-zinc-100";
+const inputBase =
+  "min-w-0 w-full rounded-xl border border-slate-200/80 bg-white/75 px-3 text-sm text-slate-900 shadow-inner placeholder:text-slate-500 outline-none backdrop-blur-sm transition focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100/70";
+export const inputCls = `${inputBase} py-2`;
+export const compactInputCls = `${inputBase} h-9 py-1.5`;
+export const filterSelectCls =
+  "h-10 min-w-0 w-full rounded-xl border border-slate-200/80 bg-white/75 px-3.5 text-sm text-slate-700 outline-none transition-all hover:bg-white/90 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20";
 export const btnPrimary =
-  "inline-flex items-center justify-center rounded-md bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50";
+  "inline-flex items-center justify-center rounded-xl bg-[#ff5a1f] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#e64a13] hover:shadow-md disabled:opacity-50";
 export const btnSecondary =
-  "inline-flex items-center justify-center rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50";
+  "inline-flex items-center justify-center rounded-xl border border-white/80 bg-white/65 px-4 py-2.5 text-sm font-medium text-slate-800 shadow-sm transition hover:bg-white/90 disabled:opacity-50";
 export const btnDanger =
-  "inline-flex items-center justify-center rounded-md border border-red-200 bg-white px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50";
+  "inline-flex items-center justify-center rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50";
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
-    <label className="block">
-      <span className="text-xs font-medium text-zinc-600">{label}</span>
+    <label className="block min-w-0">
+      <span className="text-xs font-medium text-slate-600">{label}</span>
       <div className="mt-1">{children}</div>
-      {hint && <span className="mt-1 block text-xs text-zinc-400">{hint}</span>}
+      {hint && <span className="mt-1 block text-xs text-slate-500">{hint}</span>}
     </label>
   );
 }
 
 export function Card({ title, actions, children, className = "" }: { title?: string; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-xl border border-zinc-200 bg-white p-4 ${className}`}>
+    <section className={`glass-card p-5 ${className}`}>
       {(title || actions) && (
         <div className="mb-3 flex items-center justify-between gap-2">
-          {title && <h2 className="text-sm font-semibold text-zinc-800">{title}</h2>}
+          {title && <h2 className="text-sm font-semibold text-slate-900">{title}</h2>}
           {actions}
         </div>
       )}
@@ -35,12 +39,12 @@ export function Card({ title, actions, children, className = "" }: { title?: str
 
 export function Badge({ children, tone = "zinc" }: { children: ReactNode; tone?: "zinc" | "red" | "green" | "amber" }) {
   const tones = {
-    zinc: "bg-zinc-100 text-zinc-700",
+    zinc: "bg-slate-100 text-slate-700",
     red: "bg-red-50 text-red-700",
-    green: "bg-emerald-50 text-emerald-700",
+    green: "border border-emerald-100 bg-emerald-50 text-emerald-700",
     amber: "bg-amber-50 text-amber-800",
   };
-  return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs ${tones[tone]}`}>{children}</span>;
+  return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs ${tones[tone]}`}>{children}</span>;
 }
 
 export function Input(props: ComponentProps<"input">) {
@@ -48,8 +52,8 @@ export function Input(props: ComponentProps<"input">) {
 }
 
 export function FitScore({ score }: { score: number | string | null }) {
-  if (score === null || score === undefined) return <span className="text-xs text-zinc-400">–</span>;
+  if (score === null || score === undefined) return <span className="text-xs text-slate-500">–</span>;
   const n = Number(score);
-  const tone = n >= 70 ? "bg-emerald-100 text-emerald-800" : n >= 45 ? "bg-amber-100 text-amber-800" : "bg-zinc-100 text-zinc-600";
-  return <span className={`inline-flex w-10 justify-center rounded-md py-0.5 text-xs font-semibold ${tone}`}>{n}</span>;
+  const tone = n >= 70 ? "bg-emerald-100 text-emerald-800" : n >= 45 ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600";
+  return <span className={`inline-flex w-10 justify-center rounded-full py-0.5 text-xs font-semibold ${tone}`}>{n}</span>;
 }

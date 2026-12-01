@@ -1,4 +1,5 @@
 import "server-only";
+import { instagramImageUrl, instagramPostLink, uniqueMedia } from "@/lib/reel-links";
 import type { Db } from "@/lib/supabase/server";
 import { ServiceError, fromDb } from "./errors";
 import { normalizeHandle } from "./influencers";
@@ -19,8 +20,8 @@ export function instagramEnabled() {
 }
 
 type GraphMedia = {
-  id: string; permalink?: string; timestamp?: string; like_count?: number; comments_count?: number; view_count?: number; reposts_count?: number;
-  media_type?: string; media_product_type?: string;
+  id: string; permalink?: string; shortcode?: string; timestamp?: string; like_count?: number; comments_count?: number; view_count?: number; reposts_count?: number;
+  media_type?: string; media_product_type?: string; media_url?: string; thumbnail_url?: string;
 };
 type Discovery = {
   username: string; name?: string; biography?: string; followers_count?: number; media_count?: number;
@@ -43,7 +44,7 @@ async function discover(handle: string, mediaFields: string): Promise<Discovery>
   }
 }
 
-async function discoverOnce(handle: string, mediaFields: string): Promise<Discovery> {
+async function discoverOnce(handle: string, mediaFields: string, signal = AbortSignal.timeout(15000)): Promise<Discovery> {
   if (!instagramEnabled()) throw new ServiceError("Instagram lookup isn't set up. Add META_ACCESS_TOKEN and META_IG_USER_ID to the environment variables (.env.local, or Vercel → Settings → Environment Variables).", "validation");
   const h = normalizeHandle(handle);
   if (!/^[a-z0-9._]{1,30}$/.test(h)) throw new ServiceError("Enter a valid Instagram handle.", "validation");
@@ -51,7 +52,7 @@ async function discoverOnce(handle: string, mediaFields: string): Promise<Discov
   const url = `https://graph.facebook.com/${VERSION()}/${process.env.META_IG_USER_ID}?fields=${encodeURIComponent(fields)}`;
   let res: Response;
   try {
-    res = await fetch(url, { headers: { Authorization: `Bearer ${process.env.META_ACCESS_TOKEN}` }, cache: "no-store", signal: AbortSignal.timeout(15000) });
+    res = await fetch(url, { headers: { Authorization: `Bearer ${process.env.META_ACCESS_TOKEN}` }, cache: "no-store", redirect: "error", signal });
   } catch {
     throw new ServiceError("Couldn't reach Instagram. Try again in a minute.");
   }
@@ -86,9 +87,10 @@ export type ProfileLookup = {
 
 export async function lookupProfile(handle: string): Promise<ProfileLookup> {
   const d = await discover(handle, "media.limit(12){like_count,comments_count,view_count,timestamp}");
-  const posts = (d.media?.data ?? []).filter((m) => m.like_count !== undefined);
+  const media = uniqueMedia(d.media?.data ?? [], (m) => m.permalink, (m) => m.id);
+  const posts = media.filter((m) => m.like_count !== undefined);
   const followers = d.followers_count ?? null;
-  const reels = (d.media?.data ?? []).filter((m) => typeof m.view_count === "number");
+  const reels = media.filter((m) => typeof m.view_count === "number");
   const avg = posts.length ? posts.reduce((t, m) => t + (m.like_count ?? 0) + (m.comments_count ?? 0), 0) / posts.length : null;
   return {
     handle: d.username, name: d.name ?? null, bio: d.biography ?? null, followers, media_count: d.media_count ?? null,
@@ -104,6 +106,7 @@ export async function refreshInfluencerFromInstagram(db: Db, workspaceId: string
   const { data: inf, error } = await db.from("influencers_thunder").select("handle").eq("workspace_id", workspaceId).eq("id", influencerId).maybeSingle();
   fromDb(error, "Loading influencer");
   if (!inf) throw new ServiceError("Influencer not found", "not_found");
+  if (!inf.handle) throw new ServiceError("This influencer has no Instagram handle.", "validation");
   const p = await lookupProfile(inf.handle);
   const patch: Record<string, unknown> = { followers_updated_at: new Date().toISOString() };
   if (p.followers !== null) patch.followers = p.followers;
@@ -116,10 +119,79 @@ export async function refreshInfluencerFromInstagram(db: Db, workspaceId: string
 
 /** Shortcode from an instagram.com/p/…, /reel/… or /tv/… link. */
 export function shortcode(url: string) {
-  return url.match(/instagram\.com\/(?:[^/]+\/)?(?:p|reels?|tv)\/([A-Za-z0-9_-]+)/i)?.[1] ?? null;
+  return instagramPostLink(url)?.code ?? null;
 }
 
 const MEDIA = "like_count,comments_count,view_count,timestamp,permalink,reposts_count";
+
+export async function fetchOwnMediaMap(): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  if (!instagramEnabled()) return map;
+  const idsByCode = new Map<string, string>();
+  const thumbsById = new Map<string, string>();
+  let nextUrl: string | undefined =
+    `https://graph.facebook.com/${VERSION()}/${process.env.META_IG_USER_ID}/media?fields=${encodeURIComponent("id,media_type,media_product_type,media_url,thumbnail_url,permalink,shortcode")}&limit=50`;
+
+  for (let page = 0; page < 3 && nextUrl; page++) {
+    let res: Response;
+    try {
+      res = await fetch(nextUrl, {
+        headers: { Authorization: `Bearer ${process.env.META_ACCESS_TOKEN}` },
+        cache: "no-store",
+        signal: AbortSignal.timeout(4500),
+      });
+    } catch {
+      break;
+    }
+    const body = (await res.json().catch(() => ({}))) as {
+      data?: GraphMedia[];
+      paging?: { next?: string };
+      error?: unknown;
+    };
+    if (!res.ok || body.error || !Array.isArray(body.data)) break;
+
+    for (const m of body.data) {
+      const code = m.shortcode || (m.permalink ? shortcode(m.permalink) : null);
+      const thumb = instagramImageUrl(m.thumbnail_url) ?? instagramImageUrl(m.media_url);
+      if (m.id) {
+        if (code && !idsByCode.has(code)) idsByCode.set(code, m.id);
+        if (thumb && !thumbsById.has(m.id)) thumbsById.set(m.id, thumb);
+      }
+      if (code && thumb && !map.has(code)) map.set(code, thumb);
+    }
+    nextUrl = body.paging?.next;
+  }
+  for (const [code, id] of idsByCode) {
+    const thumb = thumbsById.get(id);
+    if (thumb) map.set(code, thumb);
+  }
+  return map;
+}
+
+export async function discoverOwnMediaThumbnail(code: string): Promise<string | undefined> {
+  if (!code) return;
+  const map = await fetchOwnMediaMap();
+  return map.get(code);
+}
+
+export async function discoverReelThumbnail(handle: string, code: string) {
+  if (!instagramEnabled()) return;
+  let after: string | undefined;
+  for (let page = 0; page < 3; page++) {
+    const edge = after
+      ? `media.after(${after}).limit(50){permalink,media_url,thumbnail_url}`
+      : `media.limit(50){permalink,media_url,thumbnail_url}`;
+    const discovery = await discoverOnce(handle, edge, AbortSignal.timeout(4500));
+    const items = discovery.media?.data ?? [];
+    for (const item of items) {
+      if (!item.permalink || shortcode(item.permalink) !== code) continue;
+      const image = instagramImageUrl(item.thumbnail_url) ?? instagramImageUrl(item.media_url);
+      if (image) return image;
+    }
+    after = discovery.media?.paging?.cursors?.after;
+    if (!after || !items.length) break;
+  }
+}
 const MAX_PAGES = 6; // 6 × 50 = the influencer's latest 300 posts
 
 /** Finds the given posts in a creator's feed and returns likes and comments by shortcode. */

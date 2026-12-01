@@ -13,6 +13,7 @@ import { FilterPanel } from "./filter-panel";
 import { ResultsTable } from "./results-table";
 import { SaveSearchForm } from "./save-search-form";
 import { deleteSavedSearchAction } from "./actions";
+import { GlassEntrance } from "../glass-entrance";
 
 export const metadata = { title: "Influencers" };
 
@@ -51,14 +52,19 @@ async function SearchView({ searchParams }: { searchParams: PageProps<"/influenc
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">Influencers</h1>
-        <div className="flex gap-2">
-          <Link href="/influencers/pending" className={btnSecondary}>
+    <GlassEntrance className="space-y-4">
+      <div data-gsap-enter className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#ff5a1f]">Creator network</p>
+          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-slate-900">Influencers</h1>
+          <p className="mt-1 text-sm text-slate-500">Discover, filter, and manage your creator relationships.</p>
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Link href="/influencers" aria-current="page" className={`${btnSecondary} h-11 whitespace-nowrap`}>All influencers</Link>
+          <Link href="/influencers/pending" className={`${btnSecondary} h-11 whitespace-nowrap`}>
             Review queue{pending ? ` (${pending})` : ""}
           </Link>
-          <Link href="/influencers/new" className={btnPrimary}>Add influencer</Link>
+          <Link href="/influencers/new" className={`${btnPrimary} h-11 whitespace-nowrap`}><span aria-hidden="true" className="mr-2 text-lg leading-none">+</span>Add Influencer</Link>
         </div>
       </div>
 
@@ -68,7 +74,7 @@ async function SearchView({ searchParams }: { searchParams: PageProps<"/influenc
         <div className="flex flex-wrap items-center gap-2">
           {chips.map((c) => (
             <Link key={c.label} href={`/influencers${filtersToQuery(withoutKeys(filters, c.remove), { sort })}`}
-              className="inline-flex items-center gap-1 rounded-full border border-zinc-300 bg-white px-3 py-1 text-xs hover:border-zinc-900">
+              className="inline-flex items-center gap-1 rounded-full border border-orange-200 bg-orange-50 px-3 py-1 text-xs text-orange-800 hover:border-orange-400">
               {c.label} <span aria-hidden className="text-zinc-400">×</span>
               <span className="sr-only">Remove filter</span>
             </Link>
@@ -77,18 +83,18 @@ async function SearchView({ searchParams }: { searchParams: PageProps<"/influenc
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
-        <aside className="space-y-4">
-          <Card title="Filters"><FilterPanel filters={filters} vocab={vocab} sort={sort} /></Card>
+      <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
+        <aside data-gsap-enter className="min-w-0 space-y-4">
+          <Card title="Filters" actions={<span className="flex items-center gap-2 text-slate-500" aria-hidden="true"><svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 5h16l-6.5 7.5V19l-3 1v-7.5L4 5Z" /></svg></span>}><FilterPanel filters={filters} vocab={vocab} sort={sort} /></Card>
           <Card title="Saved searches">
-            {saved.length === 0 && <p className="mb-2 text-xs text-zinc-400">None yet.</p>}
+            {saved.length === 0 && <p className="mb-2 text-xs text-slate-500">None yet.</p>}
             <ul className="mb-3 space-y-1">
               {saved.map((s) => (
-                <li key={s.id} className="flex items-center justify-between gap-2 text-sm">
+                <li key={s.id} className="flex items-center justify-between gap-2 text-sm text-slate-800">
                   <Link href={`/influencers${filtersToQuery(s.filters)}`} className="truncate hover:underline">{s.name}</Link>
                   <form action={deleteSavedSearchAction}>
                     <input type="hidden" name="id" value={s.id} />
-                    <button className="text-xs text-zinc-400 hover:text-red-600" aria-label={`Delete ${s.name}`}>×</button>
+                    <button className="text-xs text-slate-500 hover:text-red-600" aria-label={`Delete ${s.name}`}>×</button>
                   </form>
                 </li>
               ))}
@@ -97,13 +103,14 @@ async function SearchView({ searchParams }: { searchParams: PageProps<"/influenc
           </Card>
         </aside>
 
-        <div className="min-w-0 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <p className="text-zinc-600">{total.toLocaleString("en-IN")} {total === 1 ? "match" : "matches"}</p>
+        <div className="min-w-0 space-y-3">
+          <div data-gsap-enter className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <p className="font-medium text-slate-700">{total.toLocaleString("en-IN")} {total === 1 ? "match" : "matches"}</p>
             <div className="flex flex-wrap gap-1">
               {SORTS.map((s) => (
                 <Link key={s} href={link({ sort: s })}
-                  className={`rounded-md px-2 py-1 text-xs ${s === sort ? "bg-zinc-900 text-white" : "text-zinc-600 hover:bg-zinc-200"}`}>
+                  aria-current={s === sort ? "true" : undefined}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${s === sort ? "bg-[#ff5a1f] text-white shadow-sm hover:bg-[#e64a13]" : "text-slate-600 hover:bg-white/80 hover:shadow-sm"}`}>
                   {SORT_LABELS[s]}
                 </Link>
               ))}
@@ -112,7 +119,7 @@ async function SearchView({ searchParams }: { searchParams: PageProps<"/influenc
 
           {rows.length === 0 ? (
             <Card>
-              <p className="text-sm text-zinc-600">
+              <p className="text-sm text-slate-600">
                 {chips.length ? "No influencers match these filters. Remove a chip to widen the search." : "No influencers yet."}
               </p>
               {!chips.length && <Link href="/influencers/new" className={`${btnPrimary} mt-3`}>Add your first influencer</Link>}
@@ -124,12 +131,12 @@ async function SearchView({ searchParams }: { searchParams: PageProps<"/influenc
           {pages > 1 && (
             <div className="flex items-center justify-between text-sm">
               {page > 1 ? <Link href={link({ page: String(page - 1) })} className={btnSecondary}>Previous</Link> : <span />}
-              <span className="text-zinc-500">Page {page} of {pages}</span>
+              <span className="text-slate-600">Page {page} of {pages}</span>
               {page < pages ? <Link href={link({ page: String(page + 1) })} className={btnSecondary}>Next</Link> : <span />}
             </div>
           )}
         </div>
       </div>
-    </>
+    </GlassEntrance>
   );
 }

@@ -8,6 +8,8 @@ import { Badge, btnPrimary, FitScore, inputCls } from "@/components/ui";
 import { cap, compact, inr, pct } from "@/lib/format";
 
 type Campaign = { id: string; name: string; brand: string };
+const fitCell = "px-2 py-3 text-center tabular-nums";
+const metricCell = "whitespace-nowrap px-3 py-3 text-right tabular-nums";
 
 export function ResultsTable({ rows, campaigns, rateFormat }: { rows: SearchRow[]; campaigns: Campaign[]; rateFormat: string }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -27,11 +29,11 @@ export function ResultsTable({ rows, campaigns, rateFormat }: { rows: SearchRow[
 
   return (
     <div>
-      <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-zinc-200 bg-white p-2 text-sm">
-        <span className="px-1 text-zinc-600">{selected.size} selected</span>
+      <div data-gsap-enter className="glass-card glass-interactive mb-3 flex flex-wrap items-center gap-2 p-3 text-sm">
+        <span className="px-1 font-medium text-slate-700">{selected.size} selected</span>
         {campaigns.length ? (
           <>
-            <select value={campaignId} onChange={(e) => setCampaignId(e.target.value)} className={`${inputCls} w-auto`}>
+            <select aria-label="Campaign" value={campaignId} onChange={(e) => setCampaignId(e.target.value)} className={`${inputCls} sm:w-auto sm:max-w-80`}>
               {campaigns.map((c) => <option key={c.id} value={c.id}>{c.brand ? `${c.brand} · ` : ""}{c.name}</option>)}
             </select>
             <button
@@ -45,53 +47,58 @@ export function ResultsTable({ rows, campaigns, rateFormat }: { rows: SearchRow[
                 })
               }
             >
-              {pending ? "Adding…" : "Add to campaign"}
+              <span aria-hidden="true" className="mr-2 text-lg leading-none">+</span>{pending ? "Adding…" : "Add to campaign"}
             </button>
           </>
         ) : (
-          <span className="text-zinc-400">Create a campaign to add influencers to it.</span>
+          <span className="text-slate-500">Create a campaign to add influencers to it.</span>
         )}
         {result.ok && <span className="text-emerald-700">{result.ok}</span>}
         {result.error && <span className="text-red-600">{result.error}</span>}
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
-        <table className="w-full text-sm">
-          <thead className="border-b border-zinc-200 bg-zinc-50 text-left text-xs text-zinc-500">
+      <div className="glass-card overflow-x-auto">
+        <table className="w-full min-w-[52rem] table-fixed text-sm text-slate-800">
+          <thead className="border-b border-white/80 bg-white/45 text-left text-xs font-semibold text-slate-700">
             <tr>
-              <th className="w-8 p-2">
+              <th className="w-10 px-2 py-3 text-center align-middle">
                 <input type="checkbox" aria-label="Select all" checked={allOn}
                   onChange={() => setSelected(allOn ? new Set() : new Set(rows.map((r) => r.id)))} />
               </th>
-              <th className="p-2">Fit</th>
-              <th className="p-2">Influencer</th>
+              <th className={`w-16 ${fitCell}`}>Fit</th>
+              <th className="w-[24%] p-2">Influencer</th>
               <th className="p-2">Location</th>
               <th className="p-2">Niches</th>
-              <th className="p-2 text-right">Followers</th>
-              <th className="p-2 text-right">ER</th>
-              <th className="p-2 text-right">Avg views</th>
-              <th className="p-2 text-right" title="Latest amount paid, or quoted rate if no deals yet">{cap(rateFormat)} rate</th>
+              <th className={metricCell}>Followers</th>
+              <th className={`w-16 ${metricCell}`}>ER</th>
+              <th className={metricCell}>Avg views</th>
+              <th className={metricCell} title="Latest amount paid, or quoted rate if no deals yet">{cap(rateFormat)} rate</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id} className={`border-b border-zinc-100 last:border-0 ${selected.has(r.id) ? "bg-zinc-50" : ""}`}>
-                <td className="p-2"><input type="checkbox" aria-label={`Select ${r.name}`} checked={selected.has(r.id)} onChange={() => toggle(r.id)} /></td>
-                <td className="p-2"><FitScore score={r.fit_score} /></td>
+              <tr data-gsap-row key={r.id} className={`border-b border-white/70 transition-colors last:border-0 ${selected.has(r.id) ? "bg-orange-50/60" : "hover:bg-white/55"}`}>
+                <td className="px-2 py-3 text-center"><input type="checkbox" aria-label={`Select ${r.name}`} checked={selected.has(r.id)} onChange={() => toggle(r.id)} /></td>
+                <td className={fitCell}><FitScore score={r.fit_score} /></td>
                 <td className="p-2">
-                  <Link href={`/influencers/${r.id}`} className="font-medium hover:underline">{r.name}</Link>
-                  <div className="flex flex-wrap items-center gap-1 text-xs text-zinc-500">
-                    @{r.handle}
-                    {r.worked_before && <Badge tone="green">Worked with us</Badge>}
-                    {r.is_blacklisted && <Badge tone="red">Blacklisted</Badge>}
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-100 via-white to-sky-100 text-xs font-bold text-[#5b51c8] ring-1 ring-white shadow-sm">{r.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</span>
+                    <div className="min-w-0">
+                      <Link href={`/influencers/${r.id}`} className="font-semibold text-slate-900 hover:underline">{r.name}</Link>
+                      <div className="flex flex-wrap items-center gap-1 text-xs text-slate-500">
+                        <span>{r.handle ? `@${r.handle}` : "Handle pending"}</span>
+                        {r.worked_before && <Badge tone="green"><svg className="mr-1 h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m3 8 3.2 3.2L13 4.8" /></svg>Worked with us</Badge>}
+                        {r.is_blacklisted && <Badge tone="red">Blacklisted</Badge>}
+                      </div>
+                    </div>
                   </div>
                 </td>
-                <td className="p-2 text-zinc-600">{[r.city, r.state].filter(Boolean).map(cap).join(", ") || "–"}</td>
-                <td className="p-2 text-zinc-600">{r.niche_tags.slice(0, 3).map(cap).join(", ") || "–"}</td>
-                <td className="p-2 text-right tabular-nums">{compact(r.followers)}</td>
-                <td className="p-2 text-right tabular-nums">{pct(r.engagement_rate)}</td>
-                <td className="p-2 text-right tabular-nums">{compact(r.avg_reel_views)}</td>
-                <td className="p-2 text-right tabular-nums">{inr(rateOf(r))}</td>
+                <td className="p-2 text-slate-700">{[r.city, r.state].filter(Boolean).map(cap).join(", ") || "–"}</td>
+                <td className="p-2 text-slate-700">{r.niche_tags.slice(0, 3).map(cap).join(", ") || "–"}</td>
+                <td className={`${metricCell} text-slate-800`}>{compact(r.followers)}</td>
+                <td className={`${metricCell} text-slate-800`}>{pct(r.engagement_rate)}</td>
+                <td className={`${metricCell} text-slate-800`}>{compact(r.avg_reel_views)}</td>
+                <td className={`${metricCell} text-slate-800`}>{inr(rateOf(r))}</td>
               </tr>
             ))}
           </tbody>

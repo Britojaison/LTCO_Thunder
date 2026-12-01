@@ -1,24 +1,19 @@
 import { Suspense } from "react";
-import { Nav, NavFallback } from "./nav";
-import { WorkspaceSwitcher } from "./workspace-switcher";
+import { AppHeader, AppHeaderFallback } from "./app-header";
+
+const contentWidth = "mx-auto w-full max-w-[1664px] px-4 md:px-8";
 
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
-    <div className="flex flex-1 flex-col md:flex-row">
-      <aside className="border-b border-zinc-200 bg-white p-3 md:w-56 md:border-b-0 md:border-r md:p-4">
-        <div className="mb-3 flex items-center justify-between md:mb-6 md:block">
-          <p className="text-lg font-semibold">Thunder</p>
-          <div className="md:mt-3">
-            <Suspense fallback={<p className="text-sm text-zinc-400">Loading…</p>}>
-              <WorkspaceSwitcher />
-            </Suspense>
-          </div>
-        </div>
-        <Suspense fallback={<NavFallback />}>
-          <Nav />
+    <div className="relative min-h-screen bg-[#f8fafc] text-slate-900 antialiased">
+      <div className={`app-topbar sticky top-3 z-50 ${contentWidth}`}>
+        <Suspense fallback={<AppHeaderFallback />}>
+          <AppHeader />
         </Suspense>
-      </aside>
-      <main className="flex-1 p-4 md:p-8">{children}</main>
+      </div>
+      <main className={`app-main relative bg-transparent pb-8 pt-6 ${contentWidth}`}>
+        {children}
+      </main>
     </div>
   );
 }
