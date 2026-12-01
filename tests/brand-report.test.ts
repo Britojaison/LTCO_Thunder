@@ -6,7 +6,7 @@ import { BrandReportDocument, type BrandReportData } from "@/components/report/b
 import { REPORT_SECTIONS, brandReportTemplateSchema, defaultBrandReportTemplate, defaultCampaignReportContent } from "@/lib/services/brand-report-config";
 import { saveBrandReportTemplate } from "@/lib/services/brands";
 import { loadBrandReport } from "@/lib/services/brand-reports";
-import { resolveReelThumbnail } from "@/lib/services/reel-thumbnails";
+import { resolveMissingReelThumbnails, resolveReelThumbnail } from "@/lib/services/reel-thumbnails";
 import type { Db } from "@/lib/supabase/server";
 
 vi.mock("server-only", () => ({}));
@@ -16,7 +16,10 @@ vi.mock("@/lib/services/instagram", async (importOriginal) => {
 });
 vi.mock("@/app/(app)/brands/actions", () => ({ saveBrandReportTemplateAction: vi.fn() }));
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 const brandId = "dfc8d77e-e631-4ecc-a55c-fe20fc15f3fc";
 const otherId = "a610adac-e8fa-46b7-bb34-997581bef1ec";
@@ -149,7 +152,7 @@ describe("brand client reports", () => {
       ...data,
       reels: [
         ...data.reels,
-        { ...data.reels[0], id: "reel-2", thumbnailUrl: "https://example.com/cover.jpg",
+        { ...data.reels[0], id: "reel-2", reelUrl: "https://www.instagram.com/reel/test_2/", thumbnailUrl: "https://example.com/cover.jpg",
           metrics: { views: 500, likes: 20, comments: 1, reposts: 2, shares: 3, saves: 4 } },
         { ...data.reels[0], id: "outside", campaignId: otherId, metrics: { views: 9000 } },
       ],
@@ -186,6 +189,21 @@ describe("brand client reports", () => {
     expect(html).toMatch(/>1\. Sam Rao<[\s\S]*>2\. Sam Rao</);
     expect(html).toContain("Bars under views show each reel relative to the top reel.");
     expect(html).toMatch(/<strong[^>]*>Test a shorter edit\.<\/strong> Measure the change\./);
+  });
+
+  it("renders a duplicate reel once and uses a shared cover once per section", () => {
+    const first = { ...data.reels[0], thumbnailUrl: "https://images.example.com/cover.jpg?utm_source=one" };
+    const second = { ...first, id: "reel-2", reelUrl: "https://www.instagram.com/reel/test_2/", metrics: { views: 100 },
+      thumbnailUrl: "https://IMAGES.EXAMPLE.COM/cover.jpg/?snk=two" };
+    const duplicate = { ...first, id: "duplicate", reelUrl: "https://m.instagram.com/sam.rao/reels/test_1?igsh=share",
+      metrics: { views: 10 } };
+    const html = renderToStaticMarkup(createElement(BrandReportDocument, {
+      data: { ...data, reels: [first, duplicate, second] },
+      campaign: data.campaigns[0], content: defaultCampaignReportContent(),
+    }));
+    expect(html).toContain("<strong>1,334 views</strong>");
+    expect(html.match(/data-view-progress/g)).toHaveLength(2);
+    expect(html.match(/<img[^>]+cover\.jpg/g)).toHaveLength(2);
   });
 
   it("preserves authored cover copy and renders the summary as bullets in Tabular", () => {
@@ -231,6 +249,25 @@ describe("brand client reports", () => {
 });
 
 describe("Instagram thumbnail lookup", () => {
+  it("shares one lookup across equivalent reel URLs and reuses an existing cover", async () => {
+    vi.stubEnv("META_ACCESS_TOKEN", "");
+    const fetch = vi.fn().mockResolvedValueOnce(new Response(
+      '<meta property="og:url" content="https://www.instagram.com/reel/Shared/">' +
+      '<meta property="og:image" content="https://scontent.cdninstagram.com/shared.jpg?signature=abc"></head>',
+      { headers: { "Content-Type": "text/html" } },
+    ));
+    vi.stubGlobal("fetch", fetch);
+    const thumbnails = await resolveMissingReelThumbnails([
+      { id: "one", reelUrl: "https://instagram.com/reels/Shared?snk=foo", handle: "" },
+      { id: "two", reelUrl: "https://m.instagram.com/creator/p/Shared/", handle: "Creator" },
+      { id: "three", reelUrl: "https://instagram.com/reel/Saved?utm_source=foo", handle: "" },
+      { id: "four", reelUrl: "https://instagram.com/creator/reel/Saved/", handle: "creator", thumbnailUrl: "https://example.com/saved.jpg" },
+    ]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(thumbnails.get("one")).toBe("https://scontent.cdninstagram.com/shared.jpg?signature=abc");
+    expect(thumbnails.get("two")).toBe(thumbnails.get("one"));
+    expect(thumbnails.get("three")).toBe("https://example.com/saved.jpg");
+  });
   it("never fetches an untrusted origin and requests a canonical permalink with redirects disabled", async () => {
     const fetch = vi.fn().mockResolvedValue(new Response(
       '<meta content="https://www.instagram.com/reel/test_1/" property="og:url">' +
@@ -259,6 +296,9 @@ describe("Instagram thumbnail lookup", () => {
               id: "1",
               shortcode: "test_meta_1",
               permalink: "https://www.instagram.com/reel/test_meta_1/",
+            },
+            {
+              id: "1",
               thumbnail_url: "https://scontent.cdninstagram.com/thumb_1.jpg",
             },
             {

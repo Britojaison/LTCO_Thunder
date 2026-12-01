@@ -169,6 +169,31 @@ function createMockDb(role: "owner" | "admin" | "member" | "viewer" = "admin") {
 }
 
 describe("Backend Import Execution, Idempotency, Permissions & Rollback", () => {
+  it.each([
+    { excludedRowNumbers: [], expectedStatus: "duplicate_post_linked" },
+    { excludedRowNumbers: [1], expectedStatus: "created" },
+    { excludedRowNumbers: [2], expectedStatus: "excluded" },
+  ])("processes an acknowledged duplicate post with exclusions $excludedRowNumbers", async ({ excludedRowNumbers, expectedStatus }) => {
+    const { db, tables } = createMockDb("admin");
+    const result = await executeImportJob(db, "ws-1", "user-1", "admin@thunder.test", {
+      sourceType: "csv",
+      duplicateStrategy: "merge",
+      rows: [
+        { Name: "Sam", IG: "@sam", Post: "https://www.instagram.com/reel/Shared/" },
+        { Name: "Sam", IG: "@sam", Post: "https://m.instagram.com/sam/reels/Shared?snk=share, https://www.instagram.com/p/Another/" },
+      ],
+      mapping: { Name: "name", IG: "handle", Post: "sample_posts" },
+      warningRowNumbers: [2],
+      excludedRowNumbers,
+    });
+
+    expect(result).toMatchObject({ created: 1, failed: 0 });
+    const expected = ["https://www.instagram.com/reel/Shared/"];
+    if (!excludedRowNumbers.includes(2)) expected.push("https://www.instagram.com/p/Another/");
+    expect(tables.influencers_thunder[0].sample_posts).toEqual(expected);
+    expect(tables.import_row_results_thunder.find((row) => row.row_number === 2)?.status).toBe(expectedStatus);
+  });
+
   it("keeps legacy workspace memberships import-capable when the role column is absent", async () => {
     const { db, tables } = createMockDb();
     delete tables.workspace_members_thunder[0].role;
@@ -281,9 +306,14 @@ describe("Backend Import Execution, Idempotency, Permissions & Rollback", () => 
       niche_tags: ["food"],
       content_styles: [],
       formats: ["reel"],
-      sample_posts: [],
+      sample_posts: [
+        "https://MEDIA.example.com/Photo.JPG/?UTM_source=ig",
+        "https://media.example.com/Photo.JPG?snk=share",
+        "https://media.example.com/photo.JPG",
+      ],
     });
     expect(parsed.success).toBe(true);
+    expect(parsed.data?.sample_posts).toEqual(["https://media.example.com/Photo.JPG", "https://media.example.com/photo.JPG"]);
   });
 
   it("merges linked potential_duplicate reel-only rows into the confirmed existing influencer without creating duplicates", async () => {
@@ -296,7 +326,7 @@ describe("Backend Import Execution, Idempotency, Permissions & Rollback", () => 
       city: null,
       followers: null,
       avg_reel_views: null,
-      sample_posts: [],
+      sample_posts: ["https://MEDIA.example.com/photo.jpg/?srtk=legacy", "https://media.example.com/photo.jpg?utm_source=legacy"],
       other_profiles: [],
       platform_account_ids: {},
       niche_tags: [],
@@ -317,18 +347,29 @@ describe("Backend Import Execution, Idempotency, Permissions & Rollback", () => 
       duplicateStrategy: "merge",
       rows: [
         { Name: "Mansi", Link: "https://www.instagram.com/reel/MansiReel1/", City: "Delhi NCR", Views: "2.3M" },
+        { Name: "Mansi", Link: "https://www.instagram.com/p/MansiPhoto2/" },
       ],
       mapping: { Name: "name", Link: "sample_posts", City: "city", Views: "avg_reel_views" },
-      confirmedDuplicateMatches: { 1: "inf-mansi" },
+      confirmedDuplicateMatches: { 1: "inf-mansi", 2: "inf-mansi" },
     });
 
-    expect(res.merged).toBe(1);
+    expect(res.merged).toBe(2);
     expect(res.created).toBe(0);
     expect(tables.influencers_thunder).toHaveLength(1);
     const updated = tables.influencers_thunder[0];
     expect(updated.handle).toBe("khana_peena_recipe");
     expect(updated.city).toBe("Delhi NCR");
     expect(updated.avg_reel_views).toBe(2_300_000);
-    expect(updated.sample_posts).toEqual(["https://www.instagram.com/reel/MansiReel1/"]);
+    const expected = ["https://media.example.com/photo.jpg", "https://www.instagram.com/reel/MansiReel1/", "https://www.instagram.com/p/MansiPhoto2/"];
+    expect(updated.sample_posts).toEqual(expected);
+
+    await executeImportJob(db, "ws-1", "user-1", "admin@thunder.test", {
+      sourceType: "csv",
+      duplicateStrategy: "update",
+      rows: [{ Name: "Mansi", Link: "https://m.instagram.com/khana_peena_recipe/reels/MansiReel1?snk=reimport" }],
+      mapping: { Name: "name", Link: "sample_posts" },
+    });
+    expect(tables.influencers_thunder).toHaveLength(1);
+    expect(updated.sample_posts).toEqual(expected);
   });
 });

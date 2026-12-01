@@ -8,7 +8,7 @@ import { RefreshPostsButton } from "@/components/instagram";
 import { SnapshotForm, DeletePostButton, DeleteSnapshotButton } from "./snapshot-form";
 import { EditThumbnailForm } from "./thumbnail-fields";
 import { ReelThumbnail } from "@/components/report/reel-thumbnail";
-import { instagramPostLink } from "@/lib/reel-links";
+import { instagramPostLink, uniqueImages, uniqueMedia } from "@/lib/reel-links";
 
 const POINTS = ["24h", "7d", "30d"] as const;
 const n = (v: number | null | undefined) => (v === null || v === undefined ? "–" : compact(v));
@@ -28,6 +28,8 @@ export function PostsSection({ dealId, posts, clientPrice, payout, shotUrls, cre
   const total = sumMetrics(latest);
   const forClient = derive(total, clientPrice);
   const internal = derive(total, payout);
+  const covers = uniqueImages(uniqueMedia(posts, (post) => post.url, (post) => post.id),
+    (post) => (post.thumbnail_path ? shotUrls[post.thumbnail_path] : undefined) ?? post.thumbnailUrl);
 
   return (
     <Card title={`Posts and metrics (${posts.length})`}>
@@ -53,9 +55,8 @@ export function PostsSection({ dealId, posts, clientPrice, payout, shotUrls, cre
           const byPoint = Object.fromEntries(p.snapshots.filter((s) => s.snapshot_point !== "adhoc").map((s) => [s.snapshot_point, s]));
           const adhoc = p.snapshots.filter((s) => s.snapshot_point === "adhoc").at(-1);
           const cols = [...POINTS.map((pt) => ({ label: pt, s: byPoint[pt] as Snapshot | undefined })), ...(adhoc ? [{ label: "Latest", s: adhoc }] : [])];
-          const shots = p.snapshots.flatMap((s) => s.screenshot_paths ?? []);
+          const shots = [...uniqueImages(p.snapshots.flatMap((s) => s.screenshot_paths ?? []), (path) => shotUrls[path]).values()];
           const reel = p.format === "reel" || instagramPostLink(p.url)?.permalink.includes("/reel/");
-          const cover = (p.thumbnail_path ? shotUrls[p.thumbnail_path] : undefined) ?? p.thumbnailUrl;
           return (
             <article key={p.id} className="rounded-lg border border-zinc-200 p-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -67,7 +68,7 @@ export function PostsSection({ dealId, posts, clientPrice, payout, shotUrls, cre
               </div>
               {reel && (
                 <div className="mb-3 flex flex-wrap items-start gap-4">
-                  <ReelThumbnail src={cover} creator={creatorName ?? ""} handle={creatorHandle ?? ""} className="w-16" />
+                  <ReelThumbnail src={covers.get(p)} creator={creatorName ?? ""} handle={creatorHandle ?? ""} className="w-16" />
                   <div className="min-w-0 flex-1">
                     <EditThumbnailForm postId={p.id} url={p.url} creatorHandle={creatorHandle} thumbnailUrl={p.thumbnailUrl}
                       hasThumbnail={Boolean(p.thumbnail_path || p.thumbnailUrl)} />
@@ -106,10 +107,10 @@ export function PostsSection({ dealId, posts, clientPrice, payout, shotUrls, cre
               </div>
               {shots.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-2">
-                  {shots.map((path) => shotUrls[path] && (
-                    <a key={path} href={shotUrls[path]} target="_blank" rel="noreferrer">
+                  {shots.map((url) => (
+                    <a key={url} href={url} target="_blank" rel="noreferrer">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={shotUrls[path]} alt="Insights screenshot" className="h-16 w-16 rounded border border-zinc-200 object-cover" />
+                      <img src={url} alt="Insights screenshot" className="h-16 w-16 rounded border border-zinc-200 object-cover" />
                     </a>
                   ))}
                 </div>

@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import { uniqueImages } from "@/lib/reel-links";
 import {
   DEFAULT_FONT_COLOR, DEFAULT_PRIMARY_COLOR, DEFAULT_SECONDARY_COLOR,
   type BrandReportLayout, type CampaignReportContent,
@@ -23,15 +24,11 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
-function Cover({ reel, width }: { reel: BrandReportReel; width: string }) {
-  return <ReelThumbnail src={reel.thumbnailUrl} reelUrl={reel.reelUrl} creator={reel.creatorName}
-    handle={reel.handle} className={width} />;
-}
-
 function ReelResults({ reels, totals, showViews }: {
   reels: BrandReportReel[]; totals: ReturnType<typeof sumMetrics>; showViews: boolean;
 }) {
   const maxViews = reels[0]?.metrics.views ?? 0;
+  const covers = uniqueImages(reels, (reel) => reel.thumbnailUrl);
   return (
     <Section id="reel-results" title="Reel-by-reel results">
       {!reels.length ? (
@@ -69,7 +66,8 @@ function ReelResults({ reels, totals, showViews }: {
             {reels.map((reel, index) => (
               <tr key={reel.id} style={index % 2 === 0 ? { backgroundColor: "color-mix(in srgb, var(--report-font) 3%, transparent)" } : undefined}>
                 <td style={{ color: "var(--report-secondary)" }} className="font-semibold">{index + 1}</td>
-                <td><Cover reel={reel} width="w-full max-w-9" /></td>
+                <td><ReelThumbnail src={covers.get(reel)} reelUrl={reel.reelUrl} creator={reel.creatorName}
+                  handle={reel.handle} className="w-full max-w-9" /></td>
                 <th scope="row" className="font-semibold">
                   {reel.creatorName || reel.handle}
                   {reel.handle && <div className="font-normal opacity-75">@{reel.handle}</div>}

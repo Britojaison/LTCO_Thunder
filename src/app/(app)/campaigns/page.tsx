@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { requireWorkspace } from "@/lib/auth";
-import { listCampaigns, pipelineMix, memberName, CAMPAIGN_STATUSES, type CampaignStatus } from "@/lib/services/campaigns";
+import { listCampaigns, pipelineMix, memberName } from "@/lib/services/campaigns";
 import { listMembers } from "@/lib/services/team";
 import { signedUrls } from "@/lib/services/storage";
 import { Card } from "@/components/ui";
 import { CampaignTable } from "./campaign-table";
 import { CampaignCard } from "./campaign-cards";
+import { isCampaignAwaitingClosure } from "./status-badge";
 import { listDueSnapshots } from "@/lib/services/posts";
 import { DueSnapshots } from "@/components/due-snapshots";
 import { inr } from "@/lib/format";
@@ -17,8 +18,14 @@ export const metadata = { title: "Campaigns" };
 
 const headerButton = "inline-flex h-10 w-fit shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-[#ff5a1f] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#ea650d] hover:shadow-md";
 
-const TABS = [["", "Active"], ...CAMPAIGN_STATUSES.map((s) => [s, s.charAt(0).toUpperCase() + s.slice(1)]), ["all", "All"]];
-const SECTIONS: [CampaignStatus, string][] = [["live", "Live"], ["planning", "Planning"], ["completed", "Completed"], ["archived", "Archived"]];
+const SECTIONS = [
+  ["live", "Active & Ongoing"],
+  ["pending_closure", "Pending Closure / Review"],
+  ["planning", "Planning"],
+  ["completed", "Completed"],
+  ["archived", "Archived"],
+] as const;
+const TABS = [["", "Unarchived"], ...SECTIONS, ["all", "All"]] as const;
 
 export default function CampaignsPage({ searchParams }: PageProps<"/campaigns">) {
   return (
@@ -47,11 +54,14 @@ async function List({ searchParams }: { searchParams: PageProps<"/campaigns">["s
   const status = str("status"), poc = str("poc"), view = str("view") === "table" ? "table" : "cards";
   const { db, workspace, user } = await requireWorkspace();
   const mine = sp.due !== "all";
-  const [campaigns, dueAll, team] = await Promise.all([
-    listCampaigns(db, workspace.id, { status, pocId: poc === "me" ? user.id : poc }),
+  const [records, dueAll, team] = await Promise.all([
+    listCampaigns(db, workspace.id, { status: status === "pending_closure" ? "live" : status, pocId: poc === "me" ? user.id : poc }),
     listDueSnapshots(db, workspace.id),
     listMembers(db, workspace.id),
   ]);
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const sectionOf = (c: (typeof records)[number]) => isCampaignAwaitingClosure(c.status, c.end_date, today) ? "pending_closure" : c.status;
+  const campaigns = status === "live" || status === "pending_closure" ? records.filter((c) => sectionOf(c) === status) : records;
   const [mix, logos] = await Promise.all([
     pipelineMix(db, workspace.id, campaigns.map((c) => c.id)),
     signedUrls(db, [...new Set(campaigns.map((c) => c.brand_logo).filter(Boolean))] as string[]),
@@ -59,7 +69,6 @@ async function List({ searchParams }: { searchParams: PageProps<"/campaigns">["s
   const due = mine ? dueAll.filter((d) => d.owner_id === user.id) : dueAll;
   const dueBy = new Map<string, number>();
   for (const d of dueAll) dueBy.set(d.campaign_id, (dueBy.get(d.campaign_id) ?? 0) + 1);
-  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
   const qs = (o: Record<string, string>) => {
     const p = new URLSearchParams({ ...(status ? { status } : {}), ...(poc ? { poc } : {}), ...(view === "table" ? { view } : {}), ...o });
@@ -73,7 +82,7 @@ async function List({ searchParams }: { searchParams: PageProps<"/campaigns">["s
 
   // Summary for what's on screen.
   const sum = campaigns.reduce((t, c) => ({
-    live: t.live + (c.status === "live" ? 1 : 0), infl: t.infl + c.fin.influencer_count, client: t.client + c.fin.cost_to_client,
+    live: t.live + (sectionOf(c) === "live" ? 1 : 0), infl: t.infl + c.fin.influencer_count, client: t.client + c.fin.cost_to_client,
     profit: t.profit + c.fin.profit, missing: t.missing + c.fin.missing_payout,
   }), { live: 0, infl: 0, client: 0, profit: 0, missing: 0 });
   const dueOnScreen = campaigns.reduce((t, c) => t + (dueBy.get(c.id) ?? 0), 0);
@@ -119,17 +128,17 @@ async function List({ searchParams }: { searchParams: PageProps<"/campaigns">["s
       {campaigns.length === 0 ? (
         <Card><p className="text-sm text-zinc-600">No campaigns here yet.</p></Card>
       ) : view === "table" ? (
-        <CampaignTable campaigns={campaigns} />
+        <CampaignTable campaigns={campaigns} today={today} />
       ) : (
         SECTIONS.map(([key, label]) => {
-          const list = campaigns.filter((c) => c.status === key);
+          const list = campaigns.filter((c) => sectionOf(c) === key);
           if (!list.length) return null;
           return (
-            <section key={key} className="space-y-2">
-              <h2 className="text-sm font-semibold text-zinc-700">{label} <span className="font-normal text-zinc-400">{list.length}</span></h2>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <section key={key} className="space-y-3">
+              <h2 className="text-sm font-semibold text-zinc-700">{label} <span className="font-normal text-zinc-400">({list.length})</span></h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 auto-rows-fr">
                 {list.map((c) => (
-                  <CampaignCard key={c.id} c={c} today={today}
+                  <CampaignCard key={c.id} c={c} today={today} fullWidth={list.length === 1}
                     mix={mix.get(c.id) ?? { total: 0, working: 0, confirmed: 0, done: 0, dropped: 0 }}
                     due={dueBy.get(c.id) ?? 0} logo={c.brand_logo ? logos[c.brand_logo] : undefined} />
                 ))}
@@ -150,7 +159,7 @@ async function List({ searchParams }: { searchParams: PageProps<"/campaigns">["s
           </span>
         }
       />
-      <p className="text-xs text-zinc-500">“Active” hides archived campaigns. Money is internal and never appears in client reports.</p>
+      <p className="text-xs text-zinc-500">Money is internal and never appears in client reports.</p>
     </>
   );
 }

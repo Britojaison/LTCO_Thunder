@@ -9,6 +9,7 @@ import { cap, compact, dateIN, inr, pct } from "@/lib/format";
 import { removePromoAction } from "../actions";
 import { AddPromoForm, BlacklistControl, DeleteControl } from "./profile-actions";
 import { RefreshProfileButton } from "@/components/instagram";
+import { uniqueMediaUrls } from "@/lib/reel-links";
 
 export const metadata = { title: "Influencer" };
 
@@ -41,6 +42,7 @@ async function Profile({ params }: { params: PageProps<"/influencers/[id]">["par
   const history = await influencerHistory(db, workspace.id, id);
   const deleted = Boolean(inf.deleted_at);
   const ratings = [inf.rating_reliability, inf.rating_quality, inf.rating_ease];
+  const samplePosts = uniqueMediaUrls((inf.sample_posts as string[] | null) ?? []);
 
   return (
     <section className="space-y-4">
@@ -109,9 +111,9 @@ async function Profile({ params }: { params: PageProps<"/influencers/[id]">["par
           <Row label="Formats">{(inf.formats as string[]).map(cap).join(", ")}</Row>
           <Row label="On camera">{inf.on_camera === null ? "–" : inf.on_camera ? "Yes" : "No"}</Row>
           <Row label="Gender / age">{[cap(inf.gender), inf.age_group].filter(Boolean).join(" · ")}</Row>
-          {(inf.sample_posts as string[]).length > 0 && (
+          {samplePosts.length > 0 && (
             <ul className="mt-2 space-y-1 text-sm">
-              {(inf.sample_posts as string[]).map((u) => (
+              {samplePosts.map((u) => (
                 <li key={u}><a href={u} target="_blank" rel="noreferrer" className="break-all text-zinc-600 hover:underline">{u}</a></li>
               ))}
             </ul>

@@ -1,4 +1,5 @@
 import type { ReportData, ReportPost, ReportSnapshot } from "@/lib/services/reports";
+import { uniqueImages, uniqueMedia } from "@/lib/reel-links";
 import { visibleMetrics, REPORT_METRIC_LABELS, type ReportConfig } from "@/lib/services/report-config";
 import { derive, sumMetrics, type Metrics } from "@/lib/services/metrics";
 
@@ -74,9 +75,15 @@ export function ReportDocument({ data, config }: { data: ReportData; config: Rep
   const influencers = data.influencers
     .filter((i) => !config.excludedDeals.includes(i.deal_id))
     .map((i) => {
-      const posts = i.posts.filter((p) => !config.excludedPosts.includes(p.post_id)).map((p) => ({ post: p, snap: pickSnapshot(p, config.snapshot) }));
+      const included = i.posts.filter((p) => !config.excludedPosts.includes(p.post_id));
+      const candidates = included.map((post) => ({ post, snap: pickSnapshot(post, config.snapshot) }));
+      const newestFirst = [...candidates].sort((a, b) =>
+        (b.snap?.captured_at ?? "").localeCompare(a.snap?.captured_at ?? ""));
+      const selected = new Set(uniqueMedia(newestFirst, ({ post }) => post.url, ({ post }) => post.post_id));
+      const posts = candidates.filter((candidate) => selected.has(candidate));
+      const screenshotPaths = candidates.flatMap(({ snap }) => snap?.screenshot_paths ?? []);
       const m = sumMetrics(posts.map((p) => p.snap).filter(Boolean) as Metrics[]);
-      return { ...i, posts, m, hasData: posts.some((p) => p.snap) };
+      return { ...i, posts, screenshotPaths, m, hasData: posts.some((p) => p.snap) };
     });
   const withData = influencers.filter((i) => i.hasData);
   const total = sumMetrics(withData.map((i) => i.m));
@@ -245,7 +252,7 @@ export function ReportDocument({ data, config }: { data: ReportData; config: Rep
         <section className="report-page p-[14mm]">
           <h2 className="mb-4 text-xl font-semibold" style={accent}>Insights screenshots</h2>
           {influencers.map((i) => {
-            const shots = i.posts.flatMap((p) => (p.snap?.screenshot_paths ?? []).map((path) => data.screenshotUrls[path]).filter(Boolean));
+            const shots = [...uniqueImages(i.screenshotPaths, (path) => data.screenshotUrls[path]).values()];
             if (!shots.length) return null;
             return (
               <div key={i.deal_id} className="mb-5 break-inside-avoid">
@@ -257,7 +264,7 @@ export function ReportDocument({ data, config }: { data: ReportData; config: Rep
               </div>
             );
           })}
-          {!influencers.some((i) => i.posts.some((p) => p.snap?.screenshot_paths.length)) && (
+          {!influencers.some((i) => i.screenshotPaths.some((path) => data.screenshotUrls[path])) && (
             <p className="text-sm text-zinc-500">No screenshots for the selected snapshot.</p>
           )}
         </section>

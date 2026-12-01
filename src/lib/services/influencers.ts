@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { uniqueMediaUrls } from "@/lib/reel-links";
 import type { Db } from "@/lib/supabase/server";
 import { ServiceError, fromDb } from "./errors";
 import type { Filters } from "./filters";
@@ -39,7 +40,7 @@ const tags = z.preprocess(
 );
 const urls = z.preprocess(
   (v) => (typeof v === "string" ? v.split(/[\n,]/) : v ?? []),
-  z.array(z.string().trim()).transform((a) => a.filter(Boolean).slice(0, 5)),
+  z.array(z.string().trim()).transform((a) => uniqueMediaUrls(a).slice(0, 5)),
 );
 const optBool = z.preprocess((v) => (v === "" || v === undefined ? null : v === true || v === "true" || v === "on"), z.boolean().nullable()).optional();
 

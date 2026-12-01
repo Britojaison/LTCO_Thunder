@@ -1,4 +1,5 @@
 import type { CountryCode } from "libphonenumber-js";
+import { mediaUrlKey, uniqueMedia, uniqueMediaUrls } from "@/lib/reel-links";
 import { categorizeInfluencer } from "./categorizer";
 import {
   cleanMultilineText,
@@ -158,6 +159,8 @@ export interface AnalyzedImportRow {
   matchedInfluencerName: string | null;
   matchReason: string | null;
   duplicateOfRow: number | null;
+  duplicatePostMatch?: { url: string; reason: string; influencerId?: string };
+  isDuplicate?: boolean;
   comparisons: FieldComparison[];
   excluded: boolean;
 }
@@ -227,13 +230,7 @@ function normalizeUrlKey(value: string | null | undefined): string {
 function normalizeMediaUrlKey(value: string | null | undefined): string {
   const cleaned = cleanUrlText(value);
   if (!cleaned) return "";
-  const igMedia = extractInstagramMediaUrl(cleaned);
-  if (igMedia) {
-    const codeMatch = /\/(?:reel|p|tv|stories\/[^/]+)\/([a-z0-9_-]+)/i.exec(igMedia.canonicalUrl);
-    if (codeMatch) return `ig:${igMedia.kind}:${codeMatch[1].toLowerCase()}`;
-    return normalizeUrlKey(igMedia.canonicalUrl);
-  }
-  return normalizeUrlKey(cleaned);
+  return mediaUrlKey(extractInstagramMediaUrl(cleaned)?.canonicalUrl ?? cleaned) ?? "";
 }
 
 const CITY_SYNONYM_MAP: Record<string, string> = {
@@ -320,7 +317,7 @@ export function normalizeAndValidateRow(
   let profileUrl: string | null = null;
   let hadSocialError = false;
   let needsHandleEnrichment = false;
-  const samplePosts: string[] = [];
+  let samplePosts: string[] = [];
 
   const handleInstagramMediaFallback = (rawVal: string, errorMsg: string) => {
     const media = extractInstagramMediaUrl(rawVal);
@@ -329,9 +326,7 @@ export function normalizeAndValidateRow(
       hadSocialError = true;
       return;
     }
-    if (!samplePosts.includes(media.canonicalUrl)) {
-      samplePosts.push(media.canonicalUrl);
-    }
+    samplePosts.push(media.canonicalUrl);
     if (media.handle) {
       if (!handle) {
         handle = media.handle;
@@ -429,7 +424,7 @@ export function normalizeAndValidateRow(
     for (const part of splitMultiUrls(mapped.sample_posts)) {
       const media = extractInstagramMediaUrl(part);
       if (media) {
-        if (!samplePosts.includes(media.canonicalUrl)) samplePosts.push(media.canonicalUrl);
+        samplePosts.push(media.canonicalUrl);
         if (media.handle && !handle) {
           handle = media.handle;
           profileUrl = media.profileUrl;
@@ -446,7 +441,7 @@ export function normalizeAndValidateRow(
         continue;
       }
       if (/^https?:\/\//i.test(part)) {
-        if (!samplePosts.includes(part)) samplePosts.push(part);
+        samplePosts.push(part);
       } else {
         warnings.push(`Skipped unrecognized sample post link "${part}".`);
       }
@@ -457,11 +452,10 @@ export function normalizeAndValidateRow(
     }
   }
 
+  samplePosts = uniqueMediaUrls(samplePosts);
   if (!handle && samplePosts.length > 0) {
     for (const postUrl of samplePosts) {
-      if (!otherProfiles.some((p) => p.url.toLowerCase() === postUrl.toLowerCase())) {
-        otherProfiles.push({ platform: "instagram_post", url: postUrl, handle: null });
-      }
+      otherProfiles.push({ platform: "instagram_post", url: postUrl, handle: null });
     }
   }
 
@@ -633,7 +627,7 @@ export function normalizeAndValidateRow(
     youtube_channel_url: youtubeUrl,
     youtube_subscribers: ytSubsRes.value,
     facebook_profile_url: facebookUrl,
-    other_profiles: otherProfiles,
+    other_profiles: uniqueMedia(otherProfiles, (profile) => profile.url),
     sample_posts: samplePosts,
     custom_fields: customFields,
     platform_account_ids: platformAccountIds,
@@ -901,6 +895,30 @@ export function analyzeImportDataset(
       ...normalized.sample_posts.map((u) => normalizeMediaUrlKey(u)),
     ].filter(Boolean);
 
+    const postUrls = [
+      ...normalized.sample_posts.filter((url) => extractInstagramMediaUrl(url)?.kind !== "story"),
+      ...normalized.other_profiles.flatMap(({ url }) => {
+        const post = extractInstagramMediaUrl(url);
+        return post && post.kind !== "story" ? [url] : [];
+      }),
+    ];
+    let duplicatePostMatch: AnalyzedImportRow["duplicatePostMatch"];
+    for (const url of postUrls) {
+      const key = normalizeMediaUrlKey(url);
+      const earlierRow = fileSeenOther.get(key);
+      const existing = byOtherUrl.get(key);
+      if (earlierRow !== undefined || existing) {
+        duplicatePostMatch = {
+          url,
+          reason: earlierRow !== undefined
+            ? `This Reel/Post URL also appears in row ${earlierRow}.`
+            : `This Reel/Post URL is already linked to ${existing?.name ?? "an existing influencer"}.`,
+          influencerId: existing?.id,
+        };
+        break;
+      }
+    }
+
     if (incIgKey && fileSeenIg.has(incIgKey)) {
       duplicateOfRow = fileSeenIg.get(incIgKey)!;
       inFileReason = `Duplicate Instagram handle @${normalized.handle} (row ${duplicateOfRow})`;
@@ -943,6 +961,7 @@ export function analyzeImportDataset(
         matchedInfluencerName: null,
         matchReason: inFileReason,
         duplicateOfRow,
+        duplicatePostMatch,
         comparisons: [],
         excluded: false,
       });
@@ -1016,6 +1035,7 @@ export function analyzeImportDataset(
         matchedInfluencerName: matched.name,
         matchReason,
         duplicateOfRow: null,
+        duplicatePostMatch,
         comparisons: buildComparisons(matched, normalized),
         excluded: false,
       });
@@ -1130,6 +1150,7 @@ export function analyzeImportDataset(
         matchedInfluencerName: potentialMatch?.name ?? null,
         matchReason: potentialReason,
         duplicateOfRow,
+        duplicatePostMatch,
         comparisons: potentialMatch ? buildComparisons(potentialMatch, normalized) : [],
         excluded: false,
       });
@@ -1148,6 +1169,7 @@ export function analyzeImportDataset(
       matchedInfluencerName: null,
       matchReason: null,
       duplicateOfRow: null,
+      duplicatePostMatch,
       comparisons: [],
       excluded: false,
     });
@@ -1279,19 +1301,10 @@ export function buildDbPatchForExisting(
     patch.platform_tiers = mergedTiers;
   }
 
-  if (incoming.other_profiles.length > 0) {
-    const seen = new Set((existing.other_profiles ?? []).map((p) => p.url.toLowerCase()));
-    const combined = [...(existing.other_profiles ?? [])];
-    for (const p of incoming.other_profiles) {
-      if (!p.url) continue;
-      if (!seen.has(p.url.toLowerCase())) {
-        combined.push(p);
-        seen.add(p.url.toLowerCase());
-      }
-    }
-    if (combined.length > (existing.other_profiles ?? []).length) {
-      patch.other_profiles = combined;
-    }
+  const existingProfiles = existing.other_profiles ?? [];
+  const combinedProfiles = uniqueMedia([...existingProfiles, ...incoming.other_profiles.filter((p) => p.url)], (p) => p.url);
+  if (JSON.stringify(combinedProfiles) !== JSON.stringify(existingProfiles)) {
+    patch.other_profiles = combinedProfiles;
   }
 
   if (Object.keys(incoming.custom_fields).length > 0) {
@@ -1305,19 +1318,10 @@ export function buildDbPatchForExisting(
     }
   }
 
-  if (incoming.sample_posts.length > 0) {
-    const existingPosts = existing.sample_posts ?? [];
-    const seenPosts = new Set(existingPosts.map((u) => u.toLowerCase()));
-    const combinedPosts = [...existingPosts];
-    for (const url of incoming.sample_posts) {
-      if (!seenPosts.has(url.toLowerCase())) {
-        combinedPosts.push(url);
-        seenPosts.add(url.toLowerCase());
-      }
-    }
-    if (combinedPosts.length > existingPosts.length) {
-      patch.sample_posts = combinedPosts;
-    }
+  const existingPosts = existing.sample_posts ?? [];
+  const combinedPosts = uniqueMediaUrls([...existingPosts, ...incoming.sample_posts]);
+  if (combinedPosts.length !== existingPosts.length || combinedPosts.some((url, index) => url !== existingPosts[index])) {
+    patch.sample_posts = combinedPosts;
   }
 
   return patch;
@@ -1339,8 +1343,8 @@ export function buildDbInsertPayload(
     youtube_channel_url: incoming.youtube_channel_url,
     youtube_subscribers: incoming.youtube_subscribers,
     facebook_profile_url: incoming.facebook_profile_url,
-    other_profiles: incoming.other_profiles,
-    sample_posts: incoming.sample_posts,
+    other_profiles: uniqueMedia(incoming.other_profiles, (profile) => profile.url),
+    sample_posts: uniqueMediaUrls(incoming.sample_posts),
     custom_fields: incoming.custom_fields,
     platform_account_ids: incoming.platform_account_ids,
     email: incoming.email,

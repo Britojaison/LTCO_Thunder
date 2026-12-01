@@ -37,7 +37,7 @@ export function FilterPanel({ filters: f, vocab, sort }: { filters: Filters; voc
       <details className="group/criteria">
         <summary className="group flex w-full cursor-pointer list-none items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5 pb-1.5 text-left [&::-webkit-details-marker]:hidden">
           <span className="flex items-center gap-2 text-xs font-semibold text-slate-700 group-hover:text-slate-900">
-            Creator &amp; campaign criteria
+            Creator criteria
             {activeCriteriaCount > 0 && (
               <span className="rounded-full bg-[#ff5a1f]/10 px-1.5 py-0.5 text-[11px] font-medium text-[#ff5a1f]" aria-label={`${activeCriteriaCount} active criteria`}>
                 {activeCriteriaCount}

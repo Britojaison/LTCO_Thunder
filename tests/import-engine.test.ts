@@ -291,6 +291,11 @@ describe("Duplicate detection, merging & bulk URLs", () => {
     expect(analysis.rows[1].classification).toBe("requires_review");
     expect(analysis.rows[1].normalized.handle).toBe("darshan.fit");
     expect(analysis.rows[2].classification).toBe("duplicate_in_file");
+    expect(analysis.rows[2].duplicatePostMatch).toEqual({
+      url: "https://www.instagram.com/reel/DAbC123/",
+      reason: "This Reel/Post URL also appears in row 1.",
+      influencerId: undefined,
+    });
     expect(analysis.rows).toHaveLength(3);
     expect(analysis.summary.readyToImportCount).toBe(2);
   });
@@ -377,6 +382,7 @@ describe("Duplicate detection, merging & bulk URLs", () => {
     // 1. Matches existing campaign reel/post link regardless of query params / username segment
     expect(analysis.rows[0].classification).toBe("existing");
     expect(analysis.rows[0].matchedInfluencerId).toBe("inf-darshan");
+    expect(analysis.rows[0].duplicatePostMatch?.influencerId).toBe("inf-darshan");
 
     // 2. Fuzzy spelling + matching location ("Dharshan" + "Gujarat") catches "Darshan" ("Gujarat")
     expect(analysis.rows[1].classification).toBe("potential_duplicate");

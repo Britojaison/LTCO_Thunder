@@ -42,13 +42,16 @@ const FIELD_GROUPS: ThunderFieldGroup[] = [
   "Management & Meta",
 ];
 
-const CLASSIFICATION_BADGE: Record<AnalyzedImportRow["classification"], { label: string; tone: "green" | "amber" | "red" | "zinc" }> = {
+type PreviewStatus = AnalyzedImportRow["classification"] | "warning";
+
+const CLASSIFICATION_BADGE: Record<PreviewStatus, { label: string; tone: "green" | "amber" | "red" | "zinc" }> = {
   new: { label: "New", tone: "green" },
   existing: { label: "Existing", tone: "amber" },
   duplicate_in_file: { label: "Duplicate in file", tone: "zinc" },
   potential_duplicate: { label: "Potential duplicate", tone: "amber" },
   invalid: { label: "Invalid", tone: "red" },
   requires_review: { label: "Needs review", tone: "amber" },
+  warning: { label: "Warning", tone: "amber" },
 };
 
 const PAGE_SIZE = 25;
@@ -95,9 +98,9 @@ export function ImportWizard({
   const [enrichmentRequired, setEnrichmentRequired] = useState(false);
 
   // Step 3 & 4 state (Preview, Filters, Editing, Exclusions, Duplicates)
-  const [analyzedRows, setAnalyzedRows] = useState<AnalyzedImportRow[]>([]);
-  const [summary, setSummary] = useState<ImportAnalysisSummary | null>(null);
+  const [previewRows, setPreviewRows] = useState<AnalyzedImportRow[] | null>(null);
   const [excludedRows, setExcludedRows] = useState<Set<number>>(new Set());
+  const [warningRows, setWarningRows] = useState<Record<number, string>>({});
   const [selectedRows, setSelectedRows] = useState<Set<number>>(new Set());
   const [rowOverrides, setRowOverrides] = useState<Record<number, Record<string, string>>>({});
   const [editingRow, setEditingRow] = useState<AnalyzedImportRow | null>(null);
@@ -161,9 +164,10 @@ export function ImportWizard({
     setParseData(null);
     setMapping({});
     setSuggestions([]);
-    setAnalyzedRows([]);
-    setSummary(null);
+    setPreviewRows(null);
     setExcludedRows(new Set());
+    setWarningRows({});
+    setStatusFilter("all");
     setConfirmedMatches({});
     setSelectedRows(new Set());
     setRowOverrides({});
@@ -202,6 +206,7 @@ export function ImportWizard({
       setEnrichmentRequired(false);
       setRowOverrides({});
       setExcludedRows(new Set());
+      setWarningRows({});
       setConfirmedMatches({});
       setIdempotencyKey(crypto.randomUUID());
       setStep(2);
@@ -237,6 +242,7 @@ export function ImportWizard({
       setEnrichmentRequired(false);
       setRowOverrides({});
       setExcludedRows(new Set());
+      setWarningRows({});
       setConfirmedMatches({});
       setIdempotencyKey(crypto.randomUUID());
       setStep(2);
@@ -311,6 +317,7 @@ export function ImportWizard({
     setEnrichmentRequired(true);
     setRowOverrides({});
     setExcludedRows(new Set());
+    setWarningRows({});
     setConfirmedMatches({});
     setIdempotencyKey(crypto.randomUUID());
     await runServerValidation(rows, urlMapping, {}, true);
@@ -350,15 +357,15 @@ export function ImportWizard({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Validation failed");
-      const rowsWithExclusions = (data.rows as AnalyzedImportRow[]).map((r) => ({
-        ...r,
-        excluded: excludedRows.has(r.rowNumber),
-      }));
-      setAnalyzedRows(rowsWithExclusions);
-      setSummary(computeSummary(rowsWithExclusions));
+      const rows = data.rows as AnalyzedImportRow[];
+      setPreviewRows(rows);
+      setWarningRows((prev) => Object.fromEntries(rows.flatMap((row) => {
+        const url = row.duplicatePostMatch?.url;
+        return url && prev[row.rowNumber] === url ? [[row.rowNumber, url]] : [];
+      })));
       setConfirmedMatches((prev) => {
         const next: Record<number, string> = {};
-        for (const r of rowsWithExclusions) {
+        for (const r of rows) {
           if (r.classification === "potential_duplicate" && r.matchedInfluencerId && prev[r.rowNumber] === r.matchedInfluencerId) {
             next[r.rowNumber] = r.matchedInfluencerId;
           }
@@ -460,16 +467,28 @@ export function ImportWizard({
   }
 
   function toggleRowExclusion(rowNumbers: number[], exclude: boolean) {
-    const nextExcluded = new Set(excludedRows);
-    for (const rn of rowNumbers) {
-      if (exclude) nextExcluded.add(rn);
-      else nextExcluded.delete(rn);
-    }
-    setExcludedRows(nextExcluded);
-    const updated = analyzedRows.map((r) => ({ ...r, excluded: nextExcluded.has(r.rowNumber) }));
-    setAnalyzedRows(updated);
-    setSummary(computeSummary(updated));
+    setExcludedRows((prev) => {
+      const next = new Set(prev);
+      for (const rowNumber of rowNumbers) {
+        if (exclude) next.add(rowNumber);
+        else next.delete(rowNumber);
+      }
+      return next;
+    });
     setSelectedRows(new Set());
+    setIdempotencyKey(crypto.randomUUID());
+  }
+
+  function toggleRowWarning(row: AnalyzedImportRow) {
+    const url = row.duplicatePostMatch?.url;
+    if (!url) return;
+    setWarningRows((prev) => {
+      const next = { ...prev };
+      if (next[row.rowNumber] === url) delete next[row.rowNumber];
+      else next[row.rowNumber] = url;
+      return next;
+    });
+    if (statusFilter !== "all") setPreviewPage(1);
   }
 
   function openEditRow(row: AnalyzedImportRow) {
@@ -526,6 +545,7 @@ export function ImportWizard({
           rows: parseData.parsed.rows,
           mapping,
           excludedRowNumbers: [...excludedRows],
+          warningRowNumbers: Object.keys(warningRows).map(Number),
           rowOverrides,
           confirmedDuplicateMatches: confirmedMatches,
         }),
@@ -542,6 +562,12 @@ export function ImportWizard({
     }
   }
 
+  const analyzedRows = useMemo(() => (previewRows ?? []).map((row) => ({
+    ...row,
+    excluded: excludedRows.has(row.rowNumber),
+  })), [previewRows, excludedRows]);
+  const summary = previewRows ? computeSummary(analyzedRows) : null;
+
   const allCategories = useMemo(() => {
     const set = new Set<string>();
     for (const r of analyzedRows) {
@@ -555,8 +581,9 @@ export function ImportWizard({
     return analyzedRows.filter((r) => {
       if (statusFilter === "excluded") {
         if (!r.excluded) return false;
-      } else if (statusFilter !== "all" && r.classification !== statusFilter) {
-        return false;
+      } else if (statusFilter !== "all") {
+        const status = warningRows[r.rowNumber] ? "warning" : r.classification;
+        if (status !== statusFilter) return false;
       }
       if (categoryFilter === "__unclassified" && r.normalized.niche_tags.length > 0) return false;
       if (categoryFilter !== "all" && categoryFilter !== "__unclassified" && !r.normalized.niche_tags.includes(categoryFilter)) {
@@ -568,7 +595,23 @@ export function ImportWizard({
       }
       return true;
     });
-  }, [analyzedRows, statusFilter, categoryFilter, searchQuery]);
+  }, [analyzedRows, statusFilter, categoryFilter, searchQuery, warningRows]);
+
+  const linkedWarningCount = analyzedRows.filter((row) =>
+    !row.excluded && row.classification === "duplicate_in_file" && warningRows[row.rowNumber],
+  ).length;
+  const readyToImportCount = (summary?.readyToImportCount ?? 0) + linkedWarningCount;
+  const duplicateRows = analyzedRows.filter((row) =>
+    row.classification === "existing" ||
+    row.classification === "duplicate_in_file" ||
+    row.classification === "potential_duplicate" ||
+    row.isDuplicate === true ||
+    row.duplicateOfRow != null ||
+    Boolean(row.duplicatePostMatch || row.matchedInfluencerId || row.matchedInfluencerName || row.matchReason),
+  );
+  const duplicateCount = duplicateRows.length;
+  const remainingDuplicateRows = duplicateRows.filter((row) => !row.excluded);
+  const remainingDuplicateCount = remainingDuplicateRows.length;
 
   const totalPages = Math.max(1, Math.ceil(filteredPreviewRows.length / PAGE_SIZE));
   const pagedPreviewRows = filteredPreviewRows.slice((previewPage - 1) * PAGE_SIZE, previewPage * PAGE_SIZE);
@@ -1172,7 +1215,7 @@ export function ImportWizard({
               ["In-File Dupes", summary.duplicateInFileCount, "text-zinc-600"],
               ["Potential Dupes", summary.potentialDuplicateCount, "text-amber-700"],
               ["Invalid", summary.invalidCount, "text-red-600"],
-              ["Ready", summary.readyToImportCount, "text-[#f97316]"],
+              ["Ready", readyToImportCount, "text-[#ff5a1f]"],
             ].map(([label, val, cls]) => (
               <div key={String(label)} className="glass-card p-3">
                 <div className="text-xs text-zinc-500">{label}</div>
@@ -1203,6 +1246,7 @@ export function ImportWizard({
                   className={`${inputCls} w-60`}
                 />
                 <select
+                  aria-label="Filter by status"
                   value={statusFilter}
                   onChange={(e) => {
                     setStatusFilter(e.target.value);
@@ -1216,6 +1260,7 @@ export function ImportWizard({
                   <option value="duplicate_in_file">Duplicate in file</option>
                   <option value="potential_duplicate">Potential duplicate</option>
                   <option value="requires_review">Needs review</option>
+                  <option value="warning">Warning</option>
                   <option value="invalid">Invalid</option>
                   <option value="excluded">Excluded</option>
                 </select>
@@ -1285,9 +1330,10 @@ export function ImportWizard({
                 </thead>
                 <tbody>
                   {pagedPreviewRows.map((row) => {
-                    const b = CLASSIFICATION_BADGE[row.classification];
+                    const isWarning = Boolean(warningRows[row.rowNumber]);
+                    const b = CLASSIFICATION_BADGE[isWarning ? "warning" : row.classification];
                     const hasMessages =
-                      row.errors.length > 0 || Boolean(row.matchReason) || row.warnings.length > 0;
+                      isWarning || row.errors.length > 0 || Boolean(row.matchReason) || row.warnings.length > 0;
                     return (
                       <tr
                         key={row.rowNumber}
@@ -1359,7 +1405,12 @@ export function ImportWizard({
                                   {err}
                                 </li>
                               ))}
-                              {row.matchReason && (
+                              {isWarning && row.duplicatePostMatch && (
+                                <li className="text-amber-800">{row.duplicatePostMatch.reason}
+                                  {row.classification === "duplicate_in_file" && " Sample posts will be grouped if both rows are included."}
+                                </li>
+                              )}
+                              {!isWarning && row.matchReason && (
                                 <li className={row.classification === "duplicate_in_file" ? "text-zinc-600" : "text-amber-800"}>
                                   {row.matchReason}
                                 </li>
@@ -1385,6 +1436,16 @@ export function ImportWizard({
                             >
                               Edit
                             </button>
+                            {row.duplicatePostMatch && (
+                              <button
+                                type="button"
+                                aria-pressed={isWarning}
+                                onClick={() => toggleRowWarning(row)}
+                                className="rounded-lg border border-[#ff5a1f]/30 px-2 py-1 text-xs font-medium text-[#9a3412] hover:bg-[#ff5a1f]/10 aria-pressed:bg-[#ff5a1f]/15"
+                              >
+                                Warning
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => toggleRowExclusion([row.rowNumber], !row.excluded)}
@@ -1438,14 +1499,26 @@ export function ImportWizard({
                 </button>
                 <button type="button" onClick={resetWizard} className={btnSecondary}>Cancel</button>
               </div>
-              <button
-                type="button"
-                disabled={summary.readyToImportCount === 0}
-                onClick={() => setStep(4)}
-                className={btnPrimary}
-              >
-                Continue to Duplicates ({summary.readyToImportCount} ready)
-              </button>
+              <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-3">
+                {duplicateCount > 0 && (
+                  <button
+                    type="button"
+                    disabled={remainingDuplicateCount === 0}
+                    onClick={() => toggleRowExclusion(remainingDuplicateRows.map((row) => row.rowNumber), true)}
+                    className={btnSecondary}
+                  >
+                    Skip All Duplicates
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={readyToImportCount === 0}
+                  onClick={() => setStep(4)}
+                  className={btnPrimary}
+                >
+                  Continue to Duplicates ({readyToImportCount} ready)
+                </button>
+              </div>
             </div>
           </Card>
         </div>
@@ -1661,6 +1734,10 @@ export function ImportWizard({
               </div>
             </div>
           </div>
+
+          {linkedWarningCount > 0 && <p className="mt-3 text-xs text-amber-800">
+            Included Reel/Post warnings are handled together with their matching rows.
+          </p>}
 
           <div className="mt-4 flex flex-wrap justify-between gap-2 border-t border-zinc-100 pt-4">
             <div className="flex gap-2">

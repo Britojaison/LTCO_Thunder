@@ -1,13 +1,6 @@
 import "server-only";
-import { httpsImageUrl, instagramPostLink } from "@/lib/reel-links";
+import { instagramImageUrl, instagramPostLink } from "@/lib/reel-links";
 import { discoverOwnMediaThumbnail, discoverReelThumbnail, fetchOwnMediaMap } from "./instagram";
-
-function instagramImage(value: unknown) {
-  const url = httpsImageUrl(value);
-  if (!url) return;
-  const { hostname, port } = new URL(url);
-  if (!port && /(^|\.)(cdninstagram\.com|fbcdn\.net)$/i.test(hostname)) return url;
-}
 
 function openGraph(html: string, property: string) {
   for (const tag of html.matchAll(/<meta\s+[^>]*>/gi)) {
@@ -40,74 +33,70 @@ async function resolveFromOg(permalink: string, expectedCode: string): Promise<s
       await reader.cancel();
     }
     if (instagramPostLink(openGraph(html, "og:url"))?.code === expectedCode) {
-      return instagramImage(openGraph(html, "og:image"));
+      return instagramImageUrl(openGraph(html, "og:image"));
     }
   } catch {
     return;
   }
 }
 
+type InstagramLink = NonNullable<ReturnType<typeof instagramPostLink>>;
+
+function validHandle(value?: string) {
+  const handle = value?.trim().replace(/^@/, "").toLowerCase();
+  return handle && /^[a-z0-9._]{1,30}$/.test(handle) ? handle : undefined;
+}
+
+async function resolveExternalThumbnail(link: InstagramLink, handle?: string) {
+  if (handle) {
+    const image = await discoverReelThumbnail(handle, link.code).catch(() => undefined);
+    if (image) return image;
+  }
+  return resolveFromOg(link.permalink, link.code);
+}
+
 export async function resolveReelThumbnail(reelUrl: string, creatorHandle?: string): Promise<string | undefined> {
   const link = instagramPostLink(reelUrl);
   if (!link) return;
 
-  // 1. Check the configured agency account's own media via /{META_IG_USER_ID}/media.
-  const ownImage = instagramImage(await discoverOwnMediaThumbnail(link.code).catch(() => undefined));
-  if (ownImage) return ownImage;
-
-  // 2. Check external creator Business/Creator account via Business Discovery.
-  const handle = creatorHandle || link.handle;
-  if (handle && /^[a-z0-9._]{1,30}$/i.test(handle)) {
-    const image = instagramImage(await discoverReelThumbnail(handle, link.code).catch(() => undefined));
-    if (image) return image;
-  }
-
-  // 3. Fallback: read canonical og:image.
-  return resolveFromOg(link.permalink, link.code);
+  const ownImage = await discoverOwnMediaThumbnail(link.code).catch(() => undefined);
+  return ownImage ?? resolveExternalThumbnail(link, validHandle(creatorHandle) ?? validHandle(link.handle));
 }
 
 export async function resolveMissingReelThumbnails(
   items: { id: string; reelUrl?: string; handle: string; thumbnailUrl?: string }[],
 ): Promise<Map<string, string>> {
   const resolved = new Map<string, string>();
-  const missing = items.filter((item) => !item.thumbnailUrl && item.reelUrl);
-  if (!missing.length) return resolved;
-
-  // Fetch agency /{META_IG_USER_ID}/media once for the whole report instead of per-reel.
-  const ownMedia = await fetchOwnMediaMap().catch(() => new Map<string, string>());
-  const cache = new Map<string, Promise<string | undefined>>();
-
-  const resolveOne = async (item: { id: string; reelUrl?: string; handle: string }) => {
+  const known = new Map<string, string>();
+  const lookups = new Map<string, { link: InstagramLink; handle?: string; ids: Set<string> }>();
+  for (const item of items) {
     const link = instagramPostLink(item.reelUrl);
-    if (!link) return;
-
-    const own = instagramImage(ownMedia.get(link.code));
-    if (own) {
-      resolved.set(item.id, own);
-      return;
+    if (!link) continue;
+    if (item.thumbnailUrl) {
+      if (!known.has(link.code)) known.set(link.code, item.thumbnailUrl);
+      continue;
     }
+    const group = lookups.get(link.code) ?? { link, ids: new Set<string>() };
+    group.handle ??= validHandle(item.handle) ?? validHandle(link.handle);
+    group.ids.add(item.id);
+    lookups.set(link.code, group);
+  }
+  for (const [code, group] of lookups) {
+    const url = known.get(code);
+    if (!url) continue;
+    for (const id of group.ids) resolved.set(id, url);
+    lookups.delete(code);
+  }
+  if (!lookups.size) return resolved;
 
-    const key = `${link.permalink}|${item.handle}`;
-    let promise = cache.get(key);
-    if (!promise) {
-      promise = (async () => {
-        const handle = item.handle || link.handle;
-        if (handle && /^[a-z0-9._]{1,30}$/i.test(handle)) {
-          const image = instagramImage(await discoverReelThumbnail(handle, link.code).catch(() => undefined));
-          if (image) return image;
-        }
-        return resolveFromOg(link.permalink, link.code);
-      })();
-      cache.set(key, promise);
-    }
-    const url = await promise;
-    if (url) resolved.set(item.id, url);
-  };
-
-  // Process all missing reels with bounded concurrency (5 at a time) so none are skipped.
+  const ownMedia = await fetchOwnMediaMap().catch(() => new Map<string, string>());
+  const missing = [...lookups.values()];
   const concurrency = 5;
   for (let i = 0; i < missing.length; i += concurrency) {
-    await Promise.all(missing.slice(i, i + concurrency).map(resolveOne));
+    await Promise.all(missing.slice(i, i + concurrency).map(async ({ link, handle, ids }) => {
+      const url = ownMedia.get(link.code) ?? await resolveExternalThumbnail(link, handle);
+      if (url) for (const id of ids) resolved.set(id, url);
+    }));
   }
   return resolved;
 }

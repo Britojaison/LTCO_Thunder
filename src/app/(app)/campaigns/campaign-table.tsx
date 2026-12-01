@@ -1,12 +1,13 @@
 import Link from "next/link";
 import type { listCampaigns } from "@/lib/services/campaigns";
-import { StatusBadge } from "./status-badge";
+import { isCampaignAwaitingClosure, StatusBadge } from "./status-badge";
 import { dateIN, inr } from "@/lib/format";
 
 type Row = Awaited<ReturnType<typeof listCampaigns>>[number];
 
-export function CampaignTable({ campaigns, showBrand = true }: { campaigns: Row[]; showBrand?: boolean }) {
-  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+export function CampaignTable({ campaigns, showBrand = true, today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) }: {
+  campaigns: Row[]; showBrand?: boolean; today?: string;
+}) {
   const total = campaigns.reduce(
     (t, c) => ({ client: t.client + c.fin.cost_to_client, agency: t.agency + c.fin.cost_to_agency, profit: t.profit + c.fin.profit, n: t.n + c.fin.influencer_count, missing: t.missing + c.fin.missing_payout }),
     { client: 0, agency: 0, profit: 0, n: 0, missing: 0 },
@@ -36,7 +37,7 @@ export function CampaignTable({ campaigns, showBrand = true }: { campaigns: Row[
               <td className="p-2"><Link href={`/campaigns/${c.id}`} className="font-medium text-slate-800 hover:text-[#f97316]">{c.name}</Link></td>
               {showBrand && <td className="p-2 text-zinc-600"><Link href={`/brands/${c.brand_id}`} className="hover:text-[#f97316]">{c.brand}</Link></td>}
               <td className="whitespace-nowrap p-2 text-zinc-600">{c.poc ?? <span className="text-amber-700">Not set</span>}</td>
-              <td className="p-2"><StatusBadge status={c.status} ended={c.status === "live" && Boolean(c.end_date && c.end_date < today)} /></td>
+              <td className="p-2"><StatusBadge status={c.status} ended={isCampaignAwaitingClosure(c.status, c.end_date, today)} /></td>
               <td className="whitespace-nowrap p-2 text-zinc-600">{c.start_date ? `${dateIN(c.start_date)} – ${dateIN(c.end_date)}` : "–"}</td>
               <td className="p-2 text-right tabular-nums">{c.fin.influencer_count}</td>
               <td className="p-2 text-right tabular-nums">{inr(c.fin.cost_to_client)}</td>

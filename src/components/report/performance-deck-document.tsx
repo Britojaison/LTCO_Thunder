@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { uniqueImages } from "@/lib/reel-links";
 import {
   DEFAULT_FONT_COLOR, DEFAULT_PRIMARY_COLOR, DEFAULT_SECONDARY_COLOR,
   type CampaignReportContent,
@@ -42,6 +43,7 @@ function ReelResults({ brand, campaign, reels, totals, showBars, secondaryColor,
   brand: string; campaign: string; reels: BrandReportReel[]; totals: Metrics; showBars: boolean; secondaryColor: string; primaryColor: string;
 }) {
   const maxViews = reels[0]?.metrics.views ?? 0;
+  const covers = uniqueImages(reels, (reel) => reel.thumbnailUrl);
   return (
     <section data-report-section="reel-results" className="space-y-3">
       <PageHeading title="Reel-by-reel results" kicker={`${brand} Influencer performance`} campaign={campaign} />
@@ -64,7 +66,7 @@ function ReelResults({ brand, campaign, reels, totals, showBars, secondaryColor,
               {reels.map((reel, index) => (
                 <tr key={reel.id}>
                   <td>
-                    <ReelThumbnail src={reel.thumbnailUrl} reelUrl={reel.reelUrl} creator={reel.creatorName}
+                    <ReelThumbnail src={covers.get(reel)} reelUrl={reel.reelUrl} creator={reel.creatorName}
                       handle={reel.handle} variant="table" className="w-[44px]" />
                   </td>
                   <td style={{ color: "var(--report-secondary)" }} className="font-semibold">{index + 1}</td>

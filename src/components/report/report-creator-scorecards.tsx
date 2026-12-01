@@ -1,5 +1,6 @@
 import type { CampaignReportContent } from "@/lib/services/brand-report-config";
 import type { BrandReportReel } from "@/lib/services/brand-reports";
+import { uniqueImages, uniqueMedia } from "@/lib/reel-links";
 import { METRIC_LABELS, type Metrics } from "@/lib/services/metrics";
 import { ReelThumbnail } from "./reel-thumbnail";
 import { formatReportNumber as number, REPORT_ENGAGEMENT_METRICS } from "./report-presentation";
@@ -25,6 +26,8 @@ export function ReportCreatorScorecards({ campaign, cards, notes, groupedByCreat
   groupedByCreator?: boolean;
 }) {
   const badge = /\bcampaigns?\b/i.test(campaign) ? campaign : `${campaign} Campaign`;
+  const uniqueCards = uniqueMedia(cards, ({ reel }) => reel.reelUrl, ({ reel }) => reel.id);
+  const covers = uniqueImages(uniqueCards, ({ reel }) => reel.thumbnailUrl);
   return (
     <section data-report-section="creators" className="brand-creator-scorecards space-y-2.5 pt-2">
       <header className="flex items-end justify-between gap-3 border-b-[3px] border-[#efb341] pb-1">
@@ -38,9 +41,10 @@ export function ReportCreatorScorecards({ campaign, cards, notes, groupedByCreat
           {badge}
         </span>
       </header>
-      {cards.length ? (
+      {uniqueCards.length ? (
         <div data-report-flow className="grid grid-cols-3 gap-2.5">
-          {cards.map(({ reel, metrics }, index) => {
+          {uniqueCards.map((card, index) => {
+            const { reel, metrics } = card;
             const takeaway = notes[reel.creatorId]?.trim() || metricTakeaway(metrics);
             return (
               <article
@@ -52,7 +56,7 @@ export function ReportCreatorScorecards({ campaign, cards, notes, groupedByCreat
                 }}
                 className="print-keep-together overflow-hidden rounded-[9px] border shadow-[0_1px_2px_#3d261315]"
               >
-                <ReelThumbnail src={reel.thumbnailUrl} reelUrl={reel.reelUrl} creator={reel.creatorName}
+                <ReelThumbnail src={covers.get(card)} reelUrl={reel.reelUrl} creator={reel.creatorName}
                   handle={reel.handle} variant="scorecard" className="w-full" />
                 <div className="px-2 pt-1.5 pb-2">
                   <h3 style={{ color: "var(--report-secondary)" }} className="text-xs leading-tight font-bold">{index + 1}. {reel.creatorName || reel.handle}</h3>

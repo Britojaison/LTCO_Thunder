@@ -1,6 +1,7 @@
 import type { BrandReportCampaign, BrandReportReel } from "@/lib/services/brand-reports";
 import type { CampaignReportContent } from "@/lib/services/brand-report-config";
 import { sumMetrics } from "@/lib/services/metrics";
+import { uniqueMedia } from "@/lib/reel-links";
 
 export type BrandReportData = {
   brandName: string; logoUrl?: string; campaigns: BrandReportCampaign[]; reels: BrandReportReel[];
@@ -46,10 +47,11 @@ export const formatReportNumber = (value: number | null | undefined) => value ==
 
 export function getReelPerformance(data: BrandReportData, campaignId?: string) {
   const includeAll = !campaignId || campaignId === BRAND_OVERALL_ID;
-  const reels = data.reels
+  const ranked = data.reels
     .filter((reel) => includeAll || reel.campaignId === campaignId)
     .sort((a, b) =>
       (b.metrics.views ?? -1) - (a.metrics.views ?? -1) || (b.postedAt ?? "").localeCompare(a.postedAt ?? ""));
+  const reels = uniqueMedia(ranked, (reel) => reel.reelUrl, (reel) => reel.id);
   const creators = new Map<string, BrandReportReel[]>();
   for (const reel of reels) {
     const entries = creators.get(reel.creatorId);

@@ -24,6 +24,7 @@ export async function POST(request: NextRequest) {
       rows?: Record<string, string>[];
       mapping?: ColumnMappingRecord;
       excludedRowNumbers?: number[];
+      warningRowNumbers?: number[];
       rowOverrides?: Record<number, Record<string, string>>;
       confirmedDuplicateMatches?: Record<number, string>;
     };
@@ -43,6 +44,7 @@ export async function POST(request: NextRequest) {
       rows: body.rows ?? [],
       mapping: body.mapping ?? {},
       excludedRowNumbers: body.excludedRowNumbers ?? [],
+      warningRowNumbers: Array.isArray(body.warningRowNumbers) ? body.warningRowNumbers : [],
       rowOverrides: body.rowOverrides,
       confirmedDuplicateMatches: body.confirmedDuplicateMatches,
     });

@@ -4,7 +4,7 @@ import { ServiceError, fromDb, isMissingColumn } from "./errors";
 import { BUCKET, uploadImage } from "./storage";
 import { METRIC_KEYS, type Metrics } from "./metrics";
 import { listDeals } from "./deals";
-import { httpsImageUrl } from "@/lib/reel-links";
+import { canonicalMediaUrl, httpsImageUrl } from "@/lib/reel-links";
 
 /** Posts (per deal) and their 24h / 7d / 30d metric snapshots. */
 
@@ -96,7 +96,7 @@ export async function addPost(db: Db, workspaceId: string, userId: string, dealI
   const postedAt = p.data.posted_at ? toIstTimestamp(p.data.posted_at) : null;
   const image = thumbnail ? await prepareThumbnail(db, workspaceId, thumbnail) : {};
   const { error } = await writeWithThumbnail(image, (fields) => db.from("posts_thunder").insert({
-    workspace_id: workspaceId, deal_id: dealId, url: p.data.url.split("?")[0], format: p.data.format,
+    workspace_id: workspaceId, deal_id: dealId, url: canonicalMediaUrl(p.data.url), format: p.data.format,
     posted_at: postedAt, caption: p.data.caption ?? null, created_by: userId, ...fields,
   }));
   if (error && image.thumbnail_path) await db.storage.from(BUCKET).remove([image.thumbnail_path]);
@@ -138,7 +138,10 @@ const metric = z.preprocess(
 export const snapshotInput = z.object({
   snapshot_point: z.enum(SNAPSHOT_POINTS),
   ...Object.fromEntries(METRIC_KEYS.map((k) => [k, metric])) as Record<(typeof METRIC_KEYS)[number], typeof metric>,
-  screenshot_paths: z.preprocess((v) => (typeof v === "string" ? (v ? v.split("|") : []) : v ?? []), z.array(z.string()).max(10)),
+  screenshot_paths: z.preprocess(
+    (v) => (typeof v === "string" ? (v ? v.split("|") : []) : v ?? []),
+    z.array(z.string()).transform((paths) => [...new Set(paths)]).pipe(z.array(z.string()).max(10)),
+  ),
 });
 
 /** Saves a snapshot. 24h / 7d / 30d replace the existing one for that point; ad-hoc adds a new one. */

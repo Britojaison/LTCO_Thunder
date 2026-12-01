@@ -1,6 +1,7 @@
 import type { CountryCode } from "libphonenumber-js";
 import * as XLSX from "xlsx";
 import { z } from "zod";
+import { uniqueMediaUrls } from "@/lib/reel-links";
 import type { Db } from "@/lib/supabase/server";
 import { ServiceError, fromDb } from "./errors";
 import {
@@ -80,6 +81,30 @@ const EXISTING_SELECT_FIELDS = [
   "platform_tiers",
   "updated_at",
 ].join(",");
+
+async function mergeImportedInfluencer(
+  db: Db, workspaceId: string, before: ExistingInfluencerSnapshot,
+  incoming: AnalyzedImportRow["normalized"], strategy: Exclude<DuplicateStrategy, "skip">,
+) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const patch = buildDbPatchForExisting(before, incoming, strategy);
+    if (!Object.keys(patch).length) return { before, after: null, error: null };
+
+    let update = db.from("influencers_thunder").update(patch)
+      .eq("workspace_id", workspaceId).eq("id", before.id).is("deleted_at", null);
+    if (before.updated_at) update = update.eq("updated_at", before.updated_at);
+    const { data, error } = await update.select(EXISTING_SELECT_FIELDS).maybeSingle();
+    if (error || data) return { before, after: data as unknown as ExistingInfluencerSnapshot | null, error };
+
+    const latest = await db.from("influencers_thunder").select(EXISTING_SELECT_FIELDS)
+      .eq("workspace_id", workspaceId).eq("id", before.id).is("deleted_at", null).maybeSingle();
+    if (latest.error || !latest.data) {
+      return { before, after: null, error: latest.error ?? { message: "Influencer is no longer available" } };
+    }
+    before = latest.data as unknown as ExistingInfluencerSnapshot;
+  }
+  return { before, after: null, error: { message: "Influencer changed during import. Try importing this row again." } };
+}
 
 // ── Permissions & Rate Limiting ──────────────────────────────
 export async function getMemberRole(db: Db, workspaceId: string, userId: string): Promise<MemberRole> {
@@ -298,6 +323,7 @@ export interface ExecuteImportInput {
   rows: Record<string, string>[];
   mapping: ColumnMappingRecord;
   excludedRowNumbers?: number[];
+  warningRowNumbers?: number[];
   /** Optional user-approved manual overrides per rowNumber (from editable preview table) */
   rowOverrides?: Record<number, Record<string, string>>;
   /** Optional user-confirmed existing influencer IDs per rowNumber for potential duplicates */
@@ -388,6 +414,35 @@ export async function executeImportJob(
 
   for (const r of analysis.rows) {
     if (excludedSet.has(r.rowNumber)) r.excluded = true;
+  }
+
+  // Warning rows in the same file share a creator write. Add their sample posts
+  // before saving so the creator and its media can be rolled back together.
+  const warningRows = new Set(input.warningRowNumbers ?? []);
+  const rowsByNumber = new Map(analysis.rows.map((row) => [row.rowNumber, row]));
+  const activeRowsByGroup = new Map<number, AnalyzedImportRow>();
+  const linkedWarningRows = new Map<number, number>();
+  for (const row of analysis.rows) {
+    const match = row.duplicatePostMatch;
+    if (row.excluded || !warningRows.has(row.rowNumber) || !match) continue;
+    row.warnings.push(match.reason);
+    if (row.classification !== "duplicate_in_file" || row.duplicateOfRow === null) continue;
+
+    const source = rowsByNumber.get(row.duplicateOfRow);
+    if (!source) continue;
+    const primary = activeRowsByGroup.get(source.rowNumber) ?? (source.excluded ? row : source);
+    activeRowsByGroup.set(source.rowNumber, primary);
+    if (primary === row) {
+      row.matchedInfluencerId = match.influencerId ?? source.matchedInfluencerId;
+      row.classification = row.matchedInfluencerId ? "existing" : "requires_review";
+      continue;
+    }
+    primary.normalized.sample_posts = uniqueMediaUrls([
+      ...primary.normalized.sample_posts,
+      ...row.normalized.sample_posts,
+      match.url,
+    ]);
+    linkedWarningRows.set(row.rowNumber, primary.rowNumber);
   }
 
   // Create import job record
@@ -535,16 +590,17 @@ export async function executeImportJob(
     }
 
     if (row.classification === "duplicate_in_file") {
+      const linkedRow = linkedWarningRows.get(row.rowNumber);
       skipped++;
       rowResultsBuffer.push({
         workspace_id: workspaceId,
         import_job_id: jobId,
         row_number: row.rowNumber,
         action: "skipped",
-        status: "duplicate_in_file",
+        status: linkedRow ? "duplicate_post_linked" : "duplicate_in_file",
         handle: row.normalized.handle,
         influencer_name: row.normalized.name,
-        reason: row.matchReason ?? "Duplicate inside uploaded file",
+        reason: linkedRow ? `Sample posts grouped with row ${linkedRow}` : row.matchReason ?? "Duplicate inside uploaded file",
         warnings: row.warnings,
         raw_data: row.raw,
         normalized_data: row.normalized,
@@ -585,8 +641,9 @@ export async function executeImportJob(
         continue;
       }
 
-      const patch = buildDbPatchForExisting(existingSnap, row.normalized, input.duplicateStrategy);
-      if (Object.keys(patch).length === 0) {
+      const { before, after: updatedRow, error: upErr } =
+        await mergeImportedInfluencer(db, workspaceId, existingSnap, row.normalized, input.duplicateStrategy);
+      if (!updatedRow && !upErr) {
         skipped++;
         rowResultsBuffer.push({
           workspace_id: workspaceId,
@@ -605,17 +662,9 @@ export async function executeImportJob(
         continue;
       }
 
-      const { data: updatedRow, error: upErr } = await db
-        .from("influencers_thunder")
-        .update(patch)
-        .eq("workspace_id", workspaceId)
-        .eq("id", existingSnap.id)
-        .select(EXISTING_SELECT_FIELDS)
-        .single();
-
-      if (upErr) {
+      if (upErr || !updatedRow) {
         failed++;
-        const reason = `Database update error: ${upErr.message}`;
+        const reason = `Database update error: ${upErr?.message ?? "Influencer was not updated"}`;
         failedRows.push({ rowNumber: row.rowNumber, handle: row.normalized.handle, name: row.normalized.name, reason });
         rowResultsBuffer.push({
           workspace_id: workspaceId,
@@ -634,6 +683,9 @@ export async function executeImportJob(
         continue;
       }
 
+      existingById.set(updatedRow.id, updatedRow);
+      if (updatedRow.handle) existingByHandle.set(updatedRow.handle.toLowerCase(), updatedRow);
+
       const action = input.duplicateStrategy === "update" ? "updated" : "merged";
       if (action === "updated") updated++;
       else merged++;
@@ -643,7 +695,7 @@ export async function executeImportJob(
         import_job_id: jobId,
         influencer_id: existingSnap.id,
         operation: input.duplicateStrategy,
-        before_snapshot: existingSnap,
+        before_snapshot: before,
         after_snapshot: updatedRow,
       });
 
@@ -686,43 +738,37 @@ export async function executeImportJob(
         : null;
 
       if (concurrentExisting && input.duplicateStrategy !== "skip") {
-        const patch = buildDbPatchForExisting(concurrentExisting, row.normalized, input.duplicateStrategy);
-        if (Object.keys(patch).length > 0) {
-          const { data: afterUp, error: cUpErr } = await db
-            .from("influencers_thunder")
-            .update(patch)
-            .eq("workspace_id", workspaceId)
-            .eq("id", concurrentExisting.id)
-            .select(EXISTING_SELECT_FIELDS)
-            .single();
-          if (!cUpErr && afterUp) {
-            const action = input.duplicateStrategy === "update" ? "updated" : "merged";
-            if (action === "updated") updated++;
-            else merged++;
-            auditRecordsBuffer.push({
-              workspace_id: workspaceId,
-              import_job_id: jobId,
-              influencer_id: concurrentExisting.id,
-              operation: input.duplicateStrategy,
-              before_snapshot: concurrentExisting,
-              after_snapshot: afterUp,
-            });
-            rowResultsBuffer.push({
-              workspace_id: workspaceId,
-              import_job_id: jobId,
-              row_number: row.rowNumber,
-              influencer_id: concurrentExisting.id,
-              action,
-              status: "concurrent_resolved",
-              handle: row.normalized.handle,
-              influencer_name: row.normalized.name,
-              reason: "Concurrent insert resolved with duplicate strategy",
-              warnings: row.warnings,
-              raw_data: row.raw,
-              normalized_data: row.normalized,
-            });
-            continue;
-          }
+        const { before, after: afterUp } =
+          await mergeImportedInfluencer(db, workspaceId, concurrentExisting, row.normalized, input.duplicateStrategy);
+        if (afterUp) {
+          existingById.set(afterUp.id, afterUp);
+          if (afterUp.handle) existingByHandle.set(afterUp.handle.toLowerCase(), afterUp);
+          const action = input.duplicateStrategy === "update" ? "updated" : "merged";
+          if (action === "updated") updated++;
+          else merged++;
+          auditRecordsBuffer.push({
+            workspace_id: workspaceId,
+            import_job_id: jobId,
+            influencer_id: concurrentExisting.id,
+            operation: input.duplicateStrategy,
+            before_snapshot: before,
+            after_snapshot: afterUp,
+          });
+          rowResultsBuffer.push({
+            workspace_id: workspaceId,
+            import_job_id: jobId,
+            row_number: row.rowNumber,
+            influencer_id: concurrentExisting.id,
+            action,
+            status: "concurrent_resolved",
+            handle: row.normalized.handle,
+            influencer_name: row.normalized.name,
+            reason: "Concurrent insert resolved with duplicate strategy",
+            warnings: row.warnings,
+            raw_data: row.raw,
+            normalized_data: row.normalized,
+          });
+          continue;
         }
       }
 
@@ -937,7 +983,10 @@ export async function rollbackImportJob(
   let skippedModified = 0;
   const now = new Date().toISOString();
 
-  for (const audit of audits ?? []) {
+  // Undo successive updates to the same influencer in reverse write order.
+  const newestFirst = (audits ?? []).reverse().sort((a, b) =>
+    String(b.after_snapshot?.updated_at ?? "").localeCompare(String(a.after_snapshot?.updated_at ?? "")));
+  for (const audit of newestFirst) {
     const afterSnap = (audit.after_snapshot ?? {}) as Record<string, unknown>;
     const beforeSnap = (audit.before_snapshot ?? null) as Record<string, unknown> | null;
 
