@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { requireWorkspace } from "@/lib/auth";
+import { requireWorkspaceForApi } from "@/lib/auth";
 import { apiErrorResponse } from "@/lib/import/api-response";
 import { fetchGoogleSheetCsv, isGoogleSheetsApiConfigured } from "@/lib/import/google-sheets";
 import { suggestColumnMappings } from "@/lib/import/mapper";
@@ -13,7 +13,7 @@ import { listMappingTemplates, requireImportPermission } from "@/lib/services/im
 
 export async function POST(request: NextRequest) {
   try {
-    const { db, workspace, user } = await requireWorkspace();
+    const { db, workspace, user } = await requireWorkspaceForApi();
     await requireImportPermission(db, workspace.id, user.id);
 
     const contentType = request.headers.get("content-type") ?? "";

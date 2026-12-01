@@ -5,7 +5,12 @@ import { GoogleSheetError } from "@/lib/import/google-sheets";
 
 export function apiErrorResponse(err: unknown) {
   if (err instanceof ServiceError) {
-    const status = err.code === "validation" ? 400 : err.code === "forbidden" ? 403 : err.code === "not_found" ? 404 : 500;
+    const status =
+      err.code === "validation" ? 400
+        : err.code === "unauthorized" ? 401
+        : err.code === "forbidden" ? 403
+        : err.code === "not_found" ? 404
+        : 500;
     return NextResponse.json({ error: err.message, code: err.code }, { status });
   }
   if (err instanceof ImportParseError) {

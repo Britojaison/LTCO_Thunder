@@ -1,5 +1,5 @@
 export class ServiceError extends Error {
-  constructor(message: string, public readonly code: "validation" | "not_found" | "forbidden" | "db" = "db") {
+  constructor(message: string, public readonly code: "validation" | "not_found" | "forbidden" | "unauthorized" | "db" = "db") {
     super(message);
     this.name = "ServiceError";
   }

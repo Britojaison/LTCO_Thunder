@@ -194,8 +194,8 @@ export async function campaignActivity(db: Db, workspaceId: string, id: string, 
   const rows = [...((camp.data ?? []) as LogRow[]), ...((deals.data ?? []) as LogRow[])];
 
   const inflIds = [...new Set(rows.filter((r) => r.table_name === "deals_thunder").map((r) => String((r.after ?? r.before)?.influencer_id ?? "")).filter(Boolean))];
-  const infl = inflIds.length ? await db.from("influencers_thunder").select("id, handle").in("id", inflIds) : { data: [] as { id: string; handle: string }[] };
-  const handle = new Map((infl.data ?? []).map((i) => [i.id, `@${i.handle}`]));
+  const infl = inflIds.length ? await db.from("influencers_thunder").select("id, handle, name").in("id", inflIds) : { data: [] as { id: string; handle: string | null; name: string }[] };
+  const handle = new Map((infl.data ?? []).map((i) => [i.id, i.handle ? `@${i.handle}` : i.name]));
   const person = (uid: unknown) => personLabel(dir, uid);
   // A POC/owner cleared because that person was removed from the team.
   const leftTeam = (uid: unknown) => Boolean(uid) && dir.get(String(uid))?.current === false;

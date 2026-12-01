@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { requireWorkspace } from "@/lib/auth";
+import { requireWorkspaceForApi } from "@/lib/auth";
 import { apiErrorResponse } from "@/lib/import/api-response";
 import type { ColumnMappingRecord } from "@/lib/import/mapper";
 import {
@@ -10,7 +10,7 @@ import {
 
 export async function GET() {
   try {
-    const { db, workspace } = await requireWorkspace();
+    const { db, workspace } = await requireWorkspaceForApi();
     const templates = await listMappingTemplates(db, workspace.id);
     return NextResponse.json({ templates });
   } catch (err) {
@@ -20,7 +20,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const { db, workspace, user } = await requireWorkspace();
+    const { db, workspace, user } = await requireWorkspaceForApi();
     const body = (await request.json().catch(() => ({}))) as {
       name?: string;
       mapping?: ColumnMappingRecord;
@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
-    const { db, workspace, user } = await requireWorkspace();
+    const { db, workspace, user } = await requireWorkspaceForApi();
     const id = request.nextUrl.searchParams.get("id") ?? "";
     await deleteMappingTemplate(db, workspace.id, user.id, id);
     return NextResponse.json({ ok: true });

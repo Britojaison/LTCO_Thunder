@@ -690,6 +690,10 @@ export async function executeImportJob(
       if (action === "updated") updated++;
       else merged++;
 
+      const updatedSnap = updatedRow as unknown as ExistingInfluencerSnapshot;
+      existingById.set(existingSnap.id, updatedSnap);
+      if (updatedSnap.handle) existingByHandle.set(updatedSnap.handle.toLowerCase(), updatedSnap);
+
       auditRecordsBuffer.push({
         workspace_id: workspaceId,
         import_job_id: jobId,
@@ -726,7 +730,7 @@ export async function executeImportJob(
 
     if (insErr?.code === "23505") {
       // Concurrency conflict: another request inserted the same handle/URL in parallel
-      const concurrentExisting = row.normalized.handle
+      let concurrentExisting: ExistingInfluencerSnapshot | null = row.normalized.handle
         ? existingByHandle.get(row.normalized.handle) ??
           ((await db
             .from("influencers_thunder")
@@ -736,6 +740,24 @@ export async function executeImportJob(
             .is("deleted_at", null)
             .maybeSingle()).data as unknown as ExistingInfluencerSnapshot | null)
         : null;
+      if (!concurrentExisting && row.normalized.youtube_channel_url) {
+        concurrentExisting = (await db
+          .from("influencers_thunder")
+          .select(EXISTING_SELECT_FIELDS)
+          .eq("workspace_id", workspaceId)
+          .ilike("youtube_channel_url", row.normalized.youtube_channel_url)
+          .is("deleted_at", null)
+          .maybeSingle()).data as unknown as ExistingInfluencerSnapshot | null;
+      }
+      if (!concurrentExisting && row.normalized.facebook_profile_url) {
+        concurrentExisting = (await db
+          .from("influencers_thunder")
+          .select(EXISTING_SELECT_FIELDS)
+          .eq("workspace_id", workspaceId)
+          .ilike("facebook_profile_url", row.normalized.facebook_profile_url)
+          .is("deleted_at", null)
+          .maybeSingle()).data as unknown as ExistingInfluencerSnapshot | null;
+      }
 
       if (concurrentExisting && input.duplicateStrategy !== "skip") {
         const { before, after: afterUp } =

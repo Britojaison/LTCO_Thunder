@@ -1,13 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { CountryCode } from "libphonenumber-js";
-import { requireWorkspace } from "@/lib/auth";
+import { requireWorkspaceForApi } from "@/lib/auth";
 import { apiErrorResponse } from "@/lib/import/api-response";
 import type { ColumnMappingRecord } from "@/lib/import/mapper";
 import { prepareImportPreview } from "@/lib/services/imports";
 
 export async function POST(request: NextRequest) {
   try {
-    const { db, workspace, user } = await requireWorkspace();
+    const { db, workspace, user } = await requireWorkspaceForApi();
     const body = (await request.json().catch(() => ({}))) as {
       rows?: Record<string, string>[];
       mapping?: ColumnMappingRecord;
