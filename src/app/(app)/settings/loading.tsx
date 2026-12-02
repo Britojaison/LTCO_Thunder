@@ -1,10 +1,5 @@
-import { ThunderLoader } from "@/components/ui/thunder-loader";
+import { RouteOverlayLoader } from "@/components/ui/route-overlay-loader";
 
 export default function Loading() {
-  return (
-    <ThunderLoader
-      variant="page"
-      className="flex min-h-[60vh] w-full flex-col items-center justify-center"
-    />
-  );
+  return <RouteOverlayLoader isVisible progress={15} autoCreep stage="Checking workspace..." />;
 }

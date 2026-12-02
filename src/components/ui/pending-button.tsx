@@ -1,11 +1,24 @@
+"use client";
+
 import type { ComponentProps } from "react";
+import { motion, type HTMLMotionProps } from "framer-motion";
 import { ThunderLoader } from "./thunder-loader";
 
-type PendingButtonProps = ComponentProps<"button"> & { pending: boolean };
+type PendingButtonProps = Omit<
+  ComponentProps<"button">,
+  "onAnimationStart" | "onDrag" | "onDragEnd" | "onDragStart"
+> & { pending: boolean };
 
 export function PendingButton({ pending, children, disabled, ...props }: PendingButtonProps) {
+  const isDisabled = Boolean(disabled || pending);
   return (
-    <button {...props} disabled={disabled || pending} aria-busy={pending || undefined}>
+    <motion.button
+      {...(props as HTMLMotionProps<"button">)}
+      disabled={isDisabled}
+      aria-busy={pending || undefined}
+      whileTap={isDisabled ? undefined : { scale: 0.98 }}
+      transition={{ duration: 0.1 }}
+    >
       <span className="relative inline-grid align-middle">
         <span className={`inline-flex items-center ${pending ? "opacity-0" : ""}`}>{children}</span>
         {pending && (
@@ -21,6 +34,6 @@ export function PendingButton({ pending, children, disabled, ...props }: Pending
           </span>
         )}
       </span>
-    </button>
+    </motion.button>
   );
 }

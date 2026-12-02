@@ -1,5 +1,5 @@
-import { ThunderLoader } from "@/components/ui/thunder-loader";
+import { RouteOverlayLoader } from "@/components/ui/route-overlay-loader";
 
 export default function Loading() {
-  return <ThunderLoader variant="page" />;
+  return <RouteOverlayLoader isVisible progress={15} autoCreep stage="Loading Thunder..." />;
 }

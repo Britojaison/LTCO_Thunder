@@ -1,5 +1,6 @@
+import { Suspense } from "react";
 import { SubmitButton } from "@/components/ui/submit-button";
-import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
+import { StagePending, ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import Link from "next/link";
 import { requireWorkspace } from "@/lib/auth";
 import { filterChips, filtersFromParams, filtersToQuery, withoutKeys, SORTS } from "@/lib/services/filters";
@@ -21,8 +22,8 @@ export const metadata = { title: "Influencers" };
 export default function InfluencersPage({ searchParams }: PageProps<"/influencers">) {
   return (
     <section className="flex flex-1 flex-col">
-      <ThunderLoadingBoundary>
-        <SearchView searchParams={searchParams} />
+      <ThunderLoadingBoundary message="Checking workspace...">
+        <SearchViewGate searchParams={searchParams} />
       </ThunderLoadingBoundary>
     </section>
   );
@@ -30,20 +31,57 @@ export default function InfluencersPage({ searchParams }: PageProps<"/influencer
 
 const SORT_LABELS: Record<string, string> = { fit: "Best fit", followers: "Followers", er: "Engagement", rate: "Lowest rate", recent: "Recently added" };
 
-async function SearchView({ searchParams }: { searchParams: PageProps<"/influencers">["searchParams"] }) {
-  const sp = await searchParams;
-  const { db, workspace } = await requireWorkspace();
+async function SearchViewGate({ searchParams }: { searchParams: PageProps<"/influencers">["searchParams"] }) {
+  const [sp, auth] = await Promise.all([searchParams, requireWorkspace()]);
+  return (
+    <Suspense fallback={<StagePending value={45} label="Loading influencers..." />}>
+      <SearchPrimary sp={sp} auth={auth} />
+    </Suspense>
+  );
+}
+
+async function SearchPrimary({
+  sp,
+  auth,
+}: {
+  sp: Awaited<PageProps<"/influencers">["searchParams"]>;
+  auth: Awaited<ReturnType<typeof requireWorkspace>>;
+}) {
+  const { db, workspace } = auth;
   const filters = filtersFromParams(sp);
   const sort = (SORTS as readonly string[]).includes(String(sp.sort)) ? String(sp.sort) : "fit";
   const page = Math.max(1, Number(sp.page) || 1);
   const brief = typeof sp.brief === "string" ? sp.brief : undefined;
+  const results = await searchInfluencers(db, workspace.id, filters, sort, page);
 
-  const [{ rows, total }, vocab, saved, campaigns, pending] = await Promise.all([
-    searchInfluencers(db, workspace.id, filters, sort, page),
+  return (
+    <Suspense fallback={<StagePending value={80} label="Loading filters & campaigns..." />}>
+      <SearchView auth={auth} filters={filters} sort={sort} page={page} brief={brief} results={results} />
+    </Suspense>
+  );
+}
+
+async function SearchView({
+  auth,
+  filters,
+  sort,
+  page,
+  brief,
+  results: { rows, total },
+}: {
+  auth: Awaited<ReturnType<typeof requireWorkspace>>;
+  filters: ReturnType<typeof filtersFromParams>;
+  sort: string;
+  page: number;
+  brief: string | undefined;
+  results: Awaited<ReturnType<typeof searchInfluencers>>;
+}) {
+  const { db, workspace } = auth;
+  const [vocab, saved, campaigns, pending] = await Promise.all([
     workspaceVocab(db, workspace.id),
-    listSavedSearches(db, workspace.id),
-    listOpenCampaigns(db, workspace.id),
-    countPending(db, workspace.id),
+    listSavedSearches(db, workspace.id).catch(() => []),
+    listOpenCampaigns(db, workspace.id).catch(() => []),
+    countPending(db, workspace.id).catch(() => 0),
   ]);
 
   const brandName = vocab.brands.find((b) => b.id === filters.competitor_brand_id)?.name;

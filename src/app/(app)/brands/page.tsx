@@ -1,4 +1,5 @@
-import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
+import { Suspense } from "react";
+import { StagePending, ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import Link from "next/link";
 import { requireWorkspace } from "@/lib/auth";
 import { listBrands } from "@/lib/services/brands";
@@ -17,20 +18,51 @@ export default function BrandsPage() {
         </div>
         <Link href="/brands/new" className={btnPrimary}>Add brand</Link>
       </div>
-      <ThunderLoadingBoundary><BrandList /></ThunderLoadingBoundary>
+      <ThunderLoadingBoundary message="Checking workspace...">
+        <BrandsGate />
+      </ThunderLoadingBoundary>
     </section>
   );
 }
 
-async function BrandList() {
-  const { db, workspace } = await requireWorkspace();
-  const brands = await listBrands(db, workspace.id);
-  const logos = await signedUrls(db, brands.map((b) => b.logo_path));
+async function BrandsGate() {
+  const auth = await requireWorkspace();
+  return (
+    <Suspense fallback={<StagePending value={45} label="Loading brands..." />}>
+      <BrandsPrimary auth={auth} />
+    </Suspense>
+  );
+}
+
+async function BrandsPrimary({ auth }: { auth: Awaited<ReturnType<typeof requireWorkspace>> }) {
+  const { db, workspace } = auth;
+  let brands: Awaited<ReturnType<typeof listBrands>> = [];
+  try {
+    brands = await listBrands(db, workspace.id);
+  } catch {
+    brands = [];
+  }
+  return (
+    <Suspense fallback={<StagePending value={80} label="Loading brand logos..." />}>
+      <BrandList auth={auth} brands={brands} />
+    </Suspense>
+  );
+}
+
+async function BrandList({
+  auth,
+  brands,
+}: {
+  auth: Awaited<ReturnType<typeof requireWorkspace>>;
+  brands: Awaited<ReturnType<typeof listBrands>>;
+}) {
+  const { db } = auth;
+  const logos = await signedUrls(db, brands.map((b) => b.logo_path)).catch(() => ({}));
   if (!brands.length) return <Card><p className="text-sm text-zinc-600">No brands yet. Add your first client brand to start a campaign.</p></Card>;
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {brands.map((b) => (
-        <Link key={b.id} href={`/brands/${b.id}`} className="glass-card glass-interactive flex items-center gap-3 p-4">
+        <Link key={b.id} href={`/brands/${b.id}`} data-animate="card" className="glass-card glass-interactive flex items-center gap-3 p-4">
           {b.logo_path && logos[b.logo_path] ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={logos[b.logo_path]} alt="" className="h-12 w-12 rounded-md object-contain" />

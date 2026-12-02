@@ -4,6 +4,7 @@ import { PendingButton } from "@/components/ui/pending-button";
 import { CriteriaDisclosure } from "@/components/ui/criteria-disclosure";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { motion } from "framer-motion";
 import { btnPrimary, btnSecondary, Field, inputCls } from "@/components/ui";
 import { BrandReportDocument, reportTitle, type BrandReportData } from "@/components/report/brand-report-document";
 import { buildOverallBrandCampaign, scopeBrandReport } from "@/components/report/report-presentation";
@@ -76,12 +77,24 @@ function ListEditor({ label, items, onChange }: { label: string; items: string[]
 }
 
 function TemplateSection({ title, open, children }: { title: string; open?: boolean; children: ReactNode }) {
+  const [isOpen, setIsOpen] = useState(Boolean(open));
   return (
-    <details open={open} className="rounded-lg border border-slate-200">
+    <details
+      open={open}
+      className="rounded-lg border border-slate-200"
+      onToggle={(e) => setIsOpen(e.currentTarget.open)}
+    >
       <summary className="cursor-pointer rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-thunder-primary">
         {title}
       </summary>
-      <div className="space-y-3 border-t border-slate-200 p-3">{children}</div>
+      <motion.div
+        initial={false}
+        animate={isOpen ? { opacity: 1, y: 0 } : { opacity: 0, y: -4 }}
+        transition={{ duration: 0.18, ease: "easeOut" }}
+        className="space-y-3 border-t border-slate-200 p-3"
+      >
+        {children}
+      </motion.div>
     </details>
   );
 }

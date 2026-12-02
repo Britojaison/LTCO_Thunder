@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { ViewTransition, type ComponentProps } from "react";
+import { useEffect, useRef, useState, ViewTransition, type ComponentProps } from "react";
+import { gsap } from "gsap";
 
 export type ThunderLoaderProps = Omit<ComponentProps<"span">, "children"> & {
   variant?: "fullscreen" | "page" | "inline";
@@ -32,6 +33,35 @@ export function ThunderLoader({
     : `mx-auto flex w-full flex-1 flex-col items-center justify-center bg-white text-center ${variant === "fullscreen" ? "min-h-dvh" : "thunder-loader-page"}`;
   const hasMeasuredProgress = progress !== undefined && Number.isFinite(progress);
   const measuredPct = hasMeasuredProgress ? Math.round(Math.max(0, Math.min(100, progress))) : undefined;
+  const [initialPct] = useState(() => measuredPct ?? 0);
+  const barRef = useRef<HTMLSpanElement | null>(null);
+  const pctRef = useRef<HTMLSpanElement | null>(null);
+  const tweenState = useRef({ value: initialPct });
+
+  useEffect(() => {
+    if (!hasMeasuredProgress || measuredPct === undefined) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      tweenState.current.value = measuredPct;
+      if (barRef.current) barRef.current.style.width = `${measuredPct}%`;
+      if (pctRef.current) pctRef.current.textContent = `${measuredPct}%`;
+      return;
+    }
+
+    const ctx = gsap.context(() => {
+      gsap.to(tweenState.current, {
+        value: measuredPct,
+        duration: 0.28,
+        ease: "power2.out",
+        onUpdate: () => {
+          const rounded = Math.round(tweenState.current.value);
+          if (barRef.current) barRef.current.style.width = `${tweenState.current.value}%`;
+          if (pctRef.current) pctRef.current.textContent = `${rounded}%`;
+        },
+      });
+    });
+
+    return () => ctx.revert();
+  }, [hasMeasuredProgress, measuredPct]);
 
   const loader = (
     <span {...props} role="status" aria-live="polite" className={`${layout} ${className}`}>
@@ -56,8 +86,9 @@ export function ThunderLoader({
           >
             {hasMeasuredProgress ? (
               <span
-                className="block h-full rounded-full bg-[#ff5a1f] transition-[width] duration-200 ease-out motion-reduce:transition-none"
-                style={{ width: `${measuredPct}%` }}
+                ref={barRef}
+                className="block h-full rounded-full bg-[#ff5a1f]"
+                style={{ width: `${initialPct}%` }}
               />
             ) : (
               <span
@@ -70,6 +101,11 @@ export function ThunderLoader({
         )}
         <span className={showText ? "text-xs font-medium tracking-tight text-[#89909C]" : "sr-only"}>
           {message}
+          {hasMeasuredProgress && showText && (
+            <span ref={pctRef} aria-hidden="true" className="ml-1.5 inline-block tabular-nums">
+              {measuredPct}%
+            </span>
+          )}
         </span>
       </span>
     </span>

@@ -1,4 +1,7 @@
-import type { ReactNode, Ref } from "react";
+"use client";
+
+import { useState, type ReactNode, type Ref } from "react";
+import { motion } from "framer-motion";
 
 export function CriteriaDisclosure({ title, count, countLabel, children, detailsRef }: {
   title: string;
@@ -7,8 +10,14 @@ export function CriteriaDisclosure({ title, count, countLabel, children, details
   children: ReactNode;
   detailsRef?: Ref<HTMLDetailsElement>;
 }) {
+  const [isOpen, setIsOpen] = useState(false);
+
   return (
-    <details ref={detailsRef} className="group/criteria">
+    <details
+      ref={detailsRef}
+      className="group/criteria"
+      onToggle={(e) => setIsOpen(e.currentTarget.open)}
+    >
       <summary className="group flex w-full cursor-pointer list-none items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5 pb-1.5 text-left [&::-webkit-details-marker]:hidden">
         <span className="flex items-center gap-2 text-xs font-semibold text-slate-700 group-hover:text-slate-900">
           {title}
@@ -22,7 +31,14 @@ export function CriteriaDisclosure({ title, count, countLabel, children, details
           <path d="m6 9 6 6 6-6" />
         </svg>
       </summary>
-      <div className="space-y-3.5 pt-2">{children}</div>
+      <motion.div
+        initial={false}
+        animate={isOpen ? { opacity: 1, y: 0 } : { opacity: 0, y: -4 }}
+        transition={{ duration: 0.18, ease: "easeOut" }}
+        className="space-y-3.5 pt-2"
+      >
+        {children}
+      </motion.div>
     </details>
   );
 }
