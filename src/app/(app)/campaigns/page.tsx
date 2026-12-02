@@ -108,8 +108,8 @@ async function List({
   const sectionOf = (c: (typeof records)[number]) => isCampaignAwaitingClosure(c.status, c.end_date, today) ? "pending_closure" : c.status;
   const campaigns = status === "live" || status === "pending_closure" ? records.filter((c) => sectionOf(c) === status) : records;
   const [mix, logos] = await Promise.all([
-    pipelineMix(db, workspace.id, campaigns.map((c) => c.id)).catch(() => ({})),
-    signedUrls(db, [...new Set(campaigns.map((c) => c.brand_logo).filter(Boolean))] as string[]).catch(() => ({})),
+    pipelineMix(db, workspace.id, campaigns.map((c) => c.id)).catch(() => new Map()),
+    signedUrls(db, [...new Set(campaigns.map((c) => c.brand_logo).filter(Boolean))] as string[]).catch(() => ({} as Record<string, string>)),
   ]);
   const due = mine ? dueAll.filter((d) => d.owner_id === user.id) : dueAll;
   const dueBy = new Map<string, number>();

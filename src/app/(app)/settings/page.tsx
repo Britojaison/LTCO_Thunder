@@ -63,7 +63,7 @@ async function Settings({
   history: Awaited<ReturnType<typeof teamHistory>>;
 }) {
   const { db, user } = auth;
-  const urls = await signedUrls(db, [branding.logo_path]).catch(() => ({}));
+  const urls = await signedUrls(db, [branding.logo_path]).catch(() => ({} as Record<string, string>));
   return (
     <div className="w-full max-w-5xl space-y-4">
       <div data-animate="card">

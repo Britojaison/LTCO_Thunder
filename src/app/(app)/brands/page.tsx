@@ -57,7 +57,7 @@ async function BrandList({
   brands: Awaited<ReturnType<typeof listBrands>>;
 }) {
   const { db } = auth;
-  const logos = await signedUrls(db, brands.map((b) => b.logo_path)).catch(() => ({}));
+  const logos = await signedUrls(db, brands.map((b) => b.logo_path)).catch(() => ({} as Record<string, string>));
   if (!brands.length) return <Card><p className="text-sm text-zinc-600">No brands yet. Add your first client brand to start a campaign.</p></Card>;
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
