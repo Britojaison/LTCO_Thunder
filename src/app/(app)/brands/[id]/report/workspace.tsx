@@ -375,23 +375,16 @@ export function BrandReportWorkspace({
           setTemplate(result.saved);
           setSaved(result.saved);
           setSaveStatus({ text: reset ? "Default template restored." : "Template saved." });
-        } else {
-          const persistedLocally = !reset && writeLocalTemplate(brandId, nextTemplate);
-          if (persistedLocally) {
-            setSaved(nextTemplate);
-            setSaveStatus({ text: `Saved locally in this browser (${result.error}).` });
-          } else {
-            setSaveStatus({ text: result.error, error: true });
-          }
-        }
-      } catch {
-        const persistedLocally = !reset && writeLocalTemplate(brandId, nextTemplate);
-        if (persistedLocally) {
+        } else if (result.missingMigration && !reset && writeLocalTemplate(brandId, nextTemplate)) {
           setSaved(nextTemplate);
-          setSaveStatus({ text: "Saved locally in this browser. Database sync failed — try again." });
+          setSaveStatus({ text: "Template saved in this browser (apply migration 20261130000020 to sync to database)." });
         } else {
-          setSaveStatus({ text: "Could not save the template. Try again.", error: true });
+          console.error("[BrandReportWorkspace] Failed to save report template:", result.error);
+          setSaveStatus({ text: result.error || "Could not save the template. Try again.", error: true });
         }
+      } catch (error) {
+        console.error("[BrandReportWorkspace] Unexpected error saving report template:", error);
+        setSaveStatus({ text: "Could not save the template to the database. Try again.", error: true });
       }
     });
   }
@@ -480,9 +473,11 @@ export function BrandReportWorkspace({
               <ReportDetails
                 filters={(
                   <>
-                    <Checklist title="Campaigns" empty="No campaigns available."
-                      options={data.campaigns.map(({ id, name }) => ({ id, label: name }))}
-                      selected={campaignIds} onChange={selectCampaigns} />
+                    {!campaignId && (
+                      <Checklist title="Campaigns" empty="No campaigns available."
+                        options={data.campaigns.map(({ id, name }) => ({ id, label: name }))}
+                        selected={campaignIds} onChange={selectCampaigns} />
+                    )}
                     <Checklist title="Influencers" empty="No influencers in the selected campaigns."
                       options={availableInfluencers.map((creator) => ({ id: creator.creatorId, label: influencerLabel(creator) }))}
                       selected={influencerIds} onChange={selectInfluencers} />
