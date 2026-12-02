@@ -1,5 +1,6 @@
 "use client";
 
+import { PendingButton } from "@/components/ui/pending-button";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import type { SearchRow } from "@/lib/services/influencers";
@@ -13,11 +14,13 @@ export function CampaignPicker({ campaignId, rows, inCampaign }: { campaignId: s
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [result, setResult] = useState<{ ok?: string; error?: string }>({});
   const [pending, start] = useTransition();
+  const [pendingRow, setPendingRow] = useState<string>();
   const selectable = rows.filter((r) => !already.has(r.id) && !added.has(r.id));
   const allOn = selectable.length > 0 && selectable.every((r) => selected.has(r.id));
   const toggle = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
-  const add = (ids: string[]) =>
+  const add = (ids: string[], rowId?: string) => {
+    setPendingRow(rowId);
     start(async () => {
       const res = await addToThisCampaignAction(campaignId, ids);
       setResult(res);
@@ -26,14 +29,15 @@ export function CampaignPicker({ campaignId, rows, inCampaign }: { campaignId: s
         setSelected(new Set());
       }
     });
+  };
 
   return (
     <div>
       <div className="sticky top-0 z-10 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-zinc-200 bg-white p-2 text-sm shadow-sm">
         <span className="px-1 text-zinc-600">{selected.size} selected</span>
-        <button disabled={!selected.size || pending} onClick={() => add([...selected])} className={btnPrimary}>
-          {pending ? "Adding…" : `Add ${selected.size || ""} to campaign`}
-        </button>
+        <PendingButton pending={pending && !pendingRow} disabled={pending || !selected.size} onClick={() => add([...selected])} className={btnPrimary}>
+          {`Add ${selected.size || ""} to campaign`}
+        </PendingButton>
         <Link href={`/campaigns/${campaignId}`} className="text-zinc-600 underline">Back to campaign</Link>
         {result.ok && <span className="text-emerald-700">{result.ok}</span>}
         {result.error && <span className="text-red-600">{result.error}</span>}
@@ -73,7 +77,7 @@ export function CampaignPicker({ campaignId, rows, inCampaign }: { campaignId: s
                   <td className="p-2 text-right tabular-nums">{inr(r.rate_reel)}</td>
                   <td className="p-2 text-right">
                     {inIt ? <Badge tone="green">In campaign</Badge> : (
-                      <button disabled={pending} onClick={() => add([r.id])} className="text-xs text-zinc-700 underline hover:text-zinc-900">Add</button>
+                      <PendingButton pending={pending && pendingRow === r.id} disabled={pending} onClick={() => add([r.id], r.id)} className="text-xs text-zinc-700 underline hover:text-zinc-900">Add</PendingButton>
                     )}
                   </td>
                 </tr>

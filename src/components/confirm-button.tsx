@@ -1,5 +1,6 @@
 "use client";
 
+import { PendingButton } from "@/components/ui/pending-button";
 import { useState, useTransition } from "react";
 import { btnDanger, btnSecondary } from "./ui";
 
@@ -12,10 +13,10 @@ export function ConfirmButton({ label, confirmText, action }: { label: string; c
   return (
     <span className="flex flex-wrap items-center gap-2 text-sm">
       {confirmText}
-      <button disabled={pending} className={btnDanger}
+      <PendingButton pending={pending} className={btnDanger}
         onClick={() => start(async () => { const r = await action(); if (r && r.error) setError(r.error); })}>
-        {pending ? "Working…" : `Yes, ${label.toLowerCase()}`}
-      </button>
+        {`Yes, ${label.toLowerCase()}`}
+      </PendingButton>
       <button onClick={() => { setOpen(false); setError(undefined); }} className={btnSecondary}>Cancel</button>
       {error && <span className="basis-full text-red-600">{error}</span>}
     </span>

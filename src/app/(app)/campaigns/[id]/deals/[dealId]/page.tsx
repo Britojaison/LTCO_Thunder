@@ -1,5 +1,5 @@
+import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import Link from "next/link";
-import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
 import { getDeal, listContacts, listMembers, listStages, brandProducts } from "@/lib/services/deals";
@@ -21,7 +21,7 @@ export const metadata = { title: "Deal" };
 const CHANNEL: Record<string, string> = { call: "Call", whatsapp: "WhatsApp", email: "Email", instagram_dm: "Instagram DM", other: "Other" };
 
 export default function DealPage({ params }: PageProps<"/campaigns/[id]/deals/[dealId]">) {
-  return <Suspense fallback={<p className="text-sm text-zinc-400">Loading…</p>}><Deal params={params} /></Suspense>;
+  return <ThunderLoadingBoundary><Deal params={params} /></ThunderLoadingBoundary>;
 }
 
 async function Deal({ params }: { params: PageProps<"/campaigns/[id]/deals/[dealId]">["params"] }) {

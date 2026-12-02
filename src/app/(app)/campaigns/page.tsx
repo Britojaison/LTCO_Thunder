@@ -1,5 +1,5 @@
+import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import Link from "next/link";
-import { Suspense } from "react";
 import { requireWorkspace } from "@/lib/auth";
 import { listCampaigns, pipelineMix, memberName } from "@/lib/services/campaigns";
 import { listMembers } from "@/lib/services/team";
@@ -43,7 +43,7 @@ export default function CampaignsPage({ searchParams }: PageProps<"/campaigns">)
           </div>
         </div>
       </GlassEntrance>
-      <Suspense fallback={<p className="text-sm text-zinc-400">Loading…</p>}><List searchParams={searchParams} /></Suspense>
+      <ThunderLoadingBoundary><List searchParams={searchParams} /></ThunderLoadingBoundary>
     </section>
   );
 }

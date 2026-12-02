@@ -1,5 +1,6 @@
 "use client";
 
+import { PendingButton } from "@/components/ui/pending-button";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import type { PreviousRow } from "@/lib/services/campaigns";
@@ -18,6 +19,7 @@ export function PreviousPicker({ campaignId, sourceId, sourceName, rows, inCampa
   const [copy, setCopy] = useState(false);
   const [result, setResult] = useState<{ ok?: string; error?: string }>({});
   const [pending, start] = useTransition();
+  const [pendingRow, setPendingRow] = useState<string>();
 
   const visible = rows.filter((r) => showDropped || !r.dropped);
   const hiddenDropped = rows.filter((r) => r.dropped).length;
@@ -26,19 +28,22 @@ export function PreviousPicker({ campaignId, sourceId, sourceName, rows, inCampa
   const allOn = selectable.length > 0 && selectable.every((r) => selected.has(r.influencer.id));
   const toggle = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
-  const add = (ids: string[]) => start(async () => {
-    const res = await addFromPreviousAction(campaignId, ids, copy ? sourceId : null);
-    setResult(res);
-    if (res.ok) { setAdded((a) => new Set([...a, ...ids])); setSelected(new Set()); }
-  });
+  const add = (ids: string[], rowId?: string) => {
+    setPendingRow(rowId);
+    start(async () => {
+      const res = await addFromPreviousAction(campaignId, ids, copy ? sourceId : null);
+      setResult(res);
+      if (res.ok) { setAdded((a) => new Set([...a, ...ids])); setSelected(new Set()); }
+    });
+  };
 
   return (
     <div>
       <div className="sticky top-0 z-10 mb-2 flex flex-wrap items-center gap-3 rounded-lg border border-zinc-200 bg-white p-2 text-sm shadow-sm">
         <span className="px-1 text-zinc-600">{selected.size} selected</span>
-        <button disabled={!selected.size || pending} onClick={() => add([...selected])} className={btnPrimary}>
-          {pending ? "Adding…" : `Add ${selected.size || ""} to campaign`}
-        </button>
+        <PendingButton pending={pending && !pendingRow} disabled={pending || !selected.size} onClick={() => add([...selected])} className={btnPrimary}>
+          {`Add ${selected.size || ""} to campaign`}
+        </PendingButton>
         <label className="flex items-center gap-1.5 text-zinc-700" title="Copies cost to client, payout, product and deliverables. You can edit them on each deal.">
           <input type="checkbox" checked={copy} onChange={(e) => setCopy(e.target.checked)} />
           Copy price, payout and product from {sourceName}
@@ -96,7 +101,7 @@ export function PreviousPicker({ campaignId, sourceId, sourceName, rows, inCampa
                   <td className="p-2 text-right tabular-nums">{cpv === null ? "–" : `₹${cpv}`}</td>
                   <td className="p-2 text-right">
                     {inIt ? <Badge tone="green">In campaign</Badge> : blocked ? null : (
-                      <button disabled={pending} onClick={() => add([id])} className="text-xs text-zinc-700 underline hover:text-zinc-900">Add</button>
+                      <PendingButton pending={pending && pendingRow === id} disabled={pending} onClick={() => add([id], id)} className="text-xs text-zinc-700 underline hover:text-zinc-900">Add</PendingButton>
                     )}
                   </td>
                 </tr>

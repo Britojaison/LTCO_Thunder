@@ -1,5 +1,6 @@
 "use client";
 
+import { PendingButton } from "@/components/ui/pending-button";
 import { useActionState, useState } from "react";
 import { addPostAction, type FormState } from "../../../deal-actions";
 import { btnPrimary, btnSecondary, inputCls } from "@/components/ui";
@@ -18,7 +19,7 @@ export function AddPostForm({ dealId, startOpen, creatorHandle }: { dealId: stri
         <option value="collab">Collab post</option><option value="static">Static post</option>
       </select>
       <input name="posted_at" type="datetime-local" aria-label="Posted at" defaultValue={(v.posted_at as string) ?? ""} className={inputCls} />
-      <button disabled={pending} className={btnPrimary}>{pending ? "Adding…" : "Add post"}</button>
+      <PendingButton pending={pending} className={btnPrimary}>Add post</PendingButton>
       <details className="sm:col-span-4" open={state.error && v.thumbnailUrl ? true : undefined}>
         <summary className="cursor-pointer text-sm font-medium text-slate-700">Add a thumbnail (optional)</summary>
         <div className="mt-2">

@@ -1,11 +1,48 @@
-import type { BrandReportCampaign, BrandReportReel } from "@/lib/services/brand-reports";
+import type { BrandReportCampaign, BrandReportInfluencer, BrandReportReel } from "@/lib/services/brand-reports";
 import type { CampaignReportContent } from "@/lib/services/brand-report-config";
 import { sumMetrics } from "@/lib/services/metrics";
 import { uniqueMedia } from "@/lib/reel-links";
 
 export type BrandReportData = {
   brandName: string; logoUrl?: string; campaigns: BrandReportCampaign[]; reels: BrandReportReel[];
+  influencers: BrandReportInfluencer[];
 };
+
+export function scopeBrandReport(
+  data: BrandReportData, selectedCampaignIds?: readonly string[], excludedInfluencerIds?: readonly string[],
+) {
+  const campaignSelection = selectedCampaignIds === undefined ? undefined : new Set(selectedCampaignIds);
+  const campaigns = data.campaigns.filter(({ id }) => !campaignSelection || campaignSelection.has(id));
+  const campaignIds = new Set(campaigns.map(({ id }) => id));
+  const excluded = new Set(excludedInfluencerIds);
+  const availableInfluencers = new Map<string, BrandReportInfluencer>();
+  const includedByCampaign = new Map<string, BrandReportInfluencer[]>();
+  const influencerIds = new Set<string>();
+
+  for (const influencer of data.influencers) {
+    if (!campaignIds.has(influencer.campaignId)) continue;
+    availableInfluencers.set(influencer.creatorId, influencer);
+    if (excluded.has(influencer.creatorId)) continue;
+    influencerIds.add(influencer.creatorId);
+    const entries = includedByCampaign.get(influencer.campaignId) ?? [];
+    entries.push(influencer);
+    includedByCampaign.set(influencer.campaignId, entries);
+  }
+
+  const reportData: BrandReportData = {
+    ...data,
+    campaigns: campaigns.map((campaign) => {
+      const entries = includedByCampaign.get(campaign.id) ?? [];
+      const costToClient = entries.reduce<number | null>(
+        (sum, entry) => entry.costToClient === null ? sum : (sum ?? 0) + entry.costToClient, null,
+      );
+      return { ...campaign, influencers: entries.length, costToClient };
+    }),
+    influencers: [...includedByCampaign.values()].flat(),
+    reels: data.reels.filter((reel) => campaignIds.has(reel.campaignId) && influencerIds.has(reel.creatorId)),
+  };
+  return { reportData, campaignIds, influencerIds, availableInfluencers: [...availableInfluencers.values()] };
+}
 
 export const REPORT_ENGAGEMENT_METRICS = ["likes", "comments", "reposts", "shares", "saves"] as const;
 

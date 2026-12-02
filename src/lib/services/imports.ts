@@ -1,7 +1,7 @@
 import type { CountryCode } from "libphonenumber-js";
 import * as XLSX from "xlsx";
 import { z } from "zod";
-import { uniqueMediaUrls } from "@/lib/reel-links";
+import { uniqueMedia, uniqueMediaUrls } from "@/lib/reel-links";
 import type { Db } from "@/lib/supabase/server";
 import { ServiceError, fromDb } from "./errors";
 import {
@@ -14,6 +14,7 @@ import {
   analyzeImportDataset,
   buildDbInsertPayload,
   buildDbPatchForExisting,
+  importIdentityKeys,
   summarizeAnalyzedRows,
   type AnalyzedImportRow,
   type DuplicateStrategy,
@@ -151,48 +152,31 @@ export async function loadExistingInfluencersForDedupe(
   db: Db,
   workspaceId: string,
 ): Promise<ExistingInfluencerSnapshot[]> {
-  const all: ExistingInfluencerSnapshot[] = [];
-  const pageSize = 1000;
-  for (let offset = 0; offset < 25_000; offset += pageSize) {
-    const { data, error } = await db
-      .from("influencers_thunder")
-      .select(EXISTING_SELECT_FIELDS)
-      .eq("workspace_id", workspaceId)
-      .is("deleted_at", null)
-      .range(offset, offset + pageSize - 1);
-    fromDb(error, "Loading existing influencers");
-    const batch = (data ?? []) as unknown as ExistingInfluencerSnapshot[];
-    all.push(...batch);
-    if (batch.length < pageSize) break;
-  }
-
-  try {
-    const [{ data: deals, error: dErr }, { data: posts, error: pErr }] = await Promise.all([
-      db.from("deals_thunder").select("id, influencer_id").eq("workspace_id", workspaceId).is("deleted_at", null),
-      db.from("posts_thunder").select("deal_id, url").eq("workspace_id", workspaceId).is("deleted_at", null),
-    ]);
-    if (!dErr && !pErr && Array.isArray(deals) && Array.isArray(posts)) {
-      const dealToInf = new Map<string, string>();
-      for (const d of deals as { id: string; influencer_id: string }[]) {
-        if (d.id && d.influencer_id) dealToInf.set(d.id, d.influencer_id);
-      }
-      const urlsByInf = new Map<string, string[]>();
-      for (const p of posts as { deal_id: string; url: string }[]) {
-        const infId = dealToInf.get(p.deal_id);
-        if (!infId || !p.url) continue;
-        const list = urlsByInf.get(infId);
-        if (list) list.push(p.url);
-        else urlsByInf.set(infId, [p.url]);
-      }
-      for (const snap of all) {
-        const extra = urlsByInf.get(snap.id);
-        if (extra && extra.length > 0) snap.known_post_urls = extra;
-      }
+  async function readPages<T>(table: string, fields: string, label: string): Promise<T[]> {
+    const rows: T[] = [];
+    const pageSize = 1000;
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await db.from(table).select(fields)
+        .eq("workspace_id", workspaceId).is("deleted_at", null).order("id")
+        .range(offset, offset + pageSize - 1);
+      fromDb(error, label);
+      const page = (data ?? []) as unknown as T[];
+      rows.push(...page);
+      if (page.length < pageSize) return rows;
     }
-  } catch {
-    // Graceful fallback if deals/posts tables are unavailable in test mocks
   }
 
+  const [all, deals, posts] = await Promise.all([
+    readPages<ExistingInfluencerSnapshot>("influencers_thunder", EXISTING_SELECT_FIELDS, "Loading existing influencers"),
+    readPages<{ id: string; influencer_id: string }>("deals_thunder", "id, influencer_id", "Loading import deal links"),
+    readPages<{ deal_id: string; url: string }>("posts_thunder", "deal_id, url", "Loading import post links"),
+  ]);
+  const dealToInfluencer = new Map(deals.map((deal) => [deal.id, deal.influencer_id]));
+  const byId = new Map(all.map((row) => [row.id, row]));
+  for (const post of posts) {
+    const influencer = byId.get(dealToInfluencer.get(post.deal_id) ?? "");
+    if (influencer && post.url) (influencer.known_post_urls ??= []).push(post.url);
+  }
   return all;
 }
 
@@ -326,7 +310,7 @@ export interface ExecuteImportInput {
   warningRowNumbers?: number[];
   /** Optional user-approved manual overrides per rowNumber (from editable preview table) */
   rowOverrides?: Record<number, Record<string, string>>;
-  /** Optional user-confirmed existing influencer IDs per rowNumber for potential duplicates */
+  /** Existing influencer ID, or an empty string when the row is explicitly a different person. */
   confirmedDuplicateMatches?: Record<number, string>;
 }
 
@@ -410,39 +394,33 @@ export async function executeImportJob(
     autoCategorize: input.autoCategorize ?? true,
     allowCategoryOverwrite: input.allowCategoryOverwrite ?? false,
     enrichmentRequired: input.enrichmentRequired ?? false,
+    excludedRowNumbers: [...excludedSet],
   });
 
-  for (const r of analysis.rows) {
-    if (excludedSet.has(r.rowNumber)) r.excluded = true;
-  }
-
-  // Warning rows in the same file share a creator write. Add their sample posts
-  // before saving so the creator and its media can be rolled back together.
+  // Fold strong duplicates into one write. Exclusions were accounted for when
+  // choosing the primary row, so a kept row never depends on an excluded one.
   const warningRows = new Set(input.warningRowNumbers ?? []);
   const rowsByNumber = new Map(analysis.rows.map((row) => [row.rowNumber, row]));
-  const activeRowsByGroup = new Map<number, AnalyzedImportRow>();
   const linkedWarningRows = new Map<number, number>();
   for (const row of analysis.rows) {
-    const match = row.duplicatePostMatch;
-    if (row.excluded || !warningRows.has(row.rowNumber) || !match) continue;
-    row.warnings.push(match.reason);
+    if (row.excluded) continue;
+    if (warningRows.has(row.rowNumber) && row.duplicatePostMatch) row.warnings.push(row.duplicatePostMatch.reason);
     if (row.classification !== "duplicate_in_file" || row.duplicateOfRow === null) continue;
-
-    const source = rowsByNumber.get(row.duplicateOfRow);
-    if (!source) continue;
-    const primary = activeRowsByGroup.get(source.rowNumber) ?? (source.excluded ? row : source);
-    activeRowsByGroup.set(source.rowNumber, primary);
-    if (primary === row) {
-      row.matchedInfluencerId = match.influencerId ?? source.matchedInfluencerId;
-      row.classification = row.matchedInfluencerId ? "existing" : "requires_review";
-      continue;
+    const primary = rowsByNumber.get(row.duplicateOfRow);
+    if (!primary) continue;
+    const incoming = row.normalized;
+    const target = primary.normalized;
+    if (!target.handle && incoming.handle) {
+      target.handle = incoming.handle;
+      target.profile_url = incoming.profile_url;
     }
-    primary.normalized.sample_posts = uniqueMediaUrls([
-      ...primary.normalized.sample_posts,
-      ...row.normalized.sample_posts,
-      match.url,
-    ]);
-    linkedWarningRows.set(row.rowNumber, primary.rowNumber);
+    target.youtube_channel_url ??= incoming.youtube_channel_url;
+    target.youtube_handle ??= incoming.youtube_handle;
+    target.facebook_profile_url ??= incoming.facebook_profile_url;
+    target.platform_account_ids = { ...incoming.platform_account_ids, ...target.platform_account_ids };
+    target.sample_posts = uniqueMediaUrls([...target.sample_posts, ...incoming.sample_posts]);
+    target.other_profiles = uniqueMedia([...target.other_profiles, ...incoming.other_profiles], (profile) => profile.url);
+    if (warningRows.has(row.rowNumber) && row.duplicatePostMatch) linkedWarningRows.set(row.rowNumber, primary.rowNumber);
   }
 
   // Create import job record
@@ -615,6 +593,7 @@ export async function executeImportJob(
         ? row.matchedInfluencerId
         : row.classification === "potential_duplicate" &&
             confirmedMatchId &&
+            confirmedMatchId === row.matchedInfluencerId &&
             existingById.has(confirmedMatchId)
           ? confirmedMatchId
           : null;
@@ -720,6 +699,24 @@ export async function executeImportJob(
       continue;
     }
 
+    if (row.classification === "potential_duplicate" && confirmedMatchId !== "") {
+      skipped++;
+      rowResultsBuffer.push({
+        workspace_id: workspaceId,
+        import_job_id: jobId,
+        row_number: row.rowNumber,
+        action: "skipped",
+        status: "potential_duplicate",
+        handle: row.normalized.handle,
+        influencer_name: row.normalized.name,
+        reason: "Potential duplicate was skipped pending confirmation.",
+        warnings: row.warnings,
+        raw_data: row.raw,
+        normalized_data: row.normalized,
+      });
+      continue;
+    }
+
     // New influencer insert (with concurrency-safe unique conflict recovery)
     const insertPayload = buildDbInsertPayload(row.normalized, workspaceId, userId);
     const { data: insertedRow, error: insErr } = await db
@@ -757,6 +754,12 @@ export async function executeImportJob(
           .ilike("facebook_profile_url", row.normalized.facebook_profile_url)
           .is("deleted_at", null)
           .maybeSingle()).data as unknown as ExistingInfluencerSnapshot | null;
+      }
+      if (!concurrentExisting && insErr.message === "Instagram media already belongs to an influencer") {
+        const keys = new Set(importIdentityKeys(row.normalized));
+        const matches = (await loadExistingInfluencersForDedupe(db, workspaceId))
+          .filter((record) => importIdentityKeys(record).some((key) => keys.has(key)));
+        if (matches.length === 1) concurrentExisting = matches[0];
       }
 
       if (concurrentExisting && input.duplicateStrategy !== "skip") {

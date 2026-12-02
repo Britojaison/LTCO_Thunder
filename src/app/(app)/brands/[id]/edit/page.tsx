@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
 import { getBrand } from "@/lib/services/brands";
@@ -13,7 +13,7 @@ export default function EditBrandPage({ params }: PageProps<"/brands/[id]/edit">
   return (
     <section className="space-y-4">
       <h1 className="text-2xl font-semibold">Edit brand</h1>
-      <Suspense fallback={<p className="text-sm text-zinc-400">Loading…</p>}><Edit params={params} /></Suspense>
+      <ThunderLoadingBoundary><Edit params={params} /></ThunderLoadingBoundary>
     </section>
   );
 }

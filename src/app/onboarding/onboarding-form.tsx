@@ -1,5 +1,6 @@
 "use client";
 
+import { PendingButton } from "@/components/ui/pending-button";
 import { useActionState, useEffect } from "react";
 import { createWorkspaceAction, type OnboardingState } from "./actions";
 
@@ -18,9 +19,9 @@ export function OnboardingForm() {
         <input name="name" required maxLength={120} className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-2" />
       </label>
       {state.error && <p className="text-sm text-red-600">{state.error}</p>}
-      <button disabled={busy} className="w-full rounded-md bg-zinc-900 px-3 py-2 font-medium text-white disabled:opacity-50">
-        {busy ? "Creating…" : "Create workspace"}
-      </button>
+      <PendingButton pending={busy} className="w-full rounded-md bg-zinc-900 px-3 py-2 font-medium text-white disabled:opacity-50">
+        Create workspace
+      </PendingButton>
     </form>
   );
 }

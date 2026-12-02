@@ -1,5 +1,6 @@
 "use client";
 
+import { PendingButton } from "@/components/ui/pending-button";
 import { useRef, useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/browser";
 import { saveSnapshotAction, startScreenshotUploadAction, deletePostAction, deleteSnapshotAction } from "../../../deal-actions";
@@ -63,7 +64,7 @@ export function SnapshotForm({ postId, defaultPoint, existing }: { postId: strin
         <input ref={files} name="files" type="file" accept="image/png,image/jpeg,image/webp" multiple className="mt-1 block text-sm" />
       </label>
       <div className="mt-3 flex items-center gap-2">
-        <button disabled={busy} className={btnPrimary}>{busy ? "Saving…" : "Save metrics"}</button>
+        <PendingButton pending={busy} className={btnPrimary}>Save metrics</PendingButton>
         <button type="button" onClick={() => setOpen(false)} className={btnSecondary}>Cancel</button>
         {msg.error && <span className="text-sm text-red-600">{msg.error}</span>}
       </div>
@@ -78,7 +79,7 @@ export function DeletePostButton({ postId }: { postId: string }) {
   return (
     <span className="text-xs">
       Remove this post and hide its metrics?{" "}
-      <button type="button" disabled={busy} onClick={() => start(async () => { await deletePostAction(postId); })} className="font-medium text-red-700">Yes</button>{" "}
+      <PendingButton pending={busy} type="button" onClick={() => start(async () => { await deletePostAction(postId); })} className="font-medium text-red-700">Yes</PendingButton>{" "}
       <button type="button" onClick={() => setConfirm(false)} className="text-zinc-500">No</button>
     </span>
   );

@@ -23,20 +23,28 @@ const reportSections = z.object({
   kpiGrid: visible, campaignSummary: visible, reelTable: visible,
   viewBars: visible, creatorScorecards: visible, highlightsAndNextSteps: visible,
 });
-const campaignContent = z.object({
+const creatorNotesByIdSchema = z.record(z.uuid(), z.string().max(500));
+const campaignContentFields = z.object({
   eventLabel: z.string().max(80).default("Instagram Reels"),
   reportTitle: title,
   subtitle: z.string().max(240).default(""),
   summaryText: narrative,
   highlights: items,
   nextSteps: items,
-  creatorNotes: z.record(z.uuid(), z.string().max(500)).default({}),
+  selectedCampaignIds: z.array(z.uuid()).optional(),
+  excludedInfluencerIds: z.array(z.uuid()).optional(),
+  creatorNotesById: creatorNotesByIdSchema.optional(),
+  creatorNotes: creatorNotesByIdSchema.optional(),
   sections: reportSections.prefault({}),
 });
+const campaignContent = campaignContentFields.transform(({ creatorNotesById, creatorNotes, ...content }) => ({
+  ...content,
+  creatorNotesById: creatorNotesById ?? creatorNotes ?? {},
+}));
 export type CampaignReportContent = z.infer<typeof campaignContent>;
 export const defaultCampaignReportContent = () => campaignContent.parse({});
 
-const legacyCampaignContent = campaignContent.extend({
+const legacyCampaignContent = campaignContentFields.extend({
   campaignId,
   sections: z.object({
     kpiGrid: z.boolean().optional(),
@@ -68,7 +76,7 @@ export const brandReportTemplateSchema = z.object({
   performance_deck: legacyCampaignContent.optional(),
   tabular: z.object({ reportTitle: title, customNote: narrative }).optional(),
 }).transform((stored) => {
-  const layout: BrandReportLayout = stored.layout === "tabular" ? "tabular" : "performance_deck";
+  const layout = "performance_deck" as const;
   const primaryColor = stored.primaryColor ?? DEFAULT_PRIMARY_COLOR;
   const secondaryColor = stored.secondaryColor ?? DEFAULT_SECONDARY_COLOR;
   const fontColor = stored.fontColor ?? DEFAULT_FONT_COLOR;

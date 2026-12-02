@@ -1,5 +1,7 @@
+import Form from "next/form";
+import { SubmitButton } from "@/components/ui/submit-button";
+import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import Link from "next/link";
-import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
 import { getCampaign, campaignInfluencerIds, previousCampaigns, previousCampaignInfluencers } from "@/lib/services/campaigns";
@@ -19,9 +21,9 @@ export const metadata = { title: "Add influencers" };
 export default function AddInfluencersPage({ params, searchParams }: PageProps<"/campaigns/[id]/add">) {
   return (
     <section className="space-y-4">
-      <Suspense fallback={<p className="text-sm text-zinc-400">Loading…</p>}>
+      <ThunderLoadingBoundary>
         <Picker params={params} searchParams={searchParams} />
-      </Suspense>
+      </ThunderLoadingBoundary>
     </section>
   );
 }
@@ -79,7 +81,7 @@ async function Picker({ params, searchParams }: { params: PageProps<"/campaigns/
       <QuickAdd products={products} campaignId={id} defaultOpen={!source && rows.length === 0} defaultHandle={!source && rows.length === 0 && base.q ? base.q : ""} />
 
       <Card>
-        <form action={here} method="get" className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        <Form action={here} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-6">
           <Field label="From a previous campaign" hint="Lists who worked on it, with results">
             <select name="from" defaultValue={source?.id ?? ""} className={inputCls}>
               <option value="">All influencers (databank)</option>
@@ -107,10 +109,10 @@ async function Picker({ params, searchParams }: { params: PageProps<"/campaigns/
             Include influencers who promoted {campaign.brand?.name}’s competitors in the last 90 days
           </label>
           <div className="flex gap-2 lg:col-span-2 lg:justify-end">
-            <button className={btnPrimary}>Search</button>
+            <SubmitButton className={btnPrimary}>Search</SubmitButton>
             <Link href={here} className={btnSecondary}>Clear</Link>
           </div>
-        </form>
+        </Form>
       </Card>
 
       {source ? (

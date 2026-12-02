@@ -187,7 +187,7 @@ export function PerformanceDeckDocument({ data, campaign, content, colors }: {
         <BrandReportCover data={data} campaign={campaign} content={content} performance={performance} />
         {sections.reelTable && <ReelResults brand={data.brandName} campaign={badgeLabel} reels={reels} totals={totals} showBars={sections.viewBars} secondaryColor={secondaryColor} primaryColor={primaryColor} />}
         {sections.creatorScorecards && <ReportCreatorScorecards campaign={badgeLabel}
-          cards={reels.map((reel) => ({ reel, metrics: reel.metrics }))} notes={content.creatorNotes} />}
+          cards={reels.map((reel) => ({ reel, metrics: reel.metrics }))} notes={content.creatorNotesById} />}
         {sections.highlightsAndNextSteps && <Highlights campaign={badgeLabel} reels={reels} items={content.highlights} />}
         {sections.highlightsAndNextSteps && <NextSteps items={steps.length ? steps : [defaultStep]} />}
       </ReportSheets>

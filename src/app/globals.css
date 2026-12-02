@@ -5,6 +5,62 @@
   --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 }
 
+@theme {
+  --color-thunder-primary: #ff5a1f;
+}
+
+@layer components {
+  .thunder-loader-page {
+    min-height: 60vh;
+  }
+}
+
+@keyframes thunder-logo-breathe {
+  0%, 100% {
+    transform: scale(0.94);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+}
+
+@keyframes thunder-progress-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
+}
+
+@keyframes thunder-loader-fade-out {
+  to { opacity: 0; }
+}
+
+::view-transition-group(.thunder-loader-exit),
+::view-transition-old(.thunder-loader-exit) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .thunder-logo-breathe {
+    transform-origin: center;
+    will-change: transform, opacity;
+    animation: thunder-logo-breathe 1.5s ease-in-out infinite;
+  }
+
+  .thunder-progress-indeterminate {
+    will-change: transform;
+    animation: thunder-progress-slide 1.5s ease-in-out infinite;
+  }
+
+  ::view-transition-old(.thunder-loader-exit) {
+    animation: thunder-loader-fade-out 200ms ease-out both;
+  }
+}
+
 body {
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
   background-color: #f8fafc;
@@ -50,7 +106,7 @@ select,
 }
 
 input[type="checkbox"] {
-  accent-color: #ff5a1f;
+  accent-color: var(--color-thunder-primary);
 }
 
 ::selection {
@@ -66,15 +122,15 @@ input[type="checkbox"] {
 }
 
 .app-main .bg-zinc-900.text-white {
-  background-color: #ff5a1f;
+  background-color: var(--color-thunder-primary);
 }
 
 .app-main .border-zinc-900.bg-zinc-900 {
-  border-color: #ff5a1f;
+  border-color: var(--color-thunder-primary);
 }
 
 .app-main .text-blue-700 {
-  color: #ff5a1f;
+  color: var(--color-thunder-primary);
 }
 
 .brand-report-source {

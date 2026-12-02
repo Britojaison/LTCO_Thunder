@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import { requireWorkspace } from "@/lib/auth";
 import { workspaceVocab } from "@/lib/services/lists";
 import { normalizeHandle } from "@/lib/services/influencers";
@@ -11,9 +11,9 @@ export default function NewInfluencerPage({ searchParams }: PageProps<"/influenc
   return (
     <section className="space-y-4">
       <h1 className="text-2xl font-semibold">Add influencer</h1>
-      <Suspense fallback={<p className="text-sm text-zinc-400">Loading…</p>}>
+      <ThunderLoadingBoundary>
         <NewForm searchParams={searchParams} />
-      </Suspense>
+      </ThunderLoadingBoundary>
     </section>
   );
 }

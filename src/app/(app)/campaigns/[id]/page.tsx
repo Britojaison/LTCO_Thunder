@@ -1,5 +1,5 @@
+import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import Link from "next/link";
-import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
 import { getCampaign, campaignOverview, campaignActivity, memberName } from "@/lib/services/campaigns";
@@ -23,7 +23,7 @@ const toolbarButton = "inline-flex h-9 items-center justify-center rounded-lg te
 const toolbarSecondary = `${toolbarButton} border border-slate-200 bg-white px-3.5 text-slate-700 hover:bg-slate-50`;
 
 export default function CampaignPage({ params }: PageProps<"/campaigns/[id]">) {
-  return <Suspense fallback={<p className="text-sm text-zinc-400">Loading…</p>}><Overview params={params} /></Suspense>;
+  return <ThunderLoadingBoundary><Overview params={params} /></ThunderLoadingBoundary>;
 }
 
 async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["params"] }) {

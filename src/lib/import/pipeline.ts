@@ -182,32 +182,23 @@ export interface PipelineOptions {
   autoCategorize?: boolean;
   allowCategoryOverwrite?: boolean;
   enrichmentRequired?: boolean;
+  excludedRowNumbers?: readonly number[];
 }
 
 function normalizeMatchText(value: string | null | undefined): string {
   if (!value) return "";
   return value
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/(\p{Script=Latin})\p{M}+/gu, "$1")
+    .normalize("NFC")
     .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
 
 function normalizeCompactText(value: string | null | undefined): string {
   return normalizeMatchText(value).replace(/\s+/g, "");
-}
-
-function normalizeHandleKey(value: string | null | undefined): string {
-  const cleaned = cleanUrlText(value);
-  if (!cleaned) return "";
-  const strippedUrl = cleaned
-    .replace(/^https?:\/\//i, "")
-    .replace(/^(?:www\.|m\.)?instagram\.com\//i, "")
-    .replace(/^(?:www\.|m\.)?instagr\.am\//i, "");
-  const withoutQuery = strippedUrl.split(/[?#]/)[0] ?? "";
-  return withoutQuery.replace(/^@+/, "").replace(/^\/+|\/+$/g, "").split("/")[0]?.toLowerCase() ?? "";
 }
 
 function normalizeUrlKey(value: string | null | undefined): string {
@@ -231,6 +222,33 @@ function normalizeMediaUrlKey(value: string | null | undefined): string {
   const cleaned = cleanUrlText(value);
   if (!cleaned) return "";
   return mediaUrlKey(extractInstagramMediaUrl(cleaned)?.canonicalUrl ?? cleaned) ?? "";
+}
+
+function normalizeSamplePost(value: string) {
+  const text = cleanUrlText(value);
+  if (!text) return "";
+  if (/^[A-Za-z0-9_-]{5,80}$/.test(text)) return "https://www.instagram.com/p/" + text + "/";
+  if (/^\/?(?:reels?|p|tv)\//i.test(text)) return "https://www.instagram.com/" + text.replace(/^\//, "");
+  return text;
+}
+
+export function importIdentityKeys(row: NormalizedInfluencerRecord | ExistingInfluencerSnapshot): string[] {
+  const handle = normalizeInstagramInput(row.handle).handle ?? normalizeInstagramInput(row.profile_url).handle;
+  const youtube = normalizeUrlKey(row.youtube_channel_url);
+  const facebook = normalizeUrlKey(row.facebook_profile_url);
+  const media = [
+    ...(row.other_profiles ?? []).map((profile) => profile.url),
+    ...(row.sample_posts ?? []).map(normalizeSamplePost),
+    ...("known_post_urls" in row ? (row.known_post_urls ?? []).map(normalizeSamplePost) : []),
+  ].map(normalizeMediaUrlKey).filter(Boolean);
+  return [...new Set([
+    ...(handle ? ["instagram-handle:" + handle] : []),
+    ...(youtube ? ["youtube-profile:" + youtube] : []),
+    ...(facebook ? ["facebook-profile:" + facebook] : []),
+    ...Object.entries(row.platform_account_ids ?? {}).filter(([, value]) => value)
+      .map(([platform, value]) => "account:" + platform + ":" + value.trim().toLowerCase()),
+    ...media.map((key) => "media:" + key),
+  ])];
 }
 
 const CITY_SYNONYM_MAP: Record<string, string> = {
@@ -421,8 +439,10 @@ export function normalizeAndValidateRow(
   }
 
   if (mapped.sample_posts) {
-    for (const part of splitMultiUrls(mapped.sample_posts)) {
-      const media = extractInstagramMediaUrl(part);
+    const lines = mapped.sample_posts.split(/[,;\n]+/).map((line) => line.trim()).filter(Boolean);
+    const posts = lines.every((line) => extractInstagramMediaUrl(normalizeSamplePost(line))) ? lines : splitMultiUrls(mapped.sample_posts);
+    for (const part of posts) {
+      const media = extractInstagramMediaUrl(normalizeSamplePost(part));
       if (media) {
         samplePosts.push(media.canonicalUrl);
         if (media.handle && !handle) {
@@ -523,7 +543,7 @@ export function normalizeAndValidateRow(
 
   // 5. Name & non-blocking social identity check
   const youtubeChannelName = cleanText(mapped.youtube_channel_name);
-  let name = cleanText(mapped.name) ?? youtubeChannelName;
+  let name = cleanText(mapped.name)?.normalize("NFC") ?? youtubeChannelName;
   if (!name) {
     if (handle) {
       name = handle;
@@ -725,11 +745,7 @@ export function analyzeImportDataset(
   options: PipelineOptions = {},
 ): { rows: AnalyzedImportRow[]; summary: ImportAnalysisSummary } {
   // Build fast lookup indexes for existing DB influencers
-  const byIgHandle = new Map<string, ExistingInfluencerSnapshot>();
-  const byYtUrl = new Map<string, ExistingInfluencerSnapshot>();
-  const byFbUrl = new Map<string, ExistingInfluencerSnapshot>();
-  const byOtherUrl = new Map<string, ExistingInfluencerSnapshot>();
-  const byPlatformId = new Map<string, ExistingInfluencerSnapshot>();
+  const byIdentity = new Map<string, Map<string, ExistingInfluencerSnapshot>>();
   const byEmail = new Map<string, ExistingInfluencerSnapshot[]>();
   const byPhone = new Map<string, ExistingInfluencerSnapshot[]>();
 
@@ -744,27 +760,10 @@ export function analyzeImportDataset(
   const byCompactName = new Map<string, IndexedExistingName[]>();
 
   for (const ex of existingRecords) {
-    const hKey = normalizeHandleKey(ex.handle) || normalizeHandleKey(ex.profile_url);
-    if (hKey) byIgHandle.set(hKey, ex);
-    const ytKey = normalizeUrlKey(ex.youtube_channel_url);
-    if (ytKey) byYtUrl.set(ytKey, ex);
-    const fbKey = normalizeUrlKey(ex.facebook_profile_url);
-    if (fbKey) byFbUrl.set(fbKey, ex);
-
-    for (const op of ex.other_profiles ?? []) {
-      const k = normalizeMediaUrlKey(op.url);
-      if (k) byOtherUrl.set(k, ex);
-    }
-    for (const postUrl of ex.sample_posts ?? []) {
-      const k = normalizeMediaUrlKey(postUrl);
-      if (k) byOtherUrl.set(k, ex);
-    }
-    for (const postUrl of ex.known_post_urls ?? []) {
-      const k = normalizeMediaUrlKey(postUrl);
-      if (k) byOtherUrl.set(k, ex);
-    }
-    for (const [k, pid] of Object.entries(ex.platform_account_ids ?? {})) {
-      if (pid) byPlatformId.set(`${k}:${pid.toLowerCase()}`, ex);
+    for (const key of importIdentityKeys(ex)) {
+      const matches = byIdentity.get(key) ?? new Map<string, ExistingInfluencerSnapshot>();
+      matches.set(ex.id, ex);
+      byIdentity.set(key, matches);
     }
     if (ex.email) {
       const k = ex.email.toLowerCase();
@@ -791,12 +790,8 @@ export function analyzeImportDataset(
     }
   }
 
-  // Track primary & secondary identifiers seen earlier in the uploaded file
-  const fileSeenIg = new Map<string, number>();
-  const fileSeenYt = new Map<string, number>();
-  const fileSeenFb = new Map<string, number>();
+  const excludedRows = new Set(options.excludedRowNumbers);
   const fileSeenOther = new Map<string, number>();
-  const fileSeenPid = new Map<string, number>();
   const fileSeenEmail = new Map<string, number>();
   const fileSeenPhone = new Map<string, number>();
   const fileSeenName = new Map<string, { rowNumber: number; city: string | null }[]>();
@@ -883,17 +878,8 @@ export function analyzeImportDataset(
       continue;
     }
 
-    // Level 1: Within-file duplicate check (primary identifiers first)
     let duplicateOfRow: number | null = null;
-    let inFileReason: string | null = null;
-
-    const incIgKey = normalizeHandleKey(normalized.handle) || normalizeHandleKey(normalized.profile_url);
-    const incYtKey = normalizeUrlKey(normalized.youtube_channel_url);
-    const incFbKey = normalizeUrlKey(normalized.facebook_profile_url);
-    const incMediaKeys = [
-      ...normalized.other_profiles.map((op) => normalizeMediaUrlKey(op.url)),
-      ...normalized.sample_posts.map((u) => normalizeMediaUrlKey(u)),
-    ].filter(Boolean);
+    const identities = importIdentityKeys(normalized);
 
     const postUrls = [
       ...normalized.sample_posts.filter((url) => extractInstagramMediaUrl(url)?.kind !== "story"),
@@ -906,7 +892,7 @@ export function analyzeImportDataset(
     for (const url of postUrls) {
       const key = normalizeMediaUrlKey(url);
       const earlierRow = fileSeenOther.get(key);
-      const existing = byOtherUrl.get(key);
+      const existing = byIdentity.get("media:" + key)?.values().next().value;
       if (earlierRow !== undefined || existing) {
         duplicatePostMatch = {
           url,
@@ -919,109 +905,29 @@ export function analyzeImportDataset(
       }
     }
 
-    if (incIgKey && fileSeenIg.has(incIgKey)) {
-      duplicateOfRow = fileSeenIg.get(incIgKey)!;
-      inFileReason = `Duplicate Instagram handle @${normalized.handle} (row ${duplicateOfRow})`;
-    } else if (incYtKey && fileSeenYt.has(incYtKey)) {
-      duplicateOfRow = fileSeenYt.get(incYtKey)!;
-      inFileReason = `Duplicate YouTube URL (row ${duplicateOfRow})`;
-    } else if (incFbKey && fileSeenFb.has(incFbKey)) {
-      duplicateOfRow = fileSeenFb.get(incFbKey)!;
-      inFileReason = `Duplicate Facebook URL (row ${duplicateOfRow})`;
-    } else {
-      for (const [k, pid] of Object.entries(normalized.platform_account_ids)) {
-        const key = `${k}:${pid.toLowerCase()}`;
-        if (fileSeenPid.has(key)) {
-          duplicateOfRow = fileSeenPid.get(key)!;
-          inFileReason = `Duplicate platform account ID (row ${duplicateOfRow})`;
-          break;
-        }
-      }
-      if (duplicateOfRow === null) {
-        for (const mKey of incMediaKeys) {
-          const hit = fileSeenOther.get(mKey);
-          if (hit !== undefined) {
-            duplicateOfRow = hit;
-            inFileReason = `Duplicate social/post link (row ${duplicateOfRow})`;
-            break;
-          }
+    if (!excludedRows.has(rowNumber)) {
+      for (const key of identities) {
+        if (key.startsWith("media:") && !fileSeenOther.has(key.slice(6))) {
+          fileSeenOther.set(key.slice(6), rowNumber);
         }
       }
     }
 
-    if (duplicateOfRow !== null) {
+    const matches = new Map<string, ExistingInfluencerSnapshot>();
+    for (const key of identities) {
+      for (const [id, record] of byIdentity.get(key) ?? []) matches.set(id, record);
+    }
+    if (matches.size > 1) {
       analyzed.push({
-        rowNumber,
-        raw,
-        normalized,
-        classification: "duplicate_in_file",
-        errors: [],
-        warnings,
-        matchedInfluencerId: null,
-        matchedInfluencerName: null,
-        matchReason: inFileReason,
-        duplicateOfRow,
-        duplicatePostMatch,
-        comparisons: [],
-        excluded: false,
+        rowNumber, raw, normalized, classification: "invalid",
+        errors: ["Account or media links match different influencers. Correct the identifiers before importing."],
+        warnings, matchedInfluencerId: null, matchedInfluencerName: null, matchReason: null,
+        duplicateOfRow: null, duplicatePostMatch, comparisons: [], excluded: false,
       });
       continue;
     }
-
-    // Register primary keys in file map
-    if (incIgKey) fileSeenIg.set(incIgKey, rowNumber);
-    if (incYtKey) fileSeenYt.set(incYtKey, rowNumber);
-    if (incFbKey) fileSeenFb.set(incFbKey, rowNumber);
-    for (const mKey of incMediaKeys) {
-      fileSeenOther.set(mKey, rowNumber);
-    }
-    for (const [k, pid] of Object.entries(normalized.platform_account_ids)) {
-      fileSeenPid.set(`${k}:${pid.toLowerCase()}`, rowNumber);
-    }
-
-    // Level 2: Existing DB match (Primary identifiers & associated Reel/Post links)
-    let matched: ExistingInfluencerSnapshot | undefined;
-    let matchReason: string | null = null;
-
-    for (const [k, pid] of Object.entries(normalized.platform_account_ids)) {
-      const hit = byPlatformId.get(`${k}:${pid.toLowerCase()}`);
-      if (hit) {
-        matched = hit;
-        matchReason = `Matched existing platform account ID (${pid})`;
-        break;
-      }
-    }
-    if (!matched && incIgKey) {
-      const hit = byIgHandle.get(incIgKey);
-      if (hit) {
-        matched = hit;
-        matchReason = `Matched existing Instagram @${incIgKey}`;
-      }
-    }
-    if (!matched && incYtKey) {
-      const hit = byYtUrl.get(incYtKey);
-      if (hit) {
-        matched = hit;
-        matchReason = "Matched existing YouTube channel URL";
-      }
-    }
-    if (!matched && incFbKey) {
-      const hit = byFbUrl.get(incFbKey);
-      if (hit) {
-        matched = hit;
-        matchReason = "Matched existing Facebook profile URL";
-      }
-    }
-    if (!matched) {
-      for (const mKey of incMediaKeys) {
-        const hit = byOtherUrl.get(mKey);
-        if (hit) {
-          matched = hit;
-          matchReason = `Matched existing reel/post link on "${hit.name}" (@${hit.handle ?? "no-ig"})`;
-          break;
-        }
-      }
-    }
+    const matched = matches.values().next().value;
+    const matchReason = "Matched an existing influencer by account or media link.";
 
     if (matched) {
       analyzed.push({
@@ -1127,9 +1033,9 @@ export function analyzeImportDataset(
       }
     }
 
-    if (normalized.email) fileSeenEmail.set(normalized.email.toLowerCase(), rowNumber);
-    if (normalized.phone) fileSeenPhone.set(normalized.phone, rowNumber);
-    if (normalized.name) {
+    if (!excludedRows.has(rowNumber) && normalized.email) fileSeenEmail.set(normalized.email.toLowerCase(), rowNumber);
+    if (!excludedRows.has(rowNumber) && normalized.phone) fileSeenPhone.set(normalized.phone, rowNumber);
+    if (!excludedRows.has(rowNumber) && normalized.name) {
       const k = normalizeCompactText(normalized.name);
       if (k.length >= 2) {
         const list = fileSeenName.get(k);
@@ -1175,10 +1081,72 @@ export function analyzeImportDataset(
     });
   }
 
+  for (const row of analyzed) row.excluded = excludedRows.has(row.rowNumber);
+  groupExactDuplicates(analyzed, existingRecords);
   return {
     rows: analyzed,
     summary: summarizeAnalyzedRows(analyzed),
   };
+}
+
+function groupExactDuplicates(rows: AnalyzedImportRow[], existing: ExistingInfluencerSnapshot[]) {
+  const active = rows.filter((row) => !row.excluded && row.classification !== "invalid");
+  const parents = active.map((_, index) => index);
+  const firstByIdentity = new Map<string, number>();
+  const find = (index: number) => {
+    while (parents[index] !== index) {
+      parents[index] = parents[parents[index]];
+      index = parents[index];
+    }
+    return index;
+  };
+  active.forEach((row, index) => {
+    const keys = importIdentityKeys(row.normalized);
+    if (row.classification === "existing") keys.push("existing:" + row.matchedInfluencerId);
+    for (const key of keys) {
+      const previous = firstByIdentity.get(key);
+      if (previous === undefined) firstByIdentity.set(key, index);
+      else parents[find(index)] = find(previous);
+    }
+  });
+
+  const groups = new Map<number, AnalyzedImportRow[]>();
+  active.forEach((row, index) => {
+    const root = find(index);
+    const group = groups.get(root) ?? [];
+    group.push(row);
+    groups.set(root, group);
+  });
+  const existingById = new Map(existing.map((row) => [row.id, row]));
+
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const [first, ...duplicates] = group;
+    const ids = new Set(group.flatMap((row) =>
+      row.classification === "existing" && row.matchedInfluencerId ? [row.matchedInfluencerId] : [],
+    ));
+    if (ids.size > 1) {
+      for (const row of group) {
+        row.classification = "invalid";
+        row.errors.push("These grouped rows match different existing influencers. Correct the identifiers before importing.");
+      }
+      continue;
+    }
+    const matched = existingById.get([...ids][0]);
+    if (matched) {
+      first.classification = "existing";
+      first.matchedInfluencerId = matched.id;
+      first.matchedInfluencerName = matched.name;
+      first.matchReason = "Matched an existing influencer through a linked row in the file.";
+      first.duplicateOfRow = null;
+      first.comparisons = buildComparisons(matched, first.normalized);
+    }
+    for (const duplicate of duplicates) {
+      duplicate.classification = "duplicate_in_file";
+      duplicate.duplicateOfRow = first.rowNumber;
+      duplicate.matchReason = `Shares an account or media link with row ${first.rowNumber}.`;
+    }
+  }
 }
 
 export function summarizeAnalyzedRows(rows: AnalyzedImportRow[]): ImportAnalysisSummary {
@@ -1198,7 +1166,7 @@ export function summarizeAnalyzedRows(rows: AnalyzedImportRow[]): ImportAnalysis
     else if (r.classification === "invalid") invalidCount++;
     else if (r.classification === "requires_review") requiresReviewCount++;
 
-    if (!r.excluded && r.classification !== "invalid" && r.classification !== "duplicate_in_file") {
+    if (!r.excluded && r.classification !== "invalid" && r.classification !== "duplicate_in_file" && r.classification !== "potential_duplicate") {
       readyToImportCount++;
     }
   }

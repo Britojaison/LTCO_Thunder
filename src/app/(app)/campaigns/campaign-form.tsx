@@ -1,5 +1,6 @@
 "use client";
 
+import { PendingButton } from "@/components/ui/pending-button";
 import Link from "next/link";
 import { useActionState } from "react";
 import type { FormState } from "./actions";
@@ -62,7 +63,7 @@ export function CampaignForm({ action, brands, members, initial = {}, cancelHref
       </Card>
       <p className="text-xs text-zinc-500">Cost to client, cost to agency and profit are calculated from each influencer’s deal in this campaign.</p>
       <div className="flex gap-2">
-        <button disabled={pending} className={btnPrimary}>{pending ? "Saving…" : submitLabel}</button>
+        <PendingButton pending={pending} className={btnPrimary}>{submitLabel}</PendingButton>
         <Link href={cancelHref} className={btnSecondary}>Cancel</Link>
       </div>
     </form>

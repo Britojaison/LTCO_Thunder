@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import { requireWorkspace } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { getBranding, listMembers, listOpenInvites, teamHistory, PRESET_COLORS } from "@/lib/services/team";
@@ -12,12 +12,14 @@ export const metadata = { title: "Settings" };
 
 export default function SettingsPage() {
   return (
-    <section className="max-w-5xl space-y-4">
-      <div>
+    <section className="w-full space-y-4">
+      <div className="max-w-5xl">
         <h1 className="text-3xl font-semibold tracking-tight text-[#18191c]">Settings</h1>
         <p className="mt-1 text-sm text-[#6b7280]">Manage your workspace, team, and client branding.</p>
       </div>
-      <Suspense fallback={<p className="text-sm text-zinc-400">Loading…</p>}><Settings /></Suspense>
+      <ThunderLoadingBoundary className="flex min-h-[60vh] w-full flex-col items-center justify-center">
+        <Settings />
+      </ThunderLoadingBoundary>
     </section>
   );
 }
@@ -29,7 +31,7 @@ async function Settings() {
   ]);
   const urls = await signedUrls(db, [branding.logo_path]);
   return (
-    <>
+    <div className="w-full max-w-5xl space-y-4">
       <TeamSection members={members} invites={invites} me={user.id} siteUrl={env.NEXT_PUBLIC_SITE_URL} agency={branding.name} />
       <Card title="Team history">
         {history.length === 0 ? <p className="text-sm text-zinc-500">No changes yet.</p> : (
@@ -53,6 +55,6 @@ async function Settings() {
           <li>Full CSV export</li>
         </ul>
       </Card>
-    </>
+    </div>
   );
 }

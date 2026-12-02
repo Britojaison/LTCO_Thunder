@@ -7,7 +7,7 @@ export const compactInputCls = `${inputBase} h-9 py-1.5`;
 export const filterSelectCls =
   "h-10 min-w-0 w-full rounded-xl border border-slate-200/80 bg-white/75 px-3.5 text-sm text-slate-700 outline-none transition-all hover:bg-white/90 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20";
 export const btnPrimary =
-  "inline-flex items-center justify-center rounded-xl bg-[#ff5a1f] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#e64a13] hover:shadow-md disabled:opacity-50";
+  "inline-flex items-center justify-center rounded-xl bg-thunder-primary px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#e64a13] hover:shadow-md disabled:opacity-50";
 export const btnSecondary =
   "inline-flex items-center justify-center rounded-xl border border-white/80 bg-white/65 px-4 py-2.5 text-sm font-medium text-slate-800 shadow-sm transition hover:bg-white/90 disabled:opacity-50";
 export const btnDanger =

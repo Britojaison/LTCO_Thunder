@@ -1,3 +1,4 @@
+import { SubmitButton } from "@/components/ui/submit-button";
 import { requireWorkspace } from "@/lib/auth";
 import { switchWorkspace } from "./actions";
 
@@ -22,7 +23,7 @@ export async function WorkspaceSwitcher() {
             <select name="workspaceId" defaultValue={workspace.id} aria-label="Workspace" className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white/80 px-2 py-1.5 text-xs text-slate-900">
               {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
             </select>
-            <button className="rounded-full bg-[#4f46e5] px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700">Go</button>
+            <SubmitButton className="rounded-full bg-[#4f46e5] px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700">Go</SubmitButton>
           </form>
         )}
       </div>

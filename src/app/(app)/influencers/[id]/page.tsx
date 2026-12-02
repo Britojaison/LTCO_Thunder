@@ -1,5 +1,6 @@
+import { SubmitButton } from "@/components/ui/submit-button";
+import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import Link from "next/link";
-import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
 import { getInfluencer, influencerHistory } from "@/lib/services/influencers";
@@ -15,9 +16,9 @@ export const metadata = { title: "Influencer" };
 
 export default function InfluencerPage({ params }: PageProps<"/influencers/[id]">) {
   return (
-    <Suspense fallback={<p className="text-sm text-zinc-400">Loading…</p>}>
+    <ThunderLoadingBoundary>
       <Profile params={params} />
-    </Suspense>
+    </ThunderLoadingBoundary>
   );
 }
 
@@ -166,7 +167,7 @@ async function Profile({ params }: { params: PageProps<"/influencers/[id]">["par
               </span>
               <form action={removePromoAction}>
                 <input type="hidden" name="id" value={p.id} />
-                <button className="text-xs text-zinc-400 hover:text-red-600">Remove</button>
+                <SubmitButton className="text-xs text-zinc-400 hover:text-red-600">Remove</SubmitButton>
               </form>
             </li>
           ))}

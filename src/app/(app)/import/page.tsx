@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import { requireWorkspace } from "@/lib/auth";
 import { isGoogleSheetsApiConfigured } from "@/lib/import/google-sheets";
 import { DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_ROWS } from "@/lib/import/parser";
@@ -13,9 +13,9 @@ export const metadata = { title: "Import Influencers" };
 
 export default function Page() {
   return (
-    <Suspense fallback={<p className="text-sm text-zinc-400">Loading import workspace…</p>}>
+    <ThunderLoadingBoundary message="Loading import workspace…">
       <ImportPageContent />
-    </Suspense>
+    </ThunderLoadingBoundary>
   );
 }
 

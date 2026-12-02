@@ -1,5 +1,5 @@
+import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import Link from "next/link";
-import { Suspense } from "react";
 import { requireWorkspace } from "@/lib/auth";
 import { listReports } from "@/lib/services/reports";
 import { Card } from "@/components/ui";
@@ -12,7 +12,7 @@ export default function ReportsPage() {
     <section className="space-y-4">
       <h1 className="text-3xl font-semibold tracking-tight text-[#18191c]">Client reports</h1>
       <p className="text-sm text-zinc-500">To make a new report, open a campaign and choose the “Client report” tab.</p>
-      <Suspense fallback={<p className="text-sm text-zinc-400">Loading…</p>}><List /></Suspense>
+      <ThunderLoadingBoundary><List /></ThunderLoadingBoundary>
     </section>
   );
 }

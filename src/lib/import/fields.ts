@@ -114,6 +114,7 @@ export const THUNDER_FIELDS: ThunderFieldDef[] = [
     synonyms: [
       "video link", "reel url", "reel link", "post link", "post url", "sample post", "sample posts",
       "content link", "live link", "deliverable link", "reels link", "reel", "reel video link",
+      "shortcode", "reel shortcode", "post shortcode", "instagram shortcode",
     ],
   },
   {

@@ -1,5 +1,5 @@
+import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import Link from "next/link";
-import { Suspense } from "react";
 import { requireWorkspace } from "@/lib/auth";
 import { getBrand } from "@/lib/services/brands";
 import { loadBrandReport } from "@/lib/services/brand-reports";
@@ -12,7 +12,7 @@ import { StatusBadge } from "../../status-badge";
 export const metadata = { title: "Client report" };
 
 export default function ReportPage({ params }: PageProps<"/campaigns/[id]/report">) {
-  return <Suspense fallback={<p className="text-sm text-zinc-400">Loading…</p>}><Report params={params} /></Suspense>;
+  return <ThunderLoadingBoundary><Report params={params} /></ThunderLoadingBoundary>;
 }
 
 async function Report({ params }: { params: PageProps<"/campaigns/[id]/report">["params"] }) {

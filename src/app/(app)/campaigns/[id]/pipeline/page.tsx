@@ -1,5 +1,5 @@
+import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import Link from "next/link";
-import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
 import { getCampaign } from "@/lib/services/campaigns";
@@ -15,7 +15,7 @@ import { QuickAdd } from "../../quick-add";
 export const metadata = { title: "Pipeline" };
 
 export default function PipelinePage({ params }: PageProps<"/campaigns/[id]/pipeline">) {
-  return <Suspense fallback={<p className="text-sm text-zinc-400">Loading…</p>}><Pipeline params={params} /></Suspense>;
+  return <ThunderLoadingBoundary><Pipeline params={params} /></ThunderLoadingBoundary>;
 }
 
 async function Pipeline({ params }: { params: PageProps<"/campaigns/[id]/pipeline">["params"] }) {

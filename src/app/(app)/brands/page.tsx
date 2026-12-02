@@ -1,5 +1,5 @@
+import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import Link from "next/link";
-import { Suspense } from "react";
 import { requireWorkspace } from "@/lib/auth";
 import { listBrands } from "@/lib/services/brands";
 import { signedUrls } from "@/lib/services/storage";
@@ -17,7 +17,7 @@ export default function BrandsPage() {
         </div>
         <Link href="/brands/new" className={btnPrimary}>Add brand</Link>
       </div>
-      <Suspense fallback={<p className="text-sm text-zinc-400">Loading…</p>}><BrandList /></Suspense>
+      <ThunderLoadingBoundary><BrandList /></ThunderLoadingBoundary>
     </section>
   );
 }

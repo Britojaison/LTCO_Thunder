@@ -1,0 +1,5 @@
+@media (prefers-reduced-motion: no-preference) {
+  [data-thunder-complete] {
+    animation: thunder-loader-fade-out 200ms ease-out both;
+  }
+}

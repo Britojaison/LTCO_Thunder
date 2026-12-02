@@ -1,5 +1,6 @@
 "use client";
 
+import { PendingButton } from "@/components/ui/pending-button";
 import { useActionState } from "react";
 import { addContactAction, type FormState } from "../../../deal-actions";
 import { btnPrimary, inputCls } from "@/components/ui";
@@ -15,7 +16,7 @@ export function ContactForm({ dealId }: { dealId: string }) {
       </select>
       <input name="contacted_on" type="date" max={today} defaultValue={(state.values?.contacted_on as string) ?? today} className={inputCls} />
       <input name="note" placeholder="What was discussed?" defaultValue={(state.values?.note as string) ?? ""} className={inputCls} />
-      <button disabled={pending} className={btnPrimary}>Log</button>
+      <PendingButton pending={pending} className={btnPrimary}>Log</PendingButton>
       {state.error && <p className="text-sm text-red-600 sm:col-span-4">{state.error}</p>}
     </form>
   );

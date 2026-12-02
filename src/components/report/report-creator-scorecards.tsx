@@ -22,7 +22,7 @@ function metricTakeaway(metrics: Metrics) {
 export function ReportCreatorScorecards({ campaign, cards, notes, groupedByCreator = false }: {
   campaign: string;
   cards: Scorecard[];
-  notes: CampaignReportContent["creatorNotes"];
+  notes: CampaignReportContent["creatorNotesById"];
   groupedByCreator?: boolean;
 }) {
   const badge = /\bcampaigns?\b/i.test(campaign) ? campaign : `${campaign} Campaign`;

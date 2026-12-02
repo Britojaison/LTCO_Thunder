@@ -1,5 +1,7 @@
 "use client";
 
+import { SubmitButton } from "@/components/ui/submit-button";
+import { PendingButton } from "@/components/ui/pending-button";
 import { useActionState, useState, useTransition } from "react";
 import { inviteAction, myNameAction, removeMemberAction, revokeInviteAction, type State } from "./actions";
 import { Badge, btnPrimary, btnSecondary, Card, inputCls } from "@/components/ui";
@@ -37,7 +39,7 @@ export function TeamSection({ members, invites, me, siteUrl, agency }: { members
           <span className="text-xs font-medium text-zinc-600">Your name (shown on deals and contact logs)</span>
           <input name="full_name" defaultValue={mine?.full_name ?? ""} className={`${inputCls} mt-1 w-64`} />
         </label>
-        <button disabled={savingName} className={btnSecondary}>Save</button>
+        <PendingButton pending={savingName} className={btnSecondary}>Save</PendingButton>
         {nameState.ok && <span className="text-xs text-emerald-700">{nameState.ok}</span>}
         {nameState.error && <span className="text-xs text-red-600">{nameState.error}</span>}
       </form>
@@ -69,7 +71,7 @@ export function TeamSection({ members, invites, me, siteUrl, agency }: { members
         <p className="mb-2 text-sm font-medium">Invite a teammate</p>
         <form action={inviteFormAction} className="flex flex-wrap gap-2">
           <input name="email" type="email" required placeholder="teammate@agency.com" className={`${inputCls} w-72`} />
-          <button disabled={inviting} className={btnPrimary}>{inviting ? "Creating…" : "Create invite link"}</button>
+          <PendingButton pending={inviting} className={btnPrimary}>Create invite link</PendingButton>
         </form>
         {inv.error && <p className="mt-2 text-sm text-red-600">{inv.error}</p>}
         {inv.link && (
@@ -95,7 +97,7 @@ export function TeamSection({ members, invites, me, siteUrl, agency }: { members
                 </span>
                 <span className="flex items-center gap-3">
                   {!i.expired && <CopyLink link={`${siteUrl}/invite/${i.token}`} email={i.email} agency={agency} />}
-                  <form action={revokeInviteAction}><input type="hidden" name="id" value={i.id} /><button className="text-xs text-zinc-400 hover:text-red-600">Revoke</button></form>
+                  <form action={revokeInviteAction}><input type="hidden" name="id" value={i.id} /><SubmitButton className="text-xs text-zinc-400 hover:text-red-600">Revoke</SubmitButton></form>
                 </span>
               </li>
             ))}

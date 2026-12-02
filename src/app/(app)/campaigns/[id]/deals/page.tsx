@@ -1,5 +1,7 @@
+import Form from "next/form";
+import { SubmitButton } from "@/components/ui/submit-button";
+import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import Link from "next/link";
-import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
 import { getCampaign } from "@/lib/services/campaigns";
@@ -16,7 +18,7 @@ export const metadata = { title: "Campaign table" };
 const PAY_TONE = { pending: "amber", partly_paid: "amber", paid: "green" } as const;
 
 export default function DealsTablePage({ params, searchParams }: PageProps<"/campaigns/[id]/deals">) {
-  return <Suspense fallback={<p className="text-sm text-zinc-400">Loading…</p>}><Table params={params} searchParams={searchParams} /></Suspense>;
+  return <ThunderLoadingBoundary><Table params={params} searchParams={searchParams} /></ThunderLoadingBoundary>;
 }
 
 async function Table({ params, searchParams }: { params: PageProps<"/campaigns/[id]/deals">["params"]; searchParams: PageProps<"/campaigns/[id]/deals">["searchParams"] }) {
@@ -42,7 +44,7 @@ async function Table({ params, searchParams }: { params: PageProps<"/campaigns/[
       </div>
       <CampaignTabs id={id} active="table" />
 
-      <form method="get" className="flex flex-wrap items-end gap-2">
+      <Form action="" className="flex flex-wrap items-end gap-2">
         <select name="stage" defaultValue={f.stage ?? ""} className={`${inputCls} w-auto`}>
           <option value="">All stages</option>
           {stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -55,9 +57,9 @@ async function Table({ params, searchParams }: { params: PageProps<"/campaigns/[
           <option value="">Any payment status</option>
           <option value="pending">Pending</option><option value="partly_paid">Partly paid</option><option value="paid">Paid</option>
         </select>
-        <button className={btnSecondary}>Filter</button>
+        <SubmitButton className={btnSecondary}>Filter</SubmitButton>
         <a href={`/campaigns/${id}/deals/export${query ? `?${query}` : ""}`} className={btnPrimary}>Export CSV</a>
-      </form>
+      </Form>
 
       <datalist id="table-products">{products.map((p) => <option key={p} value={p} />)}</datalist>
       {deals.length === 0 ? <Card><p className="text-sm text-zinc-600">No influencers match.</p></Card> : (

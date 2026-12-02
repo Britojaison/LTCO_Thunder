@@ -134,12 +134,16 @@ export function detectHeaderRowIndex(matrix: string[][]): number {
 /** Disambiguates blank or duplicate header names cleanly: "Phone", "Phone (2)". */
 export function makeUniqueHeaders(rawHeaders: string[]): string[] {
   const counts = new Map<string, number>();
+  const used = new Set<string>();
   return rawHeaders.slice(0, MAX_COLUMNS).map((h, idx) => {
     const base = sanitizeHeaderCell(h) || `Column ${idx + 1}`;
     const key = base.toLowerCase();
-    const seen = (counts.get(key) ?? 0) + 1;
-    counts.set(key, seen);
-    return seen === 1 ? base : `${base} (${seen})`;
+    let sequence = counts.get(key) ?? 1;
+    let header = sequence === 1 ? base : `${base} (${sequence})`;
+    while (used.has(header.toLowerCase())) header = `${base} (${++sequence})`;
+    counts.set(key, sequence + 1);
+    used.add(header.toLowerCase());
+    return header;
   });
 }
 

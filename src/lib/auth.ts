@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { localAuthPath } from "@/lib/invite-link";
 import { createClient, type Db } from "@/lib/supabase/server";
 import { ServiceError } from "@/lib/services/errors";
 import { listMyWorkspaces, type WorkspaceSummary } from "@/lib/services/workspaces";
@@ -15,10 +16,12 @@ export type WorkspaceContext = {
 };
 
 /** Data Access Layer entry point: the signed-in user, or a redirect to /login. */
-export async function requireUser() {
+export async function requireUser(next?: string) {
   const db = await createClient();
   const { data, error } = await db.auth.getUser();
-  if (error || !data.user) redirect("/login");
+  if (error || !data.user) {
+    redirect(next ? `/login?${new URLSearchParams({ next: localAuthPath(next) })}` : "/login");
+  }
   return { db, user: { id: data.user.id, email: data.user.email ?? "" } };
 }
 

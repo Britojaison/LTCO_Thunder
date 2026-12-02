@@ -1,5 +1,6 @@
 "use client";
 
+import { PendingButton } from "@/components/ui/pending-button";
 import { useActionState, useState } from "react";
 import { updatePaymentAction, type FormState } from "../../../deal-actions";
 import { Badge, btnPrimary, Card, Field, inputCls } from "@/components/ui";
@@ -46,7 +47,7 @@ export function PaymentForm({ dealId, initial, payout, children }: { dealId: str
           <div><dt className="text-xs text-zinc-500">Balance due</dt><dd className={`font-semibold tabular-nums ${balance !== null && balance > 0 ? "text-amber-700" : ""}`}>{balance === null ? "–" : inr(balance)}</dd></div>
         </dl>
         {children}
-        <div className="mt-4"><button disabled={pending} className={btnPrimary}>{pending ? "Saving…" : "Save payment"}</button></div>
+        <div className="mt-4"><PendingButton pending={pending} className={btnPrimary}>Save payment</PendingButton></div>
       </Card>
     </form>
   );

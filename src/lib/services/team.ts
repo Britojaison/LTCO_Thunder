@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeInviteEmail, normalizeInviteToken } from "@/lib/invite-link";
 import type { Db } from "@/lib/supabase/server";
 import { ServiceError, fromDb } from "./errors";
 import { uploadImage } from "./storage";
@@ -20,20 +21,25 @@ export async function listOpenInvites(db: Db, workspaceId: string) {
 }
 
 export async function createInvite(db: Db, workspaceId: string, userId: string, email: unknown) {
-  const p = z.email("Enter a valid email").safeParse(typeof email === "string" ? email.trim().toLowerCase() : email);
+  const p = z.email("Enter a valid email").safeParse(typeof email === "string" ? normalizeInviteEmail(email) : email);
   if (!p.success) throw new ServiceError(p.error.issues[0].message, "validation");
-  const { data: member } = await db.from("workspace_members_thunder").select("user_id")
-    .eq("workspace_id", workspaceId).ilike("email", p.data).maybeSingle();
+  const pattern = p.data.replace(/[\\%_*]/g, "\\$&");
+  const { data: member, error: memberError } = await db.from("workspace_members_thunder").select("user_id")
+    .eq("workspace_id", workspaceId).ilike("email", pattern).limit(1).maybeSingle();
+  fromDb(memberError, "Checking team membership");
   if (member) throw new ServiceError(`${p.data} is already in the team.`, "validation");
 
   // An existing open invite for this email is refreshed instead of duplicated.
-  const { data: open } = await db.from("workspace_invites_thunder").select("id, token")
-    .eq("workspace_id", workspaceId).ilike("email", p.data).is("accepted_at", null).maybeSingle();
+  const { data: open, error: inviteError } = await db.from("workspace_invites_thunder").select("id, token")
+    .eq("workspace_id", workspaceId).ilike("email", pattern).is("accepted_at", null).maybeSingle();
+  fromDb(inviteError, "Checking pending invites");
   if (open) {
-    const { error } = await db.from("workspace_invites_thunder")
-      .update({ expires_at: new Date(Date.now() + 14 * 864e5).toISOString() }).eq("id", open.id);
+    const { data: refreshed, error } = await db.from("workspace_invites_thunder")
+      .update({ expires_at: new Date(Date.now() + 14 * 864e5).toISOString() })
+      .eq("workspace_id", workspaceId).eq("id", open.id).is("accepted_at", null).select("token").maybeSingle();
     fromDb(error, "Refreshing invite");
-    return open.token as string;
+    if (!refreshed) throw new ServiceError("That invitation changed. Refresh the team list and try again.", "validation");
+    return refreshed.token as string;
   }
   const { data, error } = await db.from("workspace_invites_thunder")
     .insert({ workspace_id: workspaceId, email: p.data, invited_by: userId }).select("token").single();
@@ -65,19 +71,26 @@ export async function updateMyName(db: Db, workspaceId: string, userId: string, 
 
 // ── Invite acceptance ────────────────────────────────────────
 export async function inviteInfo(db: Db, token: string) {
-  if (!/^[a-f0-9]{32}$/.test(token)) return null;
-  const { data, error } = await db.rpc("invite_info_thunder", { p_token: token });
+  const normalized = normalizeInviteToken(token);
+  if (!normalized) return null;
+  const { data, error } = await db.rpc("invite_info_thunder", { p_token: normalized });
   fromDb(error, "Loading invite");
-  const row = (data as { workspace_name: string; email: string; status: "open" | "expired" | "accepted" }[] | null)?.[0];
+  const row = (data as { workspace_name: string; email: string; status: "open" | "expired" | "accepted" | "joined" }[] | null)?.[0];
   return row ?? null;
 }
 
 export async function acceptInvite(db: Db, token: string, fullName?: string) {
-  const { data, error } = await db.rpc("accept_invite_thunder", { p_token: token, p_full_name: fullName?.trim() || null });
+  const normalized = normalizeInviteToken(token);
+  if (!normalized) throw new ServiceError("This invite link is invalid.", "not_found");
+  const { data, error } = await db.rpc("accept_invite_thunder", { p_token: normalized, p_full_name: fullName?.trim() || null });
+  if (error?.code === "28000") throw new ServiceError("Confirm your account email, then open the invite again.", "unauthorized");
   if (error?.code === "42501") throw new ServiceError("This invite was sent to a different email. Sign in with that email to join.", "forbidden");
   if (error?.code === "P0002") throw new ServiceError("This invite has expired or was already used. Ask for a new one.", "not_found");
   fromDb(error, "Joining workspace");
-  return data as string;
+  if (typeof data !== "string" || !z.uuid().safeParse(data).success) {
+    throw new ServiceError("Could not confirm workspace membership. Open the invite again to retry.");
+  }
+  return data;
 }
 
 // ── Agency branding ──────────────────────────────────────────

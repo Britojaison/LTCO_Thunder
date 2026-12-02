@@ -1,5 +1,5 @@
+import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import Link from "next/link";
-import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
 import { getBrand } from "@/lib/services/brands";
@@ -14,7 +14,7 @@ import { deleteBrandAction } from "../actions";
 export const metadata = { title: "Brand" };
 
 export default function BrandPage({ params }: PageProps<"/brands/[id]">) {
-  return <Suspense fallback={<p className="text-sm text-zinc-400">Loading…</p>}><Brand params={params} /></Suspense>;
+  return <ThunderLoadingBoundary><Brand params={params} /></ThunderLoadingBoundary>;
 }
 
 async function Brand({ params }: { params: PageProps<"/brands/[id]">["params"] }) {

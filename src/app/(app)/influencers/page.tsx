@@ -1,5 +1,6 @@
+import { SubmitButton } from "@/components/ui/submit-button";
+import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import Link from "next/link";
-import { Suspense } from "react";
 import { requireWorkspace } from "@/lib/auth";
 import { filterChips, filtersFromParams, filtersToQuery, withoutKeys, SORTS } from "@/lib/services/filters";
 import { searchInfluencers, countPending, PAGE_SIZE } from "@/lib/services/influencers";
@@ -19,10 +20,10 @@ export const metadata = { title: "Influencers" };
 
 export default function InfluencersPage({ searchParams }: PageProps<"/influencers">) {
   return (
-    <section className="space-y-4">
-      <Suspense fallback={<p className="text-sm text-zinc-400">Loading…</p>}>
+    <section className="flex flex-1 flex-col">
+      <ThunderLoadingBoundary>
         <SearchView searchParams={searchParams} />
-      </Suspense>
+      </ThunderLoadingBoundary>
     </section>
   );
 }
@@ -94,7 +95,7 @@ async function SearchView({ searchParams }: { searchParams: PageProps<"/influenc
                   <Link href={`/influencers${filtersToQuery(s.filters)}`} className="truncate hover:underline">{s.name}</Link>
                   <form action={deleteSavedSearchAction}>
                     <input type="hidden" name="id" value={s.id} />
-                    <button className="text-xs text-slate-500 hover:text-red-600" aria-label={`Delete ${s.name}`}>×</button>
+                    <SubmitButton className="text-xs text-slate-500 hover:text-red-600" aria-label={`Delete ${s.name}`}>×</SubmitButton>
                   </form>
                 </li>
               ))}

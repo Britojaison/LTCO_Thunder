@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
 import { getBrand } from "@/lib/services/brands";
@@ -9,7 +9,7 @@ import { BrandReportWorkspace } from "./workspace";
 export const metadata = { title: "Client report" };
 
 export default function BrandReportPage({ params }: PageProps<"/brands/[id]/report">) {
-  return <Suspense fallback={<p className="text-sm text-slate-500">Loading client report…</p>}><Report params={params} /></Suspense>;
+  return <ThunderLoadingBoundary message="Loading client report…"><Report params={params} /></ThunderLoadingBoundary>;
 }
 
 async function Report({ params }: { params: PageProps<"/brands/[id]/report">["params"] }) {

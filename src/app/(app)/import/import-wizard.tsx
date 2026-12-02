@@ -1,7 +1,9 @@
 "use client";
 
+import { PendingButton } from "@/components/ui/pending-button";
+import { ThunderLoader } from "@/components/ui/thunder-loader";
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import type { CountryCode } from "libphonenumber-js";
 import { Badge, btnDanger, btnPrimary, btnSecondary, Card, Field, inputCls } from "@/components/ui";
 import { THUNDER_FIELDS, type ThunderFieldGroup } from "@/lib/import/fields";
@@ -84,6 +86,7 @@ export function ImportWizard({
   const [dragActive, setDragActive] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [savingMapping, startSavingMapping] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
   // Parsed & mapping state (Step 2)
@@ -109,6 +112,7 @@ export function ImportWizard({
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [previewPage, setPreviewPage] = useState(1);
+  const [reviewLimit, setReviewLimit] = useState(50);
   const [duplicateStrategy, setDuplicateStrategy] = useState<DuplicateStrategy>("merge");
   const [confirmedMatches, setConfirmedMatches] = useState<Record<number, string>>({});
 
@@ -328,6 +332,7 @@ export function ImportWizard({
     mappingInput?: ColumnMappingRecord,
     overridesInput?: Record<number, Record<string, string>>,
     forceEnrichment?: boolean,
+    nextStep: 3 | 4 | 5 = 3,
   ) {
     const baseRows = rowsInput ?? parseData?.parsed.rows ?? [];
     const activeMap = mappingInput ?? mapping;
@@ -352,12 +357,14 @@ export function ImportWizard({
             defaultCurrency: defaultCurrency || null,
             autoCategorize,
             enrichmentRequired: forceEnrichment ?? enrichmentRequired,
+            excludedRowNumbers: rowsInput ? [] : [...excludedRows],
           },
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Validation failed");
       const rows = data.rows as AnalyzedImportRow[];
+      const previousRows = new Map(previewRows?.map((row) => [row.rowNumber, row]));
       setPreviewRows(rows);
       setWarningRows((prev) => Object.fromEntries(rows.flatMap((row) => {
         const url = row.duplicatePostMatch?.url;
@@ -366,14 +373,20 @@ export function ImportWizard({
       setConfirmedMatches((prev) => {
         const next: Record<number, string> = {};
         for (const r of rows) {
-          if (r.classification === "potential_duplicate" && r.matchedInfluencerId && prev[r.rowNumber] === r.matchedInfluencerId) {
-            next[r.rowNumber] = r.matchedInfluencerId;
+          if (r.classification !== "potential_duplicate") continue;
+          const previous = previousRows.get(r.rowNumber);
+          const samePotentialMatch = previous?.matchReason === r.matchReason &&
+            JSON.stringify(previous?.normalized) === JSON.stringify(r.normalized);
+          if ((prev[r.rowNumber] === "" && samePotentialMatch) ||
+            (r.matchedInfluencerId && prev[r.rowNumber] === r.matchedInfluencerId)) {
+            next[r.rowNumber] = prev[r.rowNumber];
           }
         }
         return next;
       });
       setPreviewPage(1);
-      setStep(3);
+      if (nextStep === 3) setReviewLimit(50);
+      setStep(nextStep);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not validate records.");
     } finally {
@@ -397,7 +410,9 @@ export function ImportWizard({
       else if (r.classification === "invalid") invalidCount++;
       else if (r.classification === "requires_review") requiresReviewCount++;
 
-      if (!r.excluded && r.classification !== "invalid" && r.classification !== "duplicate_in_file") {
+      if (!r.excluded && r.classification !== "invalid" && r.classification !== "duplicate_in_file" &&
+        (r.classification !== "potential_duplicate" || confirmedMatches[r.rowNumber] === "" ||
+          confirmedMatches[r.rowNumber] === r.matchedInfluencerId)) {
         readyToImportCount++;
       }
     }
@@ -625,23 +640,21 @@ export function ImportWizard({
     () => duplicateConflictRows.filter((r) => r.classification === "potential_duplicate" && Boolean(r.matchedInfluencerId)),
     [duplicateConflictRows],
   );
+  const pendingDuplicateCount = duplicateConflictRows.filter((row) =>
+    row.classification === "potential_duplicate" && confirmedMatches[row.rowNumber] !== "" &&
+      confirmedMatches[row.rowNumber] !== row.matchedInfluencerId,
+  ).length;
 
-  function setPotentialRowMatch(rowNumber: number, existingId: string | null) {
-    setConfirmedMatches((prev) => {
-      const next = { ...prev };
-      if (existingId) next[rowNumber] = existingId;
-      else delete next[rowNumber];
-      return next;
-    });
+  function setPotentialRowMatch(rowNumber: number, existingId: string) {
+    setConfirmedMatches((prev) => ({ ...prev, [rowNumber]: existingId }));
     setIdempotencyKey(crypto.randomUUID());
   }
 
-  function linkAllPotentialMatches(link: boolean) {
+  function linkAllPotentialMatches() {
     setConfirmedMatches((prev) => {
       const next = { ...prev };
       for (const r of linkablePotentialRows) {
-        if (link && r.matchedInfluencerId) next[r.rowNumber] = r.matchedInfluencerId;
-        else delete next[r.rowNumber];
+        if (r.matchedInfluencerId) next[r.rowNumber] = r.matchedInfluencerId;
       }
       return next;
     });
@@ -902,14 +915,14 @@ export function ImportWizard({
                 />
               </Field>
               <div className="flex flex-wrap gap-2">
-                <button
+                <PendingButton pending={busy}
                   type="button"
-                  disabled={busy || isViewer || !googleUrl.trim()}
+                  disabled={isViewer || !googleUrl.trim()}
                   onClick={() => handleGoogleSheetParse()}
                   className={btnPrimary}
                 >
-                  {busy ? "Fetching sheet…" : "Load Google Sheet"}
-                </button>
+                  Load Google Sheet
+                </PendingButton>
                 <button type="button" onClick={() => setMethod("csv")} className={btnSecondary}>
                   Use CSV Upload Instead
                 </button>
@@ -974,14 +987,14 @@ export function ImportWizard({
               )}
 
               <div className="flex gap-2">
-                <button
+                <PendingButton pending={busy}
                   type="button"
-                  disabled={busy || isViewer || bulkUrlPreview.length === 0}
+                  disabled={isViewer || bulkUrlPreview.length === 0}
                   onClick={handleBulkUrlsContinue}
                   className={btnPrimary}
                 >
-                  {busy ? "Validating…" : "Continue to Validate"}
-                </button>
+                  Continue to Validate
+                </PendingButton>
               </div>
             </div>
           )}
@@ -1086,9 +1099,9 @@ export function ImportWizard({
                   placeholder="New template name…"
                   className={`${inputCls} w-44`}
                 />
-                <button type="button" onClick={handleSaveTemplate} className={btnSecondary}>
+                <PendingButton type="button" pending={savingMapping} onClick={() => startSavingMapping(handleSaveTemplate)} className={btnSecondary}>
                   Save Mapping
-                </button>
+                </PendingButton>
               </div>
             </div>
           </Card>
@@ -1189,14 +1202,14 @@ export function ImportWizard({
                 <button type="button" onClick={() => setStep(1)} className={btnSecondary}>Back</button>
                 <button type="button" onClick={resetWizard} className={btnSecondary}>Cancel</button>
               </div>
-              <button
+              <PendingButton pending={busy}
                 type="button"
-                disabled={busy || activeMappingCount === 0 || duplicateMappingConflicts.length > 0}
+                disabled={activeMappingCount === 0 || duplicateMappingConflicts.length > 0}
                 onClick={() => runServerValidation()}
                 className={btnPrimary}
               >
-                {busy ? "Validating…" : "Continue to Validate"}
-              </button>
+                Continue to Validate
+              </PendingButton>
             </div>
           </Card>
         </div>
@@ -1227,11 +1240,14 @@ export function ImportWizard({
           <Card
             title="Step 3 · Validation & Preview"
             actions={
-              summary.invalidCount > 0 ? (
-                <button type="button" onClick={downloadInvalidCsv} className={btnSecondary}>
-                  Download Invalid Records ({summary.invalidCount})
-                </button>
-              ) : null
+              <div className="flex items-center gap-2">
+                {busy && <ThunderLoader variant="inline" logoSize={16} showProgress={false} showText={false} message="Validating records" />}
+                {summary.invalidCount > 0 && (
+                  <button type="button" onClick={downloadInvalidCsv} className={btnSecondary}>
+                    Download Invalid Records ({summary.invalidCount})
+                  </button>
+                )}
+              </div>
             }
           >
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -1512,8 +1528,11 @@ export function ImportWizard({
                 )}
                 <button
                   type="button"
-                  disabled={readyToImportCount === 0}
-                  onClick={() => setStep(4)}
+                  disabled={busy || !analyzedRows.some((row) => !row.excluded && row.classification !== "invalid")}
+                  onClick={() => {
+                    if (excludedRows.size) void runServerValidation(undefined, undefined, undefined, undefined, 4);
+                    else setStep(4);
+                  }}
                   className={btnPrimary}
                 >
                   Continue to Duplicates ({readyToImportCount} ready)
@@ -1580,17 +1599,10 @@ export function ImportWizard({
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => linkAllPotentialMatches(true)}
+                    onClick={linkAllPotentialMatches}
                     className="rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-1 text-xs font-medium text-[#ff5a1f] hover:bg-orange-100"
                   >
                     Link All ({linkablePotentialRows.length}) to Existing
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => linkAllPotentialMatches(false)}
-                    className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
-                  >
-                    Import All as New
                   </button>
                 </div>
               ) : null
@@ -1602,10 +1614,11 @@ export function ImportWizard({
               </p>
             ) : (
               <div className="space-y-4">
-                {duplicateConflictRows.slice(0, 50).map((row) => {
+                {duplicateConflictRows.slice(0, reviewLimit).map((row) => {
                   const isPotentialDbMatch = row.classification === "potential_duplicate" && Boolean(row.matchedInfluencerId);
                   const isLinkedToExisting =
                     isPotentialDbMatch && confirmedMatches[row.rowNumber] === row.matchedInfluencerId;
+                  const isConfirmedNew = row.classification === "potential_duplicate" && confirmedMatches[row.rowNumber] === "";
                   return (
                     <div key={row.rowNumber} className="rounded-xl border border-[#eceef2] p-3">
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -1619,22 +1632,29 @@ export function ImportWizard({
                               ? "Existing match"
                               : isLinkedToExisting
                                 ? `Linked (${cap(duplicateStrategy)})`
-                                : "Potential duplicate"}
+                                : isConfirmedNew ? "Confirmed new" : "Pending review"}
                           </Badge>
                           {isPotentialDbMatch && (
                             <>
                               <button
                                 type="button"
-                                onClick={() => setPotentialRowMatch(row.rowNumber, isLinkedToExisting ? null : row.matchedInfluencerId)}
+                                disabled={isLinkedToExisting}
+                                onClick={() => row.matchedInfluencerId && setPotentialRowMatch(row.rowNumber, row.matchedInfluencerId)}
                                 className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
                                   isLinkedToExisting
                                     ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
                                     : "border-orange-200 bg-orange-50 text-[#ff5a1f] hover:bg-orange-100"
                                 }`}
                               >
-                                {isLinkedToExisting ? `Linked → Switch to New` : `Link & ${cap(duplicateStrategy)} Existing`}
+                                {isLinkedToExisting ? "Linked to existing" : `Link & ${cap(duplicateStrategy)} Existing`}
                               </button>
                             </>
+                          )}
+                          {row.classification === "potential_duplicate" && (
+                            <button type="button" disabled={isConfirmedNew} onClick={() => setPotentialRowMatch(row.rowNumber, "")}
+                              className="rounded-lg border border-zinc-200 px-2.5 py-1 text-xs text-zinc-700 hover:bg-zinc-50">
+                              {isConfirmedNew ? "Confirmed new" : "Import as different influencer"}
+                            </button>
                           )}
                           <button
                             type="button"
@@ -1669,6 +1689,11 @@ export function ImportWizard({
                     </div>
                   );
                 })}
+                {duplicateConflictRows.length > reviewLimit && (
+                  <button type="button" className={btnSecondary} onClick={() => setReviewLimit((limit) => limit + 50)}>
+                    Show more matches
+                  </button>
+                )}
               </div>
             )}
 
@@ -1677,7 +1702,10 @@ export function ImportWizard({
                 <button type="button" onClick={() => setStep(3)} className={btnSecondary}>Back</button>
                 <button type="button" onClick={resetWizard} className={btnSecondary}>Cancel</button>
               </div>
-              <button type="button" onClick={() => setStep(5)} className={btnPrimary}>
+              <button type="button" disabled={busy} onClick={() => {
+                if (excludedRows.size) void runServerValidation(undefined, undefined, undefined, undefined, 5);
+                else setStep(5);
+              }} className={btnPrimary}>
                 Continue to Confirm
               </button>
             </div>
@@ -1705,7 +1733,7 @@ export function ImportWizard({
               <div className="mt-1 text-sm font-semibold text-zinc-900">{cap(duplicateStrategy)} existing</div>
             </div>
             <div className="rounded-xl border border-[#eceef2] p-3">
-              <div className="text-xs text-zinc-500">New / Unlinked to Create</div>
+              <div className="text-xs text-zinc-500">New to Create</div>
               <div className="mt-1 text-sm font-semibold text-emerald-700">
                 {
                   analyzedRows.filter(
@@ -1714,7 +1742,7 @@ export function ImportWizard({
                       (r.classification === "new" ||
                         r.classification === "requires_review" ||
                         (r.classification === "potential_duplicate" &&
-                          !(r.matchedInfluencerId && confirmedMatches[r.rowNumber] === r.matchedInfluencerId))),
+                          confirmedMatches[r.rowNumber] === "")),
                   ).length
                 }
               </div>
@@ -1738,20 +1766,23 @@ export function ImportWizard({
           {linkedWarningCount > 0 && <p className="mt-3 text-xs text-amber-800">
             Included Reel/Post warnings are handled together with their matching rows.
           </p>}
+          {pendingDuplicateCount > 0 && <p className="mt-3 text-xs text-amber-800">
+            Pending duplicate review: {pendingDuplicateCount} {pendingDuplicateCount === 1 ? "row will" : "rows will"} be skipped.
+          </p>}
 
           <div className="mt-4 flex flex-wrap justify-between gap-2 border-t border-zinc-100 pt-4">
             <div className="flex gap-2">
               <button type="button" disabled={busy} onClick={() => setStep(4)} className={btnSecondary}>Back</button>
               <button type="button" disabled={busy} onClick={resetWizard} className={btnDanger}>Cancel</button>
             </div>
-            <button
+            <PendingButton pending={busy}
               type="button"
-              disabled={busy || isViewer}
+              disabled={isViewer}
               onClick={handleConfirmImport}
               className={btnPrimary}
             >
-              {busy ? "Importing records…" : "Confirm Import"}
-            </button>
+              Confirm Import
+            </PendingButton>
           </div>
         </Card>
       )}
