@@ -3,14 +3,16 @@ import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
-import { getInfluencer, influencerHistory } from "@/lib/services/influencers";
+import { getInfluencer, influencerHistory, loadCreatorCardImages } from "@/lib/services/influencers";
 import { ServiceError } from "@/lib/services/errors";
 import { Badge, btnSecondary, Card, FitScore } from "@/components/ui";
 import { cap, compact, dateIN, inr, pct } from "@/lib/format";
 import { removePromoAction } from "../actions";
-import { AddPromoForm, BlacklistControl, DeleteControl } from "./profile-actions";
+import { AddPromoForm, BlacklistControl, CreatorPortraitControl, DeleteControl } from "./profile-actions";
 import { RefreshProfileButton } from "@/components/instagram";
 import { uniqueMediaUrls } from "@/lib/reel-links";
+import { CreatorImage } from "../creator-card";
+import "../directory.css";
 
 export const metadata = { title: "Influencer" };
 
@@ -40,8 +42,12 @@ async function Profile({ params }: { params: PageProps<"/influencers/[id]">["par
     if (e instanceof ServiceError && e.code === "not_found") notFound();
     throw e;
   });
-  const history = await influencerHistory(db, workspace.id, id);
   const deleted = Boolean(inf.deleted_at);
+  const hasImageFields = !deleted && "portrait_path" in inf;
+  const [history, images] = await Promise.all([
+    influencerHistory(db, workspace.id, id),
+    hasImageFields ? loadCreatorCardImages(db, workspace.id, [id]).then((result) => result[id], () => undefined) : undefined,
+  ]);
   const ratings = [inf.rating_reliability, inf.rating_quality, inf.rating_ease];
   const samplePosts = uniqueMediaUrls((inf.sample_posts as string[] | null) ?? []);
 
@@ -83,6 +89,15 @@ async function Profile({ params }: { params: PageProps<"/influencers/[id]">["par
           <Row label="Followers updated">{dateIN(inf.followers_updated_at ?? inf.updated_at)}</Row>
           {!deleted && <div className="pt-2"><RefreshProfileButton id={id} /></div>}
         </Card>
+        {hasImageFields && (
+          <Card title="Directory image">
+            <div className="creator-cover mb-3 !aspect-[2/1] !min-h-24 rounded-lg">
+              <CreatorImage images={images} name={inf.name} />
+            </div>
+            <CreatorPortraitControl id={id} hasPortrait={Boolean(inf.portrait_path)} />
+            {inf.handle && <p className="mt-2 text-xs text-stone-600">Use Update from Instagram to refresh the cover.</p>}
+          </Card>
+        )}
         <Card title="Rates (latest paid)">
           {(["reel", "story", "carousel", "collab"] as const).map((f) => {
             const st = (inf.rate_stats ?? {})[f] as { latest: number; on: string; deals: number } | undefined;

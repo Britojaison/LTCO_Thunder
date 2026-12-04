@@ -12,7 +12,7 @@ import { saveSearch, deleteSavedSearch } from "@/lib/services/saved-searches";
 import { addInfluencersToCampaign } from "@/lib/services/campaigns";
 import {
   createInfluencer, updateInfluencer, setBlacklist, softDeleteInfluencer, restoreInfluencer,
-  addCompetitorPromo, removeCompetitorPromo, approvePending, rejectPending, findByHandle,
+  addCompetitorPromo, removeCompetitorPromo, approvePending, rejectPending, findByHandle, setCreatorPortrait,
 } from "@/lib/services/influencers";
 import { lookupProfile, refreshInfluencerFromInstagram, type ProfileLookup } from "@/lib/services/instagram";
 
@@ -30,7 +30,7 @@ export async function briefSearchAction(_: FormState, form: FormData): Promise<F
   try {
     const vocab = await workspaceVocab(db, workspace.id);
     const filters = await briefToFilters(brief, vocab);
-    query = filtersToQuery(filters, { brief: brief.trim().slice(0, 300) });
+    query = filtersToQuery(filters, { brief: brief.trim().slice(0, 300), view: form.get("view") === "list" ? "list" : undefined });
   } catch (e) {
     return { error: message(e), values: { brief } };
   }
@@ -89,6 +89,20 @@ export async function updateInfluencerAction(id: string, _: FormState, form: For
 }
 
 // ── Profile actions ──────────────────────────────────────────
+export async function saveCreatorPortraitAction(id: string, _: FormState, form: FormData): Promise<FormState> {
+  const { db, workspace } = await requireWorkspace();
+  const file = form.get("portrait");
+  const remove = form.get("remove") === "true";
+  if (!remove && (!(file instanceof File) || !file.size)) return { error: "Choose a portrait to upload." };
+  try {
+    await setCreatorPortrait(db, workspace.id, id, remove ? null : file as File);
+  } catch (e) {
+    return { error: message(e) };
+  }
+  refresh();
+  return { ok: remove ? "Portrait removed." : "Portrait saved." };
+}
+
 export async function blacklistAction(id: string, _: FormState, form: FormData): Promise<FormState> {
   const { db, workspace } = await requireWorkspace();
   try {
@@ -163,7 +177,13 @@ export async function refreshInfluencerIgAction(id: string): Promise<{ error?: s
   try {
     const p = await refreshInfluencerFromInstagram(db, workspace.id, id);
     refresh();
-    return { ok: `Updated: ${p.followers?.toLocaleString("en-IN") ?? "–"} followers${p.engagement_rate !== null ? `, ${p.engagement_rate}% engagement` : ""}` };
+    const imageMessage = {
+      updated: "Instagram cover refreshed.",
+      migration_required: "Apply Supabase migration 20261204000023 to enable creator images.",
+      kept: "Instagram returned no new photo. The existing cover was kept.",
+      unavailable: "Instagram returned no usable photo. You can upload one in Directory image.",
+    }[p.imageStatus];
+    return { ok: `Updated: ${p.followers?.toLocaleString("en-IN") ?? "–"} followers${p.engagement_rate !== null ? `, ${p.engagement_rate}% engagement` : ""}. ${imageMessage}` };
   } catch (e) {
     return { error: message(e) };
   }

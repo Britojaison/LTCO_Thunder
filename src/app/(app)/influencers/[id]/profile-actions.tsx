@@ -2,8 +2,38 @@
 
 import { PendingButton } from "@/components/ui/pending-button";
 import { useActionState, useState, useTransition } from "react";
-import { blacklistAction, deleteInfluencerAction, restoreInfluencerAction, addPromoAction, type FormState } from "../actions";
+import { blacklistAction, deleteInfluencerAction, restoreInfluencerAction, addPromoAction, saveCreatorPortraitAction, type FormState } from "../actions";
 import { btnDanger, btnSecondary, btnPrimary, inputCls } from "@/components/ui";
+
+export function CreatorPortraitControl({ id, hasPortrait }: { id: string; hasPortrait: boolean }) {
+  const [state, action, pending] = useActionState<FormState, FormData>(saveCreatorPortraitAction.bind(null, id), {});
+  return (
+    <div className="space-y-2">
+      <form action={action} className="flex flex-wrap items-center gap-2">
+        <label className="min-w-0 flex-1 text-sm font-medium">
+          {hasPortrait ? "Replace portrait" : "Upload portrait"}
+          <input type="file" name="portrait" required accept="image/jpeg,image/png,image/webp"
+            aria-describedby={`portrait-help-${id}`} disabled={pending}
+            onChange={(event) => {
+              const input = event.currentTarget;
+              input.setCustomValidity((input.files?.[0]?.size ?? 0) > 800_000 ? "Choose a portrait under 800 KB." : "");
+            }}
+            className={`${inputCls} mt-1 block text-xs`} />
+        </label>
+        <PendingButton pending={pending} className={`${btnPrimary} self-end`}>Save portrait</PendingButton>
+      </form>
+      <p id={`portrait-help-${id}`} className="text-xs text-stone-600">JPG, PNG or WebP up to 800 KB. An uploaded portrait takes priority over the Instagram cover.</p>
+      {hasPortrait && (
+        <form action={action}>
+          <input type="hidden" name="remove" value="true" />
+          <button type="submit" disabled={pending} className="text-xs font-semibold text-red-800 underline underline-offset-2">Remove portrait</button>
+        </form>
+      )}
+      {state.error && <p role="alert" className="text-sm text-red-800">{state.error}</p>}
+      {state.ok && <p role="status" className="text-sm text-emerald-800">{state.ok}</p>}
+    </div>
+  );
+}
 
 export function BlacklistControl({ id, blacklisted }: { id: string; blacklisted: boolean }) {
   const [state, action, pending] = useActionState<FormState, FormData>(blacklistAction.bind(null, id), {});

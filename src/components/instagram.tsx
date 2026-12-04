@@ -65,7 +65,7 @@ export function RefreshProfileButton({ id }: { id: string }) {
       <PendingButton pending={pending} type="button" className={btnSecondary} onClick={() => start(async () => setMsg(await refreshInfluencerIgAction(id)))}>
         Update from Instagram
       </PendingButton>
-      {(msg.ok || msg.error) && <span className={`text-xs ${msg.error ? "text-red-600" : "text-emerald-700"}`}>{msg.error ?? msg.ok}</span>}
+      {(msg.ok || msg.error) && <span role={msg.error ? "alert" : "status"} className={`text-xs ${msg.error ? "text-red-600" : "text-emerald-700"}`}>{msg.error ?? msg.ok}</span>}
     </span>
   );
 }

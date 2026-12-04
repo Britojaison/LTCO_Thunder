@@ -1,15 +1,15 @@
 import Form from "next/form";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { CriteriaDisclosure } from "@/components/ui/criteria-disclosure";
-import type { Filters } from "@/lib/services/filters";
-import { btnPrimary, btnSecondary, compactInputCls, Field, filterSelectCls } from "@/components/ui";
+import { filtersToQuery, withoutKeys, type Filters } from "@/lib/services/filters";
+import { compactInputCls, Field, filterSelectCls } from "@/components/ui";
 import Link from "next/link";
 import { CheckboxFilter } from "./checkbox-filter";
 
 type Vocab = { niches: string[]; cities: string[]; languages: string[]; brands: { id: string; name: string }[] };
 
 /** Plain GET form: filters live in the URL, so every search is shareable and bookmarkable. */
-export function FilterPanel({ filters: f, vocab, sort }: { filters: Filters; vocab: Vocab; sort: string }) {
+export function FilterPanel({ filters: f, vocab, sort, view }: { filters: Filters; vocab: Vocab; sort: string; view?: string }) {
   const join = (a?: string[]) => (a ?? []).join(", ");
   const activeCriteriaCount = [
     Boolean(f.languages?.length),
@@ -18,12 +18,13 @@ export function FilterPanel({ filters: f, vocab, sort }: { filters: Filters; voc
     f.worked_before !== undefined,
     Boolean(f.competitor_brand_id),
   ].filter(Boolean).length;
+  const preserved = withoutKeys(f, ["niches", "cities", "states", "languages", "gender", "followers_min", "followers_max",
+    "worked_before", "competitor_brand_id", "competitor_days", "include_blacklisted"]);
   return (
-    <Form action="/influencers" className="space-y-3.5">
-      <input type="hidden" name="sort" value={sort} />
-      <Field label="Name or handle">
-        <input name="q" defaultValue={f.q ?? ""} placeholder="Name or @handle" className={compactInputCls} />
-      </Field>
+    <Form action="/influencers" className="creator-filter-form space-y-3.5">
+      {Array.from(new URLSearchParams(filtersToQuery(preserved, { sort, view })), ([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
       <Field label="Niches">
         <input name="niches" defaultValue={join(f.niches)} placeholder="Comma separated" list="niche-list" className={compactInputCls} />
         <datalist id="niche-list">{vocab.niches.map((n) => <option key={n} value={n} />)}</datalist>
@@ -73,8 +74,8 @@ export function FilterPanel({ filters: f, vocab, sort }: { filters: Filters; voc
         <input type="checkbox" name="include_blacklisted" value="true" defaultChecked={f.include_blacklisted} /> Include blacklisted
       </label>
       <div className="grid grid-cols-2 items-stretch gap-2">
-        <SubmitButton className={`${btnPrimary} min-h-11 min-w-0 px-2 text-center`}>Apply filters</SubmitButton>
-        <Link href="/influencers" className={`${btnSecondary} min-h-11 min-w-0 px-2`}>Clear</Link>
+        <SubmitButton className="creator-control creator-primary">Apply filters</SubmitButton>
+        <Link href={`/influencers${filtersToQuery({}, { view })}`} className="creator-control">Clear</Link>
       </div>
     </Form>
   );

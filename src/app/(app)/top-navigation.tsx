@@ -42,7 +42,7 @@ function NavigationLinks({ pathname }: { pathname?: string }) {
                   <motion.span
                     layoutId="thunder-navbar-active-pill"
                     transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                    className="absolute inset-0 z-0 rounded-full bg-[#ff5a1f] shadow-sm"
+                    className="app-navigation-selection absolute inset-0 z-0 rounded-full bg-[#ff5a1f] shadow-sm"
                   />
                 )}
                 <span className="relative z-10">{label}</span>

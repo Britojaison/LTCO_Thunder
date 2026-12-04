@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { uniqueMediaUrls } from "@/lib/reel-links";
+import { instagramImageUrl, uniqueMediaUrls } from "@/lib/reel-links";
 import type { Db } from "@/lib/supabase/server";
-import { ServiceError, fromDb } from "./errors";
+import { ServiceError, fromDb, isMissingColumn } from "./errors";
+import { BUCKET, signedUrls, uploadImage } from "./storage";
 import type { Filters } from "./filters";
 
 /** Influencer services: CRUD, search, review queue. Plain functions, no Next.js imports. */
@@ -114,6 +115,55 @@ export async function searchInfluencers(db: Db, workspaceId: string, filters: Fi
   fromDb(error, "Searching influencers");
   const rows = (data ?? []) as SearchRow[];
   return { rows, total: rows[0] ? Number(rows[0].total_count) : 0 };
+}
+
+export type CreatorCardImages = { portrait?: string; instagram?: string };
+
+export async function loadCreatorCardImages(db: Db, workspaceId: string, ids: string[]): Promise<Record<string, CreatorCardImages>> {
+  if (!ids.length) return {};
+  const { data, error } = await db.from("influencers_thunder")
+    .select("id, portrait_path, instagram_cover_url")
+    .eq("workspace_id", workspaceId).in("id", ids).is("deleted_at", null);
+  if (isMissingColumn(error, "portrait_path") || isMissingColumn(error, "instagram_cover_url")) return {};
+  fromDb(error, "Loading creator images");
+  const rows = data ?? [];
+  const urls = await signedUrls(db, rows.map((row) => creatorPortraitPath(workspaceId, row.id, row.portrait_path)));
+  return Object.fromEntries(rows.map((row) => [
+    row.id,
+    { portrait: urls[creatorPortraitPath(workspaceId, row.id, row.portrait_path) ?? ""], instagram: instagramImageUrl(row.instagram_cover_url) },
+  ])) as Record<string, CreatorCardImages>;
+}
+
+function creatorPortraitPath(workspaceId: string, id: string, path: unknown) {
+  const prefix = `${workspaceId}/influencers/${id}/`;
+  if (typeof path === "string" && path.startsWith(prefix)
+      && /^[a-z0-9-]+\.(?:jpg|png|webp)$/.test(path.slice(prefix.length))) return path;
+}
+
+export async function setCreatorPortrait(db: Db, workspaceId: string, id: string, file: File | null) {
+  const creator = await getInfluencer(db, workspaceId, id);
+  if (creator.deleted_at) throw new ServiceError("Restore the influencer before changing their portrait.", "validation");
+  if (!("portrait_path" in creator)) {
+    throw new ServiceError("Apply database migration 20261204000023 to save creator portraits.", "validation");
+  }
+  if (file && (!file.size || !["image/jpeg", "image/png", "image/webp"].includes(file.type))) {
+    throw new ServiceError("Choose a JPG, PNG or WebP portrait.", "validation");
+  }
+  const previous = creatorPortraitPath(workspaceId, id, creator.portrait_path);
+  const path = file
+    ? await uploadImage(db, workspaceId, `influencers/${id}`, crypto.randomUUID(), file, 800_000, "Portrait")
+    : null;
+  const update = db.from("influencers_thunder").update({ portrait_path: path })
+    .eq("workspace_id", workspaceId).eq("id", id).is("deleted_at", null);
+  const { data, error } = await (creator.portrait_path === null
+    ? update.is("portrait_path", null)
+    : update.eq("portrait_path", creator.portrait_path)).select("id").maybeSingle();
+  if (error || !data) {
+    if (path && (!error || error.code)) await db.storage.from(BUCKET).remove([path]);
+    fromDb(error, "Saving creator portrait");
+    throw new ServiceError("This portrait changed while you were editing. Refresh and try again.", "validation");
+  }
+  if (previous) await db.storage.from(BUCKET).remove([previous]);
 }
 
 export async function getInfluencer(db: Db, workspaceId: string, id: string) {

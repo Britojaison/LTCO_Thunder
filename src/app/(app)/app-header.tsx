@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import Form from "next/form";
 import brandLogo from "../../../public/brand-logo.jpg";
+import thunderMark from "../../../public/icons8-thunder-50.png";
 import { FormLoader } from "@/components/ui/form-loader";
 import { TopNavigation, TopNavigationFallback } from "./top-navigation";
 import { SignOutControl } from "./sign-out-control";
@@ -14,15 +15,18 @@ const surface = "relative flex h-14 items-center justify-between rounded-full bo
 export function AppHeader() {
   return (
     <GlassEntrance>
-      <header data-gsap-enter className={`${surface} gap-2`}>
+      <header data-gsap-enter className={`app-header-surface ${surface} gap-2`}>
         <Link href="/influencers" className="relative z-10 flex shrink-0 items-center gap-2 rounded-full text-[#27223f]">
-          <Image src={brandLogo} alt="" sizes="32px" className="h-8 w-8 shrink-0 object-contain mix-blend-multiply" />
-          <span className="hidden text-lg font-bold tracking-tight xl:inline">Thunder</span>
+          <Image src={brandLogo} alt="" sizes="32px" className="app-header-brand-logo h-8 w-8 shrink-0 object-contain mix-blend-multiply" />
+          <span className="app-header-thunder-mark hidden">
+            <Image src={thunderMark} alt="" sizes="24px" className="size-6" />
+          </span>
+          <span className="app-header-wordmark hidden text-lg font-bold tracking-tight xl:inline">Thunder</span>
         </Link>
         <div className="relative z-10 min-w-0 overflow-x-auto md:overflow-visible">
           <Suspense fallback={<TopNavigationFallback />}><TopNavigation /></Suspense>
         </div>
-        <Form action="/influencers" role="search" className="relative z-10 ml-auto hidden min-w-24 flex-1 md:block lg:max-w-sm">
+        <Form action="/influencers" role="search" className="app-header-search relative z-10 ml-auto hidden min-w-24 flex-1 md:block lg:max-w-sm">
           <svg className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
             <circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.5 4.5" />
           </svg>
@@ -30,7 +34,7 @@ export function AppHeader() {
           <FormLoader message="Searching influencers" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
         </Form>
         <div className="relative z-10 flex shrink-0 items-center gap-1.5 min-[380px]:gap-2">
-          <button type="button" aria-label="Notifications" className="flex size-9 items-center justify-center rounded-full border border-white/70 bg-white/55 text-slate-700 shadow-[inset_0_1px_1px_rgba(255,255,255,0.85)] backdrop-blur-md transition hover:bg-white/80 hover:text-[#ff5a1f] motion-safe:hover:scale-105">
+          <button type="button" aria-label="Notifications" className="app-header-notifications flex size-9 items-center justify-center rounded-full border border-white/70 bg-white/55 text-slate-700 shadow-[inset_0_1px_1px_rgba(255,255,255,0.85)] backdrop-blur-md transition hover:bg-white/80 hover:text-[#ff5a1f] motion-safe:hover:scale-105">
             <svg className="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M10 21h4" /></svg>
           </button>
           <Suspense fallback={<div aria-hidden="true" className="h-9 w-9 rounded-full border border-white/70 bg-white/55" />}>

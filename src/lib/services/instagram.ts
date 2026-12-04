@@ -1,7 +1,7 @@
 import "server-only";
 import { instagramImageUrl, instagramPostLink, uniqueMedia } from "@/lib/reel-links";
 import type { Db } from "@/lib/supabase/server";
-import { ServiceError, fromDb } from "./errors";
+import { ServiceError, fromDb, isMissingColumn } from "./errors";
 import { normalizeHandle } from "./influencers";
 import { METRIC_KEYS } from "./metrics";
 
@@ -25,6 +25,7 @@ type GraphMedia = {
 };
 type Discovery = {
   username: string; name?: string; biography?: string; followers_count?: number; media_count?: number;
+  profile_picture_url?: string;
   media?: { data: GraphMedia[]; paging?: { cursors?: { after?: string } } };
 };
 
@@ -66,6 +67,8 @@ function graphError(err: { code?: number; error_subcode?: number; message?: stri
   if (code === 190) return new ServiceError("Meta rejected the Instagram token (expired or invalid). Generate a new one and update META_ACCESS_TOKEN in the environment variables.");
   if (code === 4 || code === 17 || code === 32 || code === 613 || code === 80002)
     return new ServiceError("Instagram rate limit reached. Try again in about an hour.");
+  if ((code === 100 || code === 10 || code === 200) && /\bprofile_picture_url\b/i.test(err?.message ?? ""))
+    return new ServiceError(`Instagram: ${err?.message}`);
   if (code === 10 || code === 200) return new ServiceError("The Instagram token is missing a permission (instagram_basic, instagram_manage_insights, pages_read_engagement).");
   if (code === 100 && /reposts_count/i.test(err?.message ?? "")) return new ServiceError(`Instagram: ${err?.message}`);
   // Our own account (META_IG_USER_ID) can't be read with this token: a setup problem, not the creator's account.
@@ -83,10 +86,20 @@ export type ProfileLookup = {
   engagement_rate: number | null; posts_sampled: number;
   /** Average views of recent reels (null if none returned views). */
   avg_reel_views: number | null; reels_sampled: number;
+  instagram_cover_url?: string;
 };
 
-export async function lookupProfile(handle: string): Promise<ProfileLookup> {
-  const d = await discover(handle, "media.limit(12){like_count,comments_count,view_count,timestamp}");
+export async function lookupProfile(handle: string, samplePosts?: string[]): Promise<ProfileLookup> {
+  const imageFields = samplePosts ? ",permalink,media_type,media_url,thumbnail_url" : "";
+  const mediaFields = `media.limit(12){like_count,comments_count,view_count,timestamp${imageFields}}`;
+  let d: Discovery;
+  try {
+    d = await discover(handle, samplePosts ? `${mediaFields},profile_picture_url` : mediaFields);
+  } catch (error) {
+    if (!samplePosts || !(error instanceof ServiceError) || !/\bprofile_picture_url\b/i.test(error.message)) throw error;
+    d = await discover(handle, mediaFields);
+  }
+  if (!d?.username) throw new ServiceError(`Instagram did not return a profile for @${handle}.`, "not_found");
   const media = uniqueMedia(d.media?.data ?? [], (m) => m.permalink, (m) => m.id);
   const posts = media.filter((m) => m.like_count !== undefined);
   const followers = d.followers_count ?? null;
@@ -98,23 +111,54 @@ export async function lookupProfile(handle: string): Promise<ProfileLookup> {
     posts_sampled: posts.length,
     avg_reel_views: reels.length ? Math.round(reels.reduce((t, m) => t + (m.view_count ?? 0), 0) / reels.length) : null,
     reels_sampled: reels.length,
+    ...(samplePosts ? { instagram_cover_url: selectInstagramCover(media, samplePosts, d.profile_picture_url) } : {}),
   };
 }
 
-/** Updates followers and engagement rate on a saved profile. */
+function selectInstagramCover(media: GraphMedia[], samplePosts: string[], profilePicture?: string) {
+  const imageOf = (item: GraphMedia) => {
+    if (item.media_type === "VIDEO") return instagramImageUrl(item.thumbnail_url);
+    if (item.media_type === "IMAGE" || item.media_type === "CAROUSEL_ALBUM") return instagramImageUrl(item.media_url);
+  };
+  for (const sample of samplePosts) {
+    const code = shortcode(sample);
+    const match = code && media.find((item) => item.permalink && shortcode(item.permalink) === code);
+    if (match) {
+      const image = imageOf(match);
+      if (image) return image;
+    }
+  }
+  return instagramImageUrl(profilePicture) ?? media.map(imageOf).find(Boolean);
+}
+
+/** Updates profile metrics and the card cover together for the current handle. */
 export async function refreshInfluencerFromInstagram(db: Db, workspaceId: string, influencerId: string) {
-  const { data: inf, error } = await db.from("influencers_thunder").select("handle").eq("workspace_id", workspaceId).eq("id", influencerId).maybeSingle();
+  const load = (fields: string) => db.from("influencers_thunder").select(fields)
+    .eq("workspace_id", workspaceId).eq("id", influencerId).is("deleted_at", null).maybeSingle();
+  const current = await load("handle, sample_posts, instagram_cover_url");
+  const missingImageColumn = isMissingColumn(current.error, "instagram_cover_url");
+  const { data, error } = missingImageColumn ? await load("handle, sample_posts") : current;
   fromDb(error, "Loading influencer");
+  const inf = data as { handle: string | null; sample_posts: string[] | null; instagram_cover_url?: string | null } | null;
   if (!inf) throw new ServiceError("Influencer not found", "not_found");
   if (!inf.handle) throw new ServiceError("This influencer has no Instagram handle.", "validation");
-  const p = await lookupProfile(inf.handle);
+  const p = await lookupProfile(inf.handle, missingImageColumn ? undefined : inf.sample_posts ?? []);
   const patch: Record<string, unknown> = { followers_updated_at: new Date().toISOString() };
   if (p.followers !== null) patch.followers = p.followers;
   if (p.engagement_rate !== null) patch.engagement_rate = p.engagement_rate;
   if (p.avg_reel_views !== null) patch.avg_reel_views = p.avg_reel_views;
-  const { error: upErr } = await db.from("influencers_thunder").update(patch).eq("workspace_id", workspaceId).eq("id", influencerId);
-  fromDb(upErr, "Saving followers");
-  return p;
+  const save = (values: Record<string, unknown>) => db.from("influencers_thunder").update(values)
+    .eq("workspace_id", workspaceId).eq("id", influencerId).eq("handle", inf.handle)
+    .is("deleted_at", null).select("id").maybeSingle();
+  let saved = await save(p.instagram_cover_url ? { ...patch, instagram_cover_url: p.instagram_cover_url } : patch);
+  const missingOnSave = isMissingColumn(saved.error, "instagram_cover_url");
+  if (missingOnSave) saved = await save(patch);
+  fromDb(saved.error, "Saving Instagram profile");
+  if (!saved.data) throw new ServiceError("The Instagram handle changed during refresh. Try again.", "validation");
+  const imageStatus = missingImageColumn || missingOnSave ? "migration_required"
+    : p.instagram_cover_url ? "updated"
+      : instagramImageUrl(inf.instagram_cover_url) ? "kept" : "unavailable";
+  return { ...p, instagram_cover_url: missingOnSave ? undefined : p.instagram_cover_url, imageStatus } as const;
 }
 
 /** Shortcode from an instagram.com/p/…, /reel/… or /tv/… link. */

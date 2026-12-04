@@ -3,18 +3,22 @@
 import { PendingButton } from "@/components/ui/pending-button";
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import type { SearchRow } from "@/lib/services/influencers";
+import type { CreatorCardImages, SearchRow } from "@/lib/services/influencers";
 import { addToCampaignAction } from "./actions";
-import { Badge, btnPrimary, FitScore, inputCls } from "@/components/ui";
+import { Badge, FitScore } from "@/components/ui";
 import { cap, compact, inr, pct } from "@/lib/format";
+import { CreatorCard, creatorInitials } from "./creator-card";
 
 type Campaign = { id: string; name: string; brand: string };
 const fitCell = "px-2 py-3 text-center tabular-nums";
 const metricCell = "whitespace-nowrap px-3 py-3 text-right tabular-nums";
 
-export function ResultsTable({ rows, campaigns, rateFormat }: { rows: SearchRow[]; campaigns: Campaign[]; rateFormat: string }) {
+export function ResultsTable({ rows, campaigns, rateFormat, view, images }: {
+  rows: SearchRow[]; campaigns: Campaign[]; rateFormat: string;
+  view: "grid" | "list"; images: Record<string, CreatorCardImages>;
+}) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [campaignId, setCampaignId] = useState(campaigns[0]?.id ?? "");
+  const [campaignChoice, setCampaignChoice] = useState("");
   const [result, setResult] = useState<{ ok?: string; error?: string }>({});
   const [pending, start] = useTransition();
 
@@ -24,25 +28,28 @@ export function ResultsTable({ rows, campaigns, rateFormat }: { rows: SearchRow[
       if (n.has(id)) n.delete(id); else n.add(id);
       return n;
     });
-  const allOn = rows.length > 0 && rows.every((r) => selected.has(r.id));
+  const selectedIds = rows.filter((row) => selected.has(row.id)).map((row) => row.id);
+  const allOn = rows.length > 0 && selectedIds.length === rows.length;
+  const campaignId = campaigns.find((campaign) => campaign.id === campaignChoice)?.id ?? campaigns[0]?.id ?? "";
   const rateOf = (r: SearchRow) =>
-    ({ story: r.rate_story, carousel: r.rate_carousel, collab: r.rate_collab } as Record<string, number | null>)[rateFormat] ?? r.rate_reel;
+    ({ reel: r.rate_reel, story: r.rate_story, carousel: r.rate_carousel, collab: r.rate_collab } as Record<string, number | null>)[rateFormat];
 
   return (
     <div>
-      <div data-gsap-enter className="glass-card glass-interactive mb-3 flex flex-wrap items-center gap-2 p-3 text-sm">
-        <span className="px-1 font-medium text-slate-700">{selected.size} selected</span>
+      {selectedIds.length > 0 && <div className="creator-bulk-toolbar">
+        <span className="font-semibold">{selectedIds.length} selected</span>
         {campaigns.length ? (
           <>
-            <select aria-label="Campaign" value={campaignId} onChange={(e) => setCampaignId(e.target.value)} className={`${inputCls} sm:w-auto sm:max-w-80`}>
+            <select aria-label="Campaign" value={campaignId} onChange={(e) => setCampaignChoice(e.target.value)} className="creator-bulk-select" disabled={pending}>
               {campaigns.map((c) => <option key={c.id} value={c.id}>{c.brand ? `${c.brand} · ` : ""}{c.name}</option>)}
             </select>
             <PendingButton pending={pending}
-              disabled={!selected.size}
-              className={btnPrimary}
+              disabled={!selectedIds.length}
+              className="creator-control creator-primary"
               onClick={() =>
                 start(async () => {
-                  const res = await addToCampaignAction(campaignId, [...selected]);
+                  setResult({});
+                  const res = await addToCampaignAction(campaignId, selectedIds);
                   setResult(res);
                   if (res.ok) setSelected(new Set());
                 })
@@ -52,15 +59,25 @@ export function ResultsTable({ rows, campaigns, rateFormat }: { rows: SearchRow[
             </PendingButton>
           </>
         ) : (
-          <span className="text-slate-500">Create a campaign to add influencers to it.</span>
+          <Link href="/campaigns/new" className="creator-text-link">Create a campaign to add influencers</Link>
         )}
-        {result.ok && <span className="text-emerald-700">{result.ok}</span>}
-        {result.error && <span className="text-red-600">{result.error}</span>}
-      </div>
+        <button type="button" disabled={pending} className="creator-text-link" onClick={() => { setSelected(new Set()); setResult({}); }}>
+          Clear selection
+        </button>
+      </div>}
+      {result.ok && <p className="creator-selection-message text-emerald-800" role="status">{result.ok}</p>}
+      {result.error && <p className="creator-selection-message text-red-800" role="alert">{result.error}</p>}
 
-      <div className="glass-card overflow-x-auto">
+      {view === "grid" ? (
+        <div className="creator-grid">
+          {rows.map((row, index) => (
+            <CreatorCard key={row.id} row={row} index={index} checked={selected.has(row.id)} onToggle={() => toggle(row.id)}
+              images={images[row.id]} rate={rateOf(row)} rateFormat={rateFormat} />
+          ))}
+        </div>
+      ) : <div className="creator-table overflow-x-auto">
         <table className="w-full min-w-[52rem] table-fixed text-sm text-slate-800">
-          <thead className="border-b border-white/80 bg-white/45 text-left text-xs font-semibold text-slate-700">
+          <thead className="border-b border-stone-300 bg-[#eee8df] text-left text-xs font-semibold text-stone-800">
             <tr>
               <th className="w-10 px-2 py-3 text-center align-middle">
                 <input type="checkbox" aria-label="Select all" checked={allOn}
@@ -78,12 +95,12 @@ export function ResultsTable({ rows, campaigns, rateFormat }: { rows: SearchRow[
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr data-gsap-row key={r.id} className={`border-b border-white/70 transition-colors last:border-0 ${selected.has(r.id) ? "bg-orange-50/60" : "hover:bg-white/55"}`}>
+              <tr key={r.id} className={`border-b border-stone-200 last:border-0 ${selected.has(r.id) ? "bg-orange-100" : "hover:bg-orange-50/60"}`}>
                 <td className="px-2 py-3 text-center"><input type="checkbox" aria-label={`Select ${r.name}`} checked={selected.has(r.id)} onChange={() => toggle(r.id)} /></td>
                 <td className={fitCell}><FitScore score={r.fit_score} /></td>
                 <td className="p-2">
                   <div className="flex items-center gap-2.5">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-100 via-white to-sky-100 text-xs font-bold text-[#5b51c8] ring-1 ring-white shadow-sm">{r.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</span>
+                    <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-orange-100 text-xs font-bold text-orange-950">{creatorInitials(r.name)}</span>
                     <div className="min-w-0">
                       <Link href={`/influencers/${r.id}`} className="font-semibold text-slate-900 hover:underline">{r.name}</Link>
                       <div className="flex flex-wrap items-center gap-1 text-xs text-slate-500">
@@ -104,7 +121,7 @@ export function ResultsTable({ rows, campaigns, rateFormat }: { rows: SearchRow[
             ))}
           </tbody>
         </table>
-      </div>
+      </div>}
     </div>
   );
 }
