@@ -63,11 +63,11 @@
 
 body {
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
-  background-color: #f8fafc;
+  background-color: #ffffff;
 }
 
 .bg-thunder-mesh {
-  background-color: #f8fafc;
+  background-color: #ffffff;
 }
 
 @utility glass-card {

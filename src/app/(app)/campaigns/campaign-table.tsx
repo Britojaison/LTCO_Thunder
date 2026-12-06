@@ -14,9 +14,9 @@ export function CampaignTable({ campaigns, showBrand = true, today = new Date().
   );
   const pct = total.client > 0 ? `${((total.profit / total.client) * 100).toFixed(1)}%` : "–";
   return (
-    <div className="glass-card overflow-x-auto">
+    <div className="campaigns-table-shell">
       <table className="w-full text-sm">
-        <thead className="border-b border-[#e5e7eb] bg-[#f8f9fb] text-left text-xs text-slate-500">
+        <thead className="text-left text-xs">
           <tr>
             <th className="p-2">Campaign</th>
             {showBrand && <th className="p-2">Brand</th>}
@@ -33,7 +33,7 @@ export function CampaignTable({ campaigns, showBrand = true, today = new Date().
         </thead>
         <tbody>
           {campaigns.map((c) => (
-            <tr key={c.id} className="border-b border-zinc-100 hover:bg-slate-50/70">
+            <tr key={c.id}>
               <td className="p-2"><Link href={`/campaigns/${c.id}`} className="font-medium text-slate-800 hover:text-[#f97316]">{c.name}</Link></td>
               {showBrand && <td className="p-2 text-zinc-600"><Link href={`/brands/${c.brand_id}`} className="hover:text-[#f97316]">{c.brand}</Link></td>}
               <td className="whitespace-nowrap p-2 text-zinc-600">{c.poc ?? <span className="text-amber-700">Not set</span>}</td>
@@ -64,7 +64,7 @@ export function CampaignTable({ campaigns, showBrand = true, today = new Date().
           ))}
         </tbody>
         {campaigns.length > 1 && (
-          <tfoot className="bg-[#f8f9fb] font-medium">
+          <tfoot className="font-medium">
             <tr>
               <td className="p-2" colSpan={showBrand ? 5 : 4}>Total</td>
               <td className="p-2 text-right tabular-nums">{total.n}</td>

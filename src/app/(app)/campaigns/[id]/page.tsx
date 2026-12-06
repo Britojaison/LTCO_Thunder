@@ -7,7 +7,7 @@ import { listMembers } from "@/lib/services/team";
 import { signedUrls } from "@/lib/services/storage";
 import { ServiceError } from "@/lib/services/errors";
 import { Card } from "@/components/ui";
-import { MoneyCards } from "@/components/money";
+import { CampaignDetailHighlights } from "@/components/money";
 import { cap, compact, dateIN, dateTimeIN, inr } from "@/lib/format";
 import { StatusBadge } from "../status-badge";
 import { CampaignTabs } from "../campaign-tabs";
@@ -41,6 +41,12 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
   const findHref = `/influencers?competitor_brand_id=${campaign.brand_id}&competitor_days=90`;
 
   const products = await brandProducts(db, workspace.id, campaign.brand_id);
+  const noPayouts = ov.fin.influencer_count > 0 && ov.fin.missing_payout === ov.fin.influencer_count;
+  const incomplete = [
+    ov.fin.missing_client_price ? `${ov.fin.missing_client_price} influencer${ov.fin.missing_client_price > 1 ? "s" : ""} without a client price` : "",
+    ov.fin.missing_payout ? `${ov.fin.missing_payout} without a payout` : "",
+  ].filter(Boolean);
+  const financialNote = incomplete.length ? `Incomplete: ${incomplete.join(", ")}. Totals count those as ₹0.` : undefined;
   return (
     <section className="space-y-4">
       <Link href="/campaigns" className="text-sm text-zinc-500 hover:underline">← Campaigns</Link>
@@ -83,18 +89,16 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
       <CampaignTabs id={id} active="overview" />
       <QuickAdd products={products} campaignId={id} defaultOpen={ov.deals.length === 0} />
 
-      <MoneyCards fin={ov.fin} />
-
-      <Card title="Influencers by stage">
-        <div className="flex flex-wrap gap-2">
-          {ov.stages.map((s) => (
-            <div key={s.id} className={`rounded-lg border px-3 py-2 text-center ${s.count ? "border-zinc-300 bg-white" : "border-zinc-100 bg-zinc-50 text-zinc-400"}`}>
-              <div className="text-lg font-semibold tabular-nums">{s.count}</div>
-              <div className="text-xs">{s.name}</div>
-            </div>
-          ))}
-        </div>
-      </Card>
+      <CampaignDetailHighlights
+        financials={{
+          costToClient: inr(ov.fin.cost_to_client),
+          costToAgency: noPayouts ? "Not entered" : inr(ov.fin.cost_to_agency),
+          profit: noPayouts ? "Payouts missing" : inr(ov.fin.profit),
+          profitPercent: noPayouts || ov.fin.profit_pct === null ? "—" : `${ov.fin.profit_pct}%`,
+        }}
+        stages={ov.stages.map((stage) => ({ key: stage.id, label: stage.name, count: stage.count }))}
+        note={financialNote}
+      />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Influencers" className="lg:col-span-2">

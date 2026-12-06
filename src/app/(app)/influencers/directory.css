@@ -6,8 +6,8 @@
 }
 
 .influencer-directory {
-  --creator-paper: #f9f5ef;
-  --creator-ink: #1c1714;
+  --creator-paper: #ffffff;
+  --creator-ink: #111827;
   --creator-line: #2b211b;
   --creator-accent: #ad300a;
   --creator-display: "Thunder Anton", Impact, "Arial Narrow", sans-serif;
@@ -29,40 +29,12 @@ body:has(.influencer-directory),
 .app-topbar:has(~ .app-main .influencer-directory),
 .app-topbar:has(~ .app-main .influencer-directory) + .app-main,
 div:has(> .app-main .influencer-directory) {
-  background: #f9f5ef;
+  background: #ffffff;
 }
 
-.app-topbar:has(~ .app-main .influencer-directory) .app-header-surface {
-  border: 1px solid #ded5c9;
-  border-radius: .875rem;
-  background: #fffaf4;
-  box-shadow: none;
-  backdrop-filter: none;
-}
-
-.app-topbar:has(~ .app-main .influencer-directory) .app-header-surface::before,
-.app-topbar:has(~ .app-main .influencer-directory) .app-header-surface::after,
-.app-topbar:has(~ .app-main .influencer-directory) .app-header-search,
-.app-topbar:has(~ .app-main .influencer-directory) .app-header-notifications,
-.app-topbar:has(~ .app-main .influencer-directory) .app-header-brand-logo,
-.app-topbar:has(~ .app-main .influencer-directory) .app-header-user {
-  display: none;
-}
-
-.app-topbar:has(~ .app-main .influencer-directory) .app-header-thunder-mark {
-  display: grid;
-  width: 2.125rem;
-  height: 2.125rem;
-  place-items: center;
-  border-radius: .5rem;
-  background: linear-gradient(145deg, #f44f20, #ff992d);
-}
-
-@media (min-width: 768px) {
-  .app-topbar:has(~ .app-main .influencer-directory) .app-header-workspace {
-    display: block;
-  }
-}
+.app-topbar:has(~ .app-main .influencer-directory) { color: #111827; }
+.app-topbar:has(~ .app-main .influencer-directory) .app-header-wordmark { color: #111827; }
+.app-topbar:has(~ .app-main .influencer-directory) nav a:not([aria-current="page"]) { color: #111827; }
 
 .app-topbar:has(~ .app-main .influencer-directory) .app-header-wordmark {
   font-family: "Thunder Anton", Impact, "Arial Narrow", sans-serif;
@@ -73,12 +45,12 @@ div:has(> .app-main .influencer-directory) {
 }
 
 .app-topbar:has(~ .app-main .influencer-directory) [aria-current="page"] {
-  color: #21150f;
+  color: #fff;
 }
 
 .app-topbar:has(~ .app-main .influencer-directory) .app-navigation-selection {
   border-radius: .5rem;
-  background: #ffb67c;
+  background: #ff5a1f;
   box-shadow: none;
 }
 

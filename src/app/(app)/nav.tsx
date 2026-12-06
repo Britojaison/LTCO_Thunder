@@ -13,7 +13,7 @@ const ITEMS = [
   { href: "/settings", label: "Settings", icon: "settings" },
 ] as const;
 
-function NavIcon({ name }: { name: (typeof ITEMS)[number]["icon"] }) {
+export function NavIcon({ name }: { name: (typeof ITEMS)[number]["icon"] }) {
   const shared = {
     className: "h-5 w-5 shrink-0",
     fill: "none",
