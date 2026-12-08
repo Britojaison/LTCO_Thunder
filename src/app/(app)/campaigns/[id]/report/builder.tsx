@@ -1,5 +1,6 @@
 "use client";
 
+import { PendingButton } from "@/components/ui/pending-button";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -22,6 +23,7 @@ export function ReportBuilder({ data, templates, past, brandId }: { data: Report
   const [tplName, setTplName] = useState("");
   const [msg, setMsg] = useState<{ ok?: string; error?: string }>({});
   const [busy, start] = useTransition();
+  const [activeAction, setActiveAction] = useState<"download" | "save" | "delete">();
 
   const set = <K extends keyof ReportConfig>(k: K, v: ReportConfig[K]) => setConfig((c) => ({ ...c, [k]: v }));
   const toggle = <T extends string>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
@@ -32,8 +34,13 @@ export function ReportBuilder({ data, templates, past, brandId }: { data: Report
     if (t) setConfig((c) => ({ ...t.config, title: c.title, excludedDeals: c.excludedDeals, excludedPosts: c.excludedPosts }));
   };
 
+  const run = (action: "download" | "save" | "delete", task: () => Promise<void>) => {
+    setActiveAction(action);
+    start(task);
+  };
+
   const download = () =>
-    start(async () => {
+    run("download", async () => {
       setMsg({});
       const res = await createReportAction(data.campaign.id, config, templateId || null);
       if ("error" in res && res.error) return setMsg({ error: res.error });
@@ -44,7 +51,7 @@ export function ReportBuilder({ data, templates, past, brandId }: { data: Report
     <div className="grid gap-4 xl:grid-cols-[340px_1fr]">
       <aside className="space-y-4 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto">
         <div className="rounded-xl border border-zinc-200 bg-white p-4">
-          <button disabled={busy} onClick={download} className={`${btnPrimary} w-full`}>{busy ? "Preparing…" : "Download PDF"}</button>
+          <PendingButton pending={busy && activeAction === "download"} disabled={busy} onClick={download} className={`${btnPrimary} w-full`}>Download PDF</PendingButton>
           <p className="mt-2 text-xs text-zinc-500">Opens the print view. Choose “Save as PDF” as the printer. The selections are saved with the report.</p>
           {msg.error && <p className="mt-2 text-sm text-red-600">{msg.error}</p>}
         </div>
@@ -56,12 +63,12 @@ export function ReportBuilder({ data, templates, past, brandId }: { data: Report
           </select>
           <div className="mt-2 flex gap-1">
             <input value={tplName} onChange={(e) => setTplName(e.target.value)} placeholder={`Save as template for ${data.brand.name}`} className={`${inputCls} py-1.5`} />
-            <button className={btnSecondary} disabled={busy || !tplName.trim()}
-              onClick={() => start(async () => { const r = await saveTemplateAction(brandId, tplName, config); setMsg(r); if (r.ok) setTplName(""); })}>Save</button>
+            <PendingButton pending={busy && activeAction === "save"} className={btnSecondary} disabled={busy || !tplName.trim()}
+              onClick={() => run("save", async () => { const r = await saveTemplateAction(brandId, tplName, config); setMsg(r); if (r.ok) setTplName(""); })}>Save</PendingButton>
           </div>
           {templateId && (
-            <button className="mt-1 text-xs text-zinc-400 hover:text-red-600"
-              onClick={() => start(async () => { await deleteTemplateAction(templateId); setTemplateId(""); })}>Delete this template</button>
+            <PendingButton pending={busy && activeAction === "delete"} className="mt-1 text-xs text-zinc-400 hover:text-red-600"
+              onClick={() => run("delete", async () => { await deleteTemplateAction(templateId); setTemplateId(""); })}>Delete this template</PendingButton>
           )}
           {msg.ok && <p className="mt-1 text-xs text-emerald-700">{msg.ok}</p>}
         </Panel>

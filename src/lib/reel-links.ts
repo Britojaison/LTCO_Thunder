@@ -105,7 +105,7 @@ export function instagramPostLink(value: unknown) {
     if (!match) return;
     const [, handle, kind, code] = match;
     const path = kind.toLowerCase().startsWith("reel") ? "reel" : kind.toLowerCase();
-    return { code, handle, permalink: `https://www.instagram.com/${path}/${code}/` };
+    return { code, handle, path, permalink: `https://www.instagram.com/${path}/${code}/` };
   } catch {
     return;
   }

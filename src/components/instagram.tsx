@@ -1,5 +1,6 @@
 "use client";
 
+import { PendingButton } from "@/components/ui/pending-button";
 import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import { lookupInstagramAction, refreshInfluencerIgAction } from "@/app/(app)/influencers/actions";
@@ -42,9 +43,9 @@ export function InstagramFill({ compact = false }: { compact?: boolean }) {
 
   return (
     <span ref={ref} className={compact ? "contents" : "flex flex-wrap items-center gap-2"}>
-      <button type="button" onClick={run} disabled={pending} className={btnSecondary}>
-        {pending ? "Looking up…" : "Fetch from Instagram"}
-      </button>
+      <PendingButton pending={pending} type="button" onClick={run} className={btnSecondary}>
+        Fetch from Instagram
+      </PendingButton>
       {(msg.ok || msg.error) && (
         <span className={`text-xs ${msg.error ? "text-red-600" : "text-emerald-700"} ${compact ? "sm:col-span-2 lg:col-span-4" : ""}`}>
           {msg.error ?? msg.ok}
@@ -61,9 +62,9 @@ export function RefreshProfileButton({ id }: { id: string }) {
   const [msg, setMsg] = useState<{ ok?: string; error?: string }>({});
   return (
     <span className="flex flex-wrap items-center gap-2">
-      <button type="button" disabled={pending} className={btnSecondary} onClick={() => start(async () => setMsg(await refreshInfluencerIgAction(id)))}>
-        {pending ? "Updating…" : "Update from Instagram"}
-      </button>
+      <PendingButton pending={pending} type="button" className={btnSecondary} onClick={() => start(async () => setMsg(await refreshInfluencerIgAction(id)))}>
+        Update from Instagram
+      </PendingButton>
       {(msg.ok || msg.error) && <span className={`text-xs ${msg.error ? "text-red-600" : "text-emerald-700"}`}>{msg.error ?? msg.ok}</span>}
     </span>
   );
@@ -91,7 +92,7 @@ export function RefreshPostsButton({ dealId, campaignId, label = "Refresh likes,
   });
   return (
     <div className="space-y-1">
-      <button type="button" onClick={run} disabled={pending} className={btnSecondary}>{pending ? "Refreshing…" : label}</button>
+      <PendingButton pending={pending} type="button" onClick={run} className={btnSecondary}>{label}</PendingButton>
       {(msg.ok || msg.error) && <p className={`text-xs ${msg.error ? "text-red-600" : "text-emerald-700"}`}>{msg.error ?? msg.ok}</p>}
       {msg.detail && msg.detail.length > 0 && (
         <ul className="list-disc pl-4 text-xs text-amber-700">{msg.detail.slice(0, 6).map((d) => <li key={d} className="break-all">{d}</li>)}</ul>

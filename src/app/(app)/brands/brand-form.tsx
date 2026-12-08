@@ -1,5 +1,6 @@
 "use client";
 
+import { PendingButton } from "@/components/ui/pending-button";
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import type { FormState } from "./actions";
@@ -60,7 +61,7 @@ export function BrandForm({ action, initial = {}, logoUrl, cancelHref, submitLab
       </Card>
 
       <div className="flex gap-2">
-        <button disabled={pending} className={btnPrimary}>{pending ? "Saving…" : submitLabel}</button>
+        <PendingButton pending={pending} className={btnPrimary}>{submitLabel}</PendingButton>
         <Link href={cancelHref} className={btnSecondary}>Cancel</Link>
       </div>
     </form>

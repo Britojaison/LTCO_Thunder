@@ -1,13 +1,17 @@
 "use client";
 
+import { PendingButton } from "@/components/ui/pending-button";
+import { CriteriaDisclosure } from "@/components/ui/criteria-disclosure";
 import Link from "next/link";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { motion } from "framer-motion";
 import { btnPrimary, btnSecondary, Field, inputCls } from "@/components/ui";
 import { BrandReportDocument, reportTitle, type BrandReportData } from "@/components/report/brand-report-document";
-import { buildOverallBrandCampaign } from "@/components/report/report-presentation";
+import { buildOverallBrandCampaign, scopeBrandReport } from "@/components/report/report-presentation";
+import type { BrandReportInfluencer } from "@/lib/services/brand-reports";
 import {
-  REPORT_SECTIONS, defaultBrandReportTemplate, defaultCampaignReportContent,
-  type BrandReportLayout, type BrandReportTemplate, type CampaignReportContent,
+  REPORT_SECTIONS, brandReportTemplateSchema, defaultBrandReportTemplate, defaultCampaignReportContent,
+  type BrandReportTemplate, type CampaignReportContent,
 } from "@/lib/services/brand-report-config";
 import { saveBrandReportTemplateAction } from "../../actions";
 
@@ -72,49 +76,108 @@ function ListEditor({ label, items, onChange }: { label: string; items: string[]
   );
 }
 
-function ReportDetails({ campaignId, data, content, onChange }: {
-  campaignId?: string; data: BrandReportData; content: CampaignReportContent;
-  onChange: (patch: Partial<CampaignReportContent>) => void;
+function TemplateSection({ title, open, children }: { title: string; open?: boolean; children: ReactNode }) {
+  const [isOpen, setIsOpen] = useState(Boolean(open));
+  return (
+    <details
+      open={open}
+      className="rounded-lg border border-slate-200"
+      onToggle={(e) => setIsOpen(e.currentTarget.open)}
+    >
+      <summary className="cursor-pointer rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-thunder-primary">
+        {title}
+      </summary>
+      <motion.div
+        initial={false}
+        animate={isOpen ? { opacity: 1, y: 0 } : { opacity: 0, y: -4 }}
+        transition={{ duration: 0.18, ease: "easeOut" }}
+        className="space-y-3 border-t border-slate-200 p-3"
+      >
+        {children}
+      </motion.div>
+    </details>
+  );
+}
+
+type ReportContentChange = Partial<CampaignReportContent> | ((current: CampaignReportContent) => Partial<CampaignReportContent>);
+
+function Checklist({ title, empty, options, selected, onChange }: {
+  title: string; empty: string; options: { id: string; label: string }[];
+  selected: ReadonlySet<string>; onChange: (ids: string[]) => void;
 }) {
-  const [creatorId, setCreatorId] = useState("");
-  const relevantReels = campaignId ? data.reels.filter((reel) => reel.campaignId === campaignId) : data.reels;
-  const creators = new Map(relevantReels.map((reel) => [reel.creatorId, reel]));
+  const details = useRef<HTMLDetailsElement>(null);
+  const label = title.toLowerCase();
+
+  function apply() {
+    const disclosure = details.current;
+    if (!disclosure) return;
+    disclosure.open = false;
+    disclosure.querySelector("summary")?.focus();
+  }
+
+  return (
+    <CriteriaDisclosure title={title} count={`(${selected.size}/${options.length})`}
+      countLabel={`${selected.size} of ${options.length} selected`} detailsRef={details}>
+      <div className="flex justify-end gap-3 text-xs font-semibold">
+        <button type="button" aria-label={`Select all ${label}`}
+          className="text-orange-700 hover:text-thunder-primary disabled:text-slate-400"
+          disabled={selected.size === options.length} onClick={() => onChange(options.map(({ id }) => id))}>Select all</button>
+        <button type="button" aria-label={`Clear ${label}`}
+          className="text-slate-600 hover:text-thunder-primary disabled:text-slate-400"
+          disabled={!selected.size} onClick={() => onChange([])}>Clear</button>
+      </div>
+      {options.length ? (
+        <ul className="max-h-44 space-y-1 overflow-y-auto">
+          {options.map(({ id, label }) => (
+            <li key={id}>
+              <label className="flex min-h-7 min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-xs text-slate-700 hover:bg-slate-100/80">
+                <input type="checkbox" className="h-4 w-4 shrink-0 accent-thunder-primary" checked={selected.has(id)}
+                  onChange={(e) => onChange(e.target.checked ? [...selected, id] : [...selected].filter((value) => value !== id))} />
+                <span className="min-w-0 break-words">{label}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="text-xs text-slate-500">{empty}</p>}
+      <button type="button" aria-label={`Apply ${label}`} className={`${btnPrimary} min-h-11 w-full px-2 text-center`} onClick={apply}>Apply</button>
+    </CriteriaDisclosure>
+  );
+}
+
+function influencerLabel({ creatorName, handle }: BrandReportInfluencer) {
+  return creatorName && handle ? `${creatorName} (@${handle})` : creatorName || `@${handle}`;
+}
+
+function ReportDetails({ filters, content, onChange }: {
+  filters: ReactNode; content: CampaignReportContent;
+  onChange: (change: ReportContentChange) => void;
+}) {
   return (
     <>
-      <Text label="Event label" maxLength={80} value={content.eventLabel} onChange={(eventLabel) => onChange({ eventLabel })} />
-      <Text label="Report title" maxLength={120} value={content.reportTitle} onChange={(reportTitle) => onChange({ reportTitle })} />
-      <Text label="Subtitle" maxLength={240} value={content.subtitle} onChange={(subtitle) => onChange({ subtitle })} />
-      <Text label="Campaign summary text" maxLength={2000} value={content.summaryText} onChange={(summaryText) => onChange({ summaryText })} multiline />
-      <fieldset className="space-y-1.5">
-        <legend className="mb-1 text-sm font-semibold">Sections</legend>
-        {(Object.keys(REPORT_SECTIONS) as (keyof typeof REPORT_SECTIONS)[]).map((key) => (
-          <label key={key} className="flex items-center gap-2 text-sm text-slate-700">
-            <input type="checkbox" checked={content.sections[key]}
-              onChange={(e) => onChange({ sections: { ...content.sections, [key]: e.target.checked } })} />
-            {REPORT_SECTIONS[key]}
-          </label>
-        ))}
-      </fieldset>
-      <ListEditor label="Highlights" items={content.highlights} onChange={(highlights) => onChange({ highlights })} />
-      <ListEditor label="Next steps" items={content.nextSteps} onChange={(nextSteps) => onChange({ nextSteps })} />
-        <fieldset className="space-y-2">
-          <legend className="mb-1 text-sm font-semibold">Creator notes</legend>
-          <Field label="Creator">
-            <select value={creatorId} disabled={!creators.size} onChange={(e) => setCreatorId(e.target.value)} className={inputCls}>
-              <option value="">Choose a creator</option>
-              {[...creators.values()].sort((a, b) => a.creatorName.localeCompare(b.creatorName, "en-IN")).map((reel) => (
-                <option key={reel.creatorId} value={reel.creatorId}>{reel.creatorName} (@{reel.handle})</option>
-              ))}
-            </select>
-          </Field>
-          {creatorId && <Text label="Client-facing note" maxLength={500} multiline
-            value={content.creatorNotes[creatorId] ?? ""} onChange={(note) => {
-              const creatorNotes = { ...content.creatorNotes };
-              if (note) creatorNotes[creatorId] = note;
-              else delete creatorNotes[creatorId];
-              onChange({ creatorNotes });
-            }} />}
+      <TemplateSection title="Campaign report">
+        <Text label="Event label" maxLength={80} value={content.eventLabel} onChange={(eventLabel) => onChange({ eventLabel })} />
+        <Text label="Report title" maxLength={120} value={content.reportTitle} onChange={(reportTitle) => onChange({ reportTitle })} />
+        <Text label="Subtitle" maxLength={240} value={content.subtitle} onChange={(subtitle) => onChange({ subtitle })} />
+        <Text label="Campaign summary text" maxLength={2000} value={content.summaryText} onChange={(summaryText) => onChange({ summaryText })} multiline />
+        {filters}
+      </TemplateSection>
+      <TemplateSection title="Matrix section">
+        <fieldset className="space-y-1.5">
+          <legend className="mb-1 text-sm font-semibold">Sections</legend>
+          {(Object.keys(REPORT_SECTIONS) as (keyof typeof REPORT_SECTIONS)[]).map((key) => (
+            <label key={key} className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" checked={content.sections[key]}
+                onChange={(e) => {
+                  const { checked } = e.target;
+                  onChange((current) => ({ sections: { ...current.sections, [key]: checked } }));
+                }} />
+              {REPORT_SECTIONS[key]}
+            </label>
+          ))}
         </fieldset>
+        <ListEditor label="Highlights" items={content.highlights} onChange={(highlights) => onChange({ highlights })} />
+        <ListEditor label="Next steps" items={content.nextSteps} onChange={(nextSteps) => onChange({ nextSteps })} />
+      </TemplateSection>
     </>
   );
 }
@@ -132,7 +195,43 @@ function initializeReport(template: BrandReportTemplate, data: BrandReportData, 
   const fallbackId = (data.campaigns.find((c) => template.reports[c.id]) ?? data.campaigns[0])?.id ?? "";
   const fallbackContent = (fallbackId && template.reports[fallbackId]) || template.unassignedDraft;
   if (!fallbackContent) return template;
-  return { ...template, overall: fallbackContent, unassignedDraft: undefined };
+  return {
+    ...template,
+    overall: { ...fallbackContent, selectedCampaignIds: undefined, excludedInfluencerIds: undefined },
+    unassignedDraft: undefined,
+  };
+}
+
+function localTemplateKey(brandId: string) {
+  return `thunder:brand-report-template:${brandId}`;
+}
+
+function readLocalTemplate(brandId: string): BrandReportTemplate | null {
+  try {
+    const raw = window.localStorage.getItem(localTemplateKey(brandId));
+    if (!raw) return null;
+    const parsed = brandReportTemplateSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalTemplate(brandId: string, template: BrandReportTemplate): boolean {
+  try {
+    window.localStorage.setItem(localTemplateKey(brandId), JSON.stringify(template));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function clearLocalTemplate(brandId: string) {
+  try {
+    window.localStorage.removeItem(localTemplateKey(brandId));
+  } catch {
+    // ignore storage failures
+  }
 }
 
 export function BrandReportWorkspace({
@@ -154,13 +253,72 @@ export function BrandReportWorkspace({
   const [saveStatus, setSaveStatus] = useState<{ text: string; error?: boolean }>();
   const [exportStatus, setExportStatus] = useState("");
   const preview = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    const local = readLocalTemplate(brandId);
+    if (!local) return;
+    if (!canSaveTemplate || JSON.stringify(initialTemplate) === JSON.stringify(defaultBrandReportTemplate())) {
+      const hydrated = initializeReport(local, data, campaignId);
+      queueMicrotask(() => {
+        if (!active) return;
+        setSaved(hydrated);
+        setTemplate(hydrated);
+      });
+    }
+    return () => {
+      active = false;
+    };
+    // Hydrate local fallback on mount for the active brand/campaign scope
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [brandId, campaignId, canSaveTemplate]);
   const scopedCampaign = campaignId ? data.campaigns.find((c) => c.id === campaignId) : undefined;
   const hasReportTarget = campaignId ? Boolean(scopedCampaign) : data.campaigns.length > 0;
-  const activeCampaign = scopedCampaign ?? buildOverallBrandCampaign(data);
   const content = campaignId
     ? (template.reports[campaignId] ?? defaultCampaignReportContent())
     : (template.overall ?? defaultCampaignReportContent());
+  const defaultCampaignIds = campaignId ? [campaignId] : data.campaigns.map(({ id }) => id);
+  const { reportData, campaignIds, influencerIds, availableInfluencers } = scopeBrandReport(
+    data, content.selectedCampaignIds ?? defaultCampaignIds, content.excludedInfluencerIds,
+  );
+  availableInfluencers.sort((a, b) => influencerLabel(a).localeCompare(influencerLabel(b), "en-IN"));
+  const singleCampaign = campaignId && reportData.campaigns.length === 1 ? reportData.campaigns[0] : undefined;
+  const activeCampaign = singleCampaign ?? buildOverallBrandCampaign(reportData);
+  const previewMessage = !campaignIds.size
+    ? "Select at least one campaign to preview the report."
+    : availableInfluencers.length > 0 && !influencerIds.size
+      ? "Select at least one influencer to preview the report."
+      : "";
+  const canExport = hasReportTarget && !previewMessage;
   const dirty = JSON.stringify(template) !== JSON.stringify(saved);
+
+  function updateReportContent(change: ReportContentChange) {
+    setTemplate((current) => {
+      const report = (campaignId ? current.reports[campaignId] : current.overall) ?? defaultCampaignReportContent();
+      const next = { ...report, ...(typeof change === "function" ? change(report) : change) };
+      return campaignId
+        ? { ...current, reports: { ...current.reports, [campaignId]: next } }
+        : { ...current, overall: next };
+    });
+  }
+
+  function selectCampaigns(ids: string[]) {
+    const selected = new Set(ids);
+    const isDefault = selected.size === defaultCampaignIds.length && defaultCampaignIds.every((id) => selected.has(id));
+    updateReportContent({ selectedCampaignIds: isDefault ? undefined : ids });
+  }
+
+  function selectInfluencers(ids: string[]) {
+    const selected = new Set(ids);
+    updateReportContent((current) => {
+      const excluded = new Set(current.excludedInfluencerIds);
+      for (const { creatorId } of availableInfluencers) {
+        if (selected.has(creatorId)) excluded.delete(creatorId);
+        else excluded.add(creatorId);
+      }
+      return { excludedInfluencerIds: excluded.size ? [...excluded] : undefined };
+    });
+  }
 
   function save(reset = false) {
     if (!hasReportTarget) return;
@@ -190,24 +348,43 @@ export function BrandReportWorkspace({
         };
       }
       if (!canSaveTemplate) {
+        clearLocalTemplate(brandId);
         setTemplate(nextTemplate);
-        setSaveStatus({ text: "Default settings restored in the preview." });
+        setSaved(nextTemplate);
+        setSaveStatus({ text: "Default settings restored." });
         return;
       }
+    } else if (!canSaveTemplate) {
+      const persistedLocally = writeLocalTemplate(brandId, nextTemplate);
+      if (persistedLocally) {
+        setSaved(nextTemplate);
+        setSaveStatus({ text: "Template saved in this browser (apply migration 20261130000020 to sync to database)." });
+      } else {
+        setSaveStatus({ text: "Could not save locally. Apply migration 20261130000020 to save templates.", error: true });
+      }
+      return;
     }
+
     setSaveStatus(undefined);
     startTransition(async () => {
       try {
         const result = await saveBrandReportTemplateAction(brandId, nextTemplate);
         if (result.saved) {
+          if (reset) clearLocalTemplate(brandId);
+          else writeLocalTemplate(brandId, result.saved);
           setTemplate(result.saved);
           setSaved(result.saved);
           setSaveStatus({ text: reset ? "Default template restored." : "Template saved." });
+        } else if (result.missingMigration && !reset && writeLocalTemplate(brandId, nextTemplate)) {
+          setSaved(nextTemplate);
+          setSaveStatus({ text: "Template saved in this browser (apply migration 20261130000020 to sync to database)." });
         } else {
-          setSaveStatus({ text: result.error, error: true });
+          console.error("[BrandReportWorkspace] Failed to save report template:", result.error);
+          setSaveStatus({ text: result.error || "Could not save the template. Try again.", error: true });
         }
-      } catch {
-        setSaveStatus({ text: "Could not save the template. Try again.", error: true });
+      } catch (error) {
+        console.error("[BrandReportWorkspace] Unexpected error saving report template:", error);
+        setSaveStatus({ text: "Could not save the template to the database. Try again.", error: true });
       }
     });
   }
@@ -230,7 +407,7 @@ export function BrandReportWorkspace({
   }
 
   function download() {
-    if (!hasReportTarget) return;
+    if (!canExport) return;
     const url = URL.createObjectURL(new Blob([reportText()], { type: "text/plain;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
@@ -253,7 +430,7 @@ export function BrandReportWorkspace({
             Campaign report for <span className="font-semibold text-slate-900">{activeCampaign.name}</span>
           </p>
         )}
-        {hasReportTarget && (
+        {canExport && (
           <div className="flex flex-wrap gap-2" aria-label="Export report preview">
             <button type="button" className={btnSecondary} onClick={copy}>Copy text</button>
             <button type="button" className={btnSecondary} onClick={download}>Download text</button>
@@ -269,53 +446,48 @@ export function BrandReportWorkspace({
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(290px,360px)_minmax(0,1fr)] print:block">
           <aside className="no-print glass-card p-4" aria-label="Template settings">
             <h2 className="mb-3 text-base font-semibold">Template settings</h2>
+            <h3 className="mb-3 text-center text-sm font-semibold text-slate-900">Performance deck</h3>
             <p className="mb-3 text-xs text-slate-500">
-              {campaignId
-                ? `Scoped to ${activeCampaign.name} (${data.brandName}).`
-                : `Aggregated across ${data.campaigns.length} ${data.campaigns.length === 1 ? "campaign" : "campaigns"} for ${data.brandName}.`}
+              {singleCampaign
+                ? `Scoped to ${singleCampaign.name} (${data.brandName}).`
+                : `Aggregated across ${campaignIds.size} ${campaignIds.size === 1 ? "campaign" : "campaigns"} for ${data.brandName}.`}
             </p>
-            {!canSaveTemplate && <p className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-              Preview and export are available. Apply database migration 20261130000020 to save templates.
-            </p>}
-            <fieldset className="space-y-4" disabled={pending}>
-              <Field label="Layout">
-                <select value={template.layout} onChange={(e) => setTemplate({ ...template, layout: e.target.value as BrandReportLayout })} className={inputCls}>
-                  <option value="performance_deck">Performance deck</option>
-                  <option value="tabular">Tabular</option>
-                </select>
-              </Field>
-              <div className="space-y-3 border-t border-slate-200 pt-3">
+            <fieldset className="space-y-3" disabled={pending}>
+              <TemplateSection title="Report layout" open>
                 <ColorControl
                   label="Primary color"
                   value={template.primaryColor}
-                  onChange={(primaryColor) => setTemplate({ ...template, primaryColor })}
+                  onChange={(primaryColor) => setTemplate((current) => ({ ...current, primaryColor }))}
                 />
                 <ColorControl
                   label="Secondary color"
                   value={template.secondaryColor}
-                  onChange={(secondaryColor) => setTemplate({ ...template, secondaryColor })}
+                  onChange={(secondaryColor) => setTemplate((current) => ({ ...current, secondaryColor }))}
                 />
                 <ColorControl
                   label="Font color"
                   value={template.fontColor}
-                  onChange={(fontColor) => setTemplate({ ...template, fontColor })}
+                  onChange={(fontColor) => setTemplate((current) => ({ ...current, fontColor }))}
                 />
-              </div>
+              </TemplateSection>
               <ReportDetails
-                campaignId={campaignId}
-                data={data}
+                filters={(
+                  <>
+                    {!campaignId && (
+                      <Checklist title="Campaigns" empty="No campaigns available."
+                        options={data.campaigns.map(({ id, name }) => ({ id, label: name }))}
+                        selected={campaignIds} onChange={selectCampaigns} />
+                    )}
+                    <Checklist title="Influencers" empty="No influencers in the selected campaigns."
+                      options={availableInfluencers.map((creator) => ({ id: creator.creatorId, label: influencerLabel(creator) }))}
+                      selected={influencerIds} onChange={selectInfluencers} />
+                  </>
+                )}
                 content={content}
-                onChange={(patch) => {
-                  const nextContent = { ...content, ...patch };
-                  setTemplate(
-                    campaignId
-                      ? { ...template, reports: { ...template.reports, [campaignId]: nextContent } }
-                      : { ...template, overall: nextContent },
-                  );
-                }}
+                onChange={updateReportContent}
               />
               <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-4">
-                <button type="button" className={btnPrimary} disabled={!canSaveTemplate || !dirty} onClick={() => save()}>{pending ? "Saving…" : "Save template"}</button>
+                <PendingButton pending={pending} type="button" className={btnPrimary} disabled={!hasReportTarget} onClick={() => save()}>Save template</PendingButton>
                 <button type="button" className={btnSecondary} onClick={() => save(true)}>Reset to default</button>
               </div>
             </fieldset>
@@ -326,19 +498,23 @@ export function BrandReportWorkspace({
               <span className="font-semibold">Report preview</span>
               {dirty && <span>Unsaved edits</span>}
             </div>
-            <article ref={preview} aria-label="Client report preview">
-              <BrandReportDocument
-                data={data}
-                campaign={activeCampaign}
-                content={content}
-                layout={template.layout}
-                colors={{
-                  primaryColor: template.primaryColor,
-                  secondaryColor: template.secondaryColor,
-                  fontColor: template.fontColor,
-                }}
-              />
-            </article>
+            {previewMessage ? (
+              <p role="status" className="glass-card p-5 text-sm text-slate-600">{previewMessage}</p>
+            ) : (
+              <article ref={preview} aria-label="Client report preview">
+                <BrandReportDocument
+                  data={reportData}
+                  campaign={activeCampaign}
+                  content={content}
+                  layout={template.layout}
+                  colors={{
+                    primaryColor: template.primaryColor,
+                    secondaryColor: template.secondaryColor,
+                    fontColor: template.fontColor,
+                  }}
+                />
+              </article>
+            )}
           </div>
         </div>
       ) : (

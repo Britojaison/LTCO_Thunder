@@ -143,7 +143,7 @@ export function BrandReportDocument({ data, campaign, content, layout = "perform
         <BrandReportCover data={data} campaign={campaign} content={content} performance={performance} />
         {sections.reelTable && <ReelResults reels={reels} totals={totals} showViews={sections.viewBars} />}
         {sections.creatorScorecards && <ReportCreatorScorecards campaign={scorecardBadge} cards={scorecards}
-          notes={content.creatorNotes} groupedByCreator={scorecards.length < reels.length} />}
+          notes={content.creatorNotesById} groupedByCreator={scorecards.length < reels.length} />}
         {sections.highlightsAndNextSteps && <Section id="highlights" title="Campaign highlights">
           <h3 style={{ color: "var(--report-secondary)" }} className="text-sm font-semibold">What worked best</h3>
           <ul data-report-flow style={{ color: "var(--report-font)" }} className="list-disc space-y-2 pl-5 text-sm">

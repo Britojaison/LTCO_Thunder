@@ -7,6 +7,7 @@ import {
   getMemberRole,
   getImportJobDetails,
   listImportJobs,
+  prepareImportPreview,
   rollbackImportJob,
 } from "@/lib/services/imports";
 import type { Db } from "@/lib/supabase/server";
@@ -20,6 +21,8 @@ function createMockDb(role: "owner" | "admin" | "member" | "viewer" = "admin") {
   const tables: Record<string, Record<string, unknown>[]> = {
     workspace_members_thunder: [{ workspace_id: "ws-1", user_id: "user-1", role }],
     influencers_thunder: [],
+    deals_thunder: [],
+    posts_thunder: [],
     import_jobs_thunder: [],
     import_row_results_thunder: [],
     import_audit_records_thunder: [],
@@ -35,6 +38,7 @@ function createMockDb(role: "owner" | "admin" | "member" | "viewer" = "admin") {
     private singleMode: "single" | "maybe" | null = null;
     private orderBy: { col: string; asc: boolean } | null = null;
     private limitNum: number | null = null;
+    private offset = 0;
 
     constructor(private table: string) {}
 
@@ -77,6 +81,7 @@ function createMockDb(role: "owner" | "admin" | "member" | "viewer" = "admin") {
       return this;
     }
     range(from: number, to: number) {
+      this.offset = from;
       this.limitNum = to - from + 1;
       return this;
     }
@@ -154,7 +159,7 @@ function createMockDb(role: "owner" | "admin" | "member" | "viewer" = "admin") {
         const { col, asc } = this.orderBy;
         sorted.sort((a, b) => (String(a[col] ?? "") < String(b[col] ?? "") ? (asc ? -1 : 1) : (asc ? 1 : -1)));
       }
-      const sliced = this.limitNum !== null ? sorted.slice(0, this.limitNum) : sorted;
+      const sliced = this.limitNum !== null ? sorted.slice(this.offset, this.offset + this.limitNum) : sorted;
       if (this.singleMode === "single" || this.singleMode === "maybe") {
         return { data: structuredClone(sliced[0] ?? null), error: null };
       }
@@ -199,6 +204,42 @@ describe("Backend Import Execution, Idempotency, Permissions & Rollback", () => 
     delete tables.workspace_members_thunder[0].role;
 
     await expect(getMemberRole(db, "ws-1", "user-1")).resolves.toBe("admin");
+  });
+
+  it("skips unresolved same-name influencers and merges media aliases without inserting a second record", async () => {
+    const { db, tables } = createMockDb();
+    tables.influencers_thunder.push({
+      id: "existing-sam", workspace_id: "ws-1", name: "Sam Rao", handle: "sam",
+      sample_posts: [], other_profiles: [], platform_account_ids: {},
+    });
+    const result = await executeImportJob(db, "ws-1", "user-1", "admin@thunder.test", {
+      sourceType: "excel",
+      duplicateStrategy: "merge",
+      rows: [
+        { Name: "  Sam   Rao  ", IG: "", Reel: "AssetMatch1" },
+        { Name: "Sam Rao", IG: "@SAM", Reel: "https://m.instagram.com/reels/AssetMatch1?igsh=legacy" },
+        { Name: "SAM RAO", IG: "", Reel: "Unreviewed2" },
+      ],
+      mapping: { Name: "name", IG: "handle", Reel: "sample_posts" },
+    });
+    expect(result).toMatchObject({ created: 0, merged: 1, skipped: 2 });
+    expect(tables.influencers_thunder).toHaveLength(1);
+    expect(tables.influencers_thunder[0].sample_posts).toEqual(["https://www.instagram.com/p/AssetMatch1/"]);
+    expect(tables.import_row_results_thunder.find((row) => row.row_number === 3)?.status).toBe("potential_duplicate");
+  });
+
+  it("matches a reel already linked to an influencer after the first page of campaign posts", async () => {
+    const { db, tables } = createMockDb();
+    tables.influencers_thunder.push({ id: "existing-sam", workspace_id: "ws-1", name: "Sam", handle: "sam" });
+    tables.deals_thunder.push({ id: "deal-sam", workspace_id: "ws-1", influencer_id: "existing-sam" });
+    for (let i = 0; i < 1000; i++) {
+      tables.posts_thunder.push({ id: String(i).padStart(5, "0"), workspace_id: "ws-1", deal_id: "unrelated", url: `https://instagram.com/p/Filler${i}/` });
+    }
+    tables.posts_thunder.push({ id: "last-post", workspace_id: "ws-1", deal_id: "deal-sam", url: "https://instagr.am/reel/TraceCode1/" });
+    const preview = await prepareImportPreview(db, "ws-1", "user-1", {
+      rows: [{ Reel: "TraceCode1" }], mapping: { Reel: "sample_posts" },
+    });
+    expect(preview.rows[0]).toMatchObject({ classification: "existing", matchedInfluencerId: "existing-sam" });
   });
 
   it("executes partial imports, blocks repeated idempotent submissions, and exports safe reports", async () => {

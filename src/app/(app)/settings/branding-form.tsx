@@ -1,5 +1,6 @@
 "use client";
 
+import { PendingButton } from "@/components/ui/pending-button";
 import { useActionState, useState } from "react";
 import { brandingAction, type State } from "./actions";
 import { btnPrimary, Card, Field, inputCls } from "@/components/ui";
@@ -31,7 +32,7 @@ export function BrandingForm({ name, color, logoUrl, presets }: { name: string; 
               <input name="color" value={c} onChange={(e) => setC(e.target.value)} className={`${inputCls} w-28 font-mono`} />
             </div>
           </Field>
-          <button disabled={pending} className={btnPrimary}>{pending ? "Saving…" : "Save branding"}</button>
+          <PendingButton pending={pending} className={btnPrimary}>Save branding</PendingButton>
         </div>
         <div>
           <p className="mb-1 text-xs text-zinc-500">Report cover preview</p>

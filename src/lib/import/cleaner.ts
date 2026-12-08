@@ -1,5 +1,6 @@
 import { parsePhoneNumberFromString, type CountryCode } from "libphonenumber-js";
 import { z } from "zod";
+import { instagramPostLink } from "@/lib/reel-links";
 
 /**
  * Deterministic, rule-based data cleaning & normalisation utilities.
@@ -67,14 +68,14 @@ export function normalizeInstagramInput(raw: unknown): NormalizedInstagram {
     if (host !== "instagram.com" && host !== "instagr.am") {
       return { handle: null, profileUrl: null, error: "URL is not an Instagram profile link" };
     }
-    if (IG_NON_PROFILE_PATH.test(url.pathname)) {
+    if (IG_NON_PROFILE_PATH.test(url.pathname) || instagramPostLink(url.href)) {
       return { handle: null, profileUrl: null, error: "Post, reel, or story URLs cannot be used as a profile URL" };
     }
     const segments = url.pathname.split("/").filter(Boolean);
     if (segments.length === 0) {
       return { handle: null, profileUrl: null, error: "Instagram URL is missing a username" };
     }
-    const candidate = segments[0].replace(/^@/, "").toLowerCase();
+    const candidate = segments[0].replace(/^@+/, "").toLowerCase();
     if (!/^[a-z0-9._]{1,30}$/.test(candidate)) {
       return { handle: null, profileUrl: null, error: `Invalid Instagram username "${candidate}"` };
     }
@@ -140,21 +141,16 @@ export function extractInstagramMediaUrl(raw: unknown): ExtractedInstagramMedia 
     };
   }
 
-  const postMatch = /^\/(?:([a-z0-9._]{1,30})\/)?(reels?|p|tv)\/([a-z0-9_-]{1,80})\/?$/i.exec(url.pathname);
-  if (!postMatch) return null;
-
-  const [, rawUser, rawType, code] = postMatch;
-  const userHandle = rawUser ? rawUser.toLowerCase() : null;
-  const lowerType = rawType.toLowerCase();
-  const kind: ExtractedInstagramMedia["kind"] =
-    lowerType.startsWith("reel") ? "reel" : lowerType === "tv" ? "tv" : "post";
-  const pathKind = kind === "reel" ? "reel" : kind === "tv" ? "tv" : "p";
+  const post = instagramPostLink(url.href);
+  if (!post) return null;
+  const userHandle = post.handle?.toLowerCase() ?? null;
+  const kind = post.path === "p" ? "post" : post.path === "tv" ? "tv" : "reel";
 
   return {
     kind,
     handle: userHandle,
     profileUrl: userHandle ? `https://www.instagram.com/${userHandle}/` : null,
-    canonicalUrl: `https://www.instagram.com/${pathKind}/${code}/`,
+    canonicalUrl: post.permalink,
   };
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { ThunderLoader } from "@/components/ui/thunder-loader";
 import { updateProductAction } from "../../deal-actions";
 
 /** Inline product editor for the campaign table: type, then press Enter or click away to save. */
@@ -22,7 +23,7 @@ export function ProductCell({ dealId, value, listId }: { dealId: string; value: 
         onChange={(e) => { setV(e.target.value); setState("idle"); }}
         onBlur={save} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
         className={`w-36 rounded border px-1.5 py-1 text-xs outline-none focus:border-zinc-900 ${state === "error" ? "border-red-300" : "border-transparent bg-zinc-50 hover:border-zinc-200"}`} />
-      {pending && <span className="ml-1 text-[10px] text-zinc-400">saving</span>}
+      {pending && <ThunderLoader variant="inline" logoSize={16} showProgress={false} showText={false} message="Saving product" className="ml-1" />}
       {state === "saved" && <span className="ml-1 text-[10px] text-emerald-600">saved</span>}
       {state === "error" && <span className="block text-[10px] text-red-600">{err}</span>}
     </span>

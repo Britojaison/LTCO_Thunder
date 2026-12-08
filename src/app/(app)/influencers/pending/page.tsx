@@ -1,6 +1,12 @@
+import { SubmitButton } from "@/components/ui/submit-button";
+import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import Link from "next/link";
+<<<<<<< HEAD
 import { Suspense } from "react";
 import { requireWorkspace, getSiteOrigin } from "@/lib/auth";
+=======
+import { requireWorkspace } from "@/lib/auth";
+>>>>>>> UI3
 import { listPending } from "@/lib/services/influencers";
 import { getFormToken } from "@/lib/services/workspaces";
 import { btnPrimary, btnSecondary, Card } from "@/components/ui";
@@ -14,9 +20,9 @@ export default function PendingPage() {
     <section className="space-y-4">
       <Link href="/influencers" className="text-sm text-zinc-500 hover:underline">← Influencers</Link>
       <h1 className="text-2xl font-semibold">Self-registration review</h1>
-      <Suspense fallback={<p className="text-sm text-zinc-400">Loading…</p>}>
+      <ThunderLoadingBoundary>
         <Queue />
-      </Suspense>
+      </ThunderLoadingBoundary>
     </section>
   );
 }
@@ -57,8 +63,8 @@ async function Queue() {
                 ))}
               </dl>
               <div className="mt-3 flex gap-2">
-                <form action={approvePendingAction}><input type="hidden" name="id" value={item.id} /><button className={btnPrimary}>Approve</button></form>
-                <form action={rejectPendingAction}><input type="hidden" name="id" value={item.id} /><button className={btnSecondary}>Reject</button></form>
+                <form action={approvePendingAction}><input type="hidden" name="id" value={item.id} /><SubmitButton className={btnPrimary}>Approve</SubmitButton></form>
+                <form action={rejectPendingAction}><input type="hidden" name="id" value={item.id} /><SubmitButton className={btnSecondary}>Reject</SubmitButton></form>
               </div>
               <p className="mt-2 text-xs text-zinc-400">If the handle already exists, approving links this registration to the existing profile instead of creating a duplicate.</p>
             </Card>

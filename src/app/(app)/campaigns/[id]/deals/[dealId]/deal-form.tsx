@@ -1,5 +1,6 @@
 "use client";
 
+import { PendingButton } from "@/components/ui/pending-button";
 import { useActionState, useState } from "react";
 import { updateDealAction, type FormState } from "../../../deal-actions";
 import { btnPrimary, Card, Field, inputCls } from "@/components/ui";
@@ -95,7 +96,7 @@ export function DealForm({ dealId, stages, members, required, rates, stats, prod
           <Field label="Usage rights (days)"><input name="usage_rights_days" type="number" min={0} defaultValue={str("usage_rights_days", initial.usage_rights_days)} className={inputCls} /></Field>
         </div>
 
-        <div className="mt-4"><button disabled={pending} className={btnPrimary}>{pending ? "Saving…" : "Save deal"}</button></div>
+        <div className="mt-4"><PendingButton pending={pending} className={btnPrimary}>Save deal</PendingButton></div>
       </Card>
     </form>
   );

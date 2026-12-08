@@ -1,5 +1,7 @@
 "use client";
 
+import { SubmitButton } from "@/components/ui/submit-button";
+import { PendingButton } from "@/components/ui/pending-button";
 import { useActionState, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { signIn, signUp, signInWithGoogle, type AuthState } from "./actions";
@@ -29,17 +31,17 @@ export function LoginForm() {
         </label>
         {state.error && <p className="text-sm text-red-600">{state.error}</p>}
         {state.message && <p className="text-sm text-emerald-700">{state.message}</p>}
-        <button disabled={pending}
+        <PendingButton pending={pending}
           className="w-full rounded-md bg-zinc-900 px-3 py-2 font-medium text-white disabled:opacity-50">
-          {pending ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
-        </button>
+          {mode === "signin" ? "Sign in" : "Create account"}
+        </PendingButton>
       </form>
 
       <form action={signInWithGoogle}>
         <input type="hidden" name="next" value={next} />
-        <button className="w-full rounded-md border border-zinc-300 bg-white px-3 py-2 font-medium">
+        <SubmitButton className="w-full rounded-md border border-zinc-300 bg-white px-3 py-2 font-medium">
           Continue with Google
-        </button>
+        </SubmitButton>
       </form>
 
       <button type="button" onClick={() => setMode(mode === "signin" ? "signup" : "signin")}

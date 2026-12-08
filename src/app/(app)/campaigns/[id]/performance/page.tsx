@@ -1,5 +1,5 @@
+import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import Link from "next/link";
-import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
 import { getCampaign } from "@/lib/services/campaigns";
@@ -16,7 +16,7 @@ import { StatusBadge } from "../../status-badge";
 export const metadata = { title: "Performance" };
 
 export default function PerformancePage({ params, searchParams }: PageProps<"/campaigns/[id]/performance">) {
-  return <Suspense fallback={<p className="text-sm text-zinc-400">Loading…</p>}><Perf params={params} searchParams={searchParams} /></Suspense>;
+  return <ThunderLoadingBoundary><Perf params={params} searchParams={searchParams} /></ThunderLoadingBoundary>;
 }
 
 const n = (v: number | null | undefined) => (v === null || v === undefined ? "–" : compact(v));

@@ -1,5 +1,5 @@
+import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import Link from "next/link";
-import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
 import { getReport, loadReportData } from "@/lib/services/reports";
@@ -12,9 +12,9 @@ export const metadata = { title: "Report" };
 export default function PrintReportPage({ params }: PageProps<"/print/reports/[reportId]">) {
   return (
     <main className="min-h-screen bg-zinc-200 print:bg-white">
-      <Suspense fallback={<p className="p-6 text-sm text-zinc-500">Preparing report…</p>}>
+      <ThunderLoadingBoundary message="Preparing report…" className="min-h-screen print:hidden">
         <PrintView params={params} />
-      </Suspense>
+      </ThunderLoadingBoundary>
     </main>
   );
 }

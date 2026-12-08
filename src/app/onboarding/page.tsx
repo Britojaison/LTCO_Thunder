@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { ThunderLoader } from "@/components/ui/thunder-loader";
 import { OnboardingForm } from "./onboarding-form";
 import { SignedInAs } from "./signed-in-as";
 import { PendingInvites } from "./pending-invites";
@@ -13,7 +14,7 @@ export default function OnboardingPage() {
         <p className="mb-6 text-sm text-zinc-500">
           Everything in Thunder lives inside a workspace. Only its members can see its data.
         </p>
-        <Suspense fallback={<div className="mb-4 h-8" />}>
+        <Suspense fallback={<ThunderLoader variant="inline" logoSize={20} showProgress={false} showText={false} message="Checking your account" className="mb-4 h-8" />}>
           <SignedInAs />
         </Suspense>
         <Suspense fallback={null}>

@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
 import { workspaceVocab } from "@/lib/services/lists";
@@ -13,9 +13,9 @@ export default function EditInfluencerPage({ params }: PageProps<"/influencers/[
   return (
     <section className="space-y-4">
       <h1 className="text-2xl font-semibold">Edit influencer</h1>
-      <Suspense fallback={<p className="text-sm text-zinc-400">Loading…</p>}>
+      <ThunderLoadingBoundary>
         <EditForm params={params} />
-      </Suspense>
+      </ThunderLoadingBoundary>
     </section>
   );
 }

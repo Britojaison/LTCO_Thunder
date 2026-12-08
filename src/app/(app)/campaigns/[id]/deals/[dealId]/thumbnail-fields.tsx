@@ -1,5 +1,6 @@
 "use client";
 
+import { PendingButton } from "@/components/ui/pending-button";
 import { useActionState, useState, type MouseEvent } from "react";
 import { btnPrimary, btnSecondary, Field, inputCls } from "@/components/ui";
 import { httpsImageUrl, instagramPostLink } from "@/lib/reel-links";
@@ -51,7 +52,7 @@ export function ThumbnailFields({ creatorHandle, reelUrl, initialUrl, canRemove 
             <input name="thumbnailUrl" type="url" maxLength={2048} defaultValue={initialUrl} placeholder="https://…" className={inputCls} />
           </Field>
         </div>
-        <button type="button" className={btnSecondary} disabled={pending} onClick={findThumbnail}>{pending ? "Looking up…" : "Find on Instagram"}</button>
+        <PendingButton pending={pending} type="button" className={btnSecondary} onClick={findThumbnail}>Find on Instagram</PendingButton>
       </div>
       <Field label="Upload thumbnail" hint="PNG, JPG or WebP under 900 KB. An upload takes priority over a URL.">
         <input name="thumbnailFile" type="file" accept="image/png,image/jpeg,image/webp" className={inputCls}
@@ -74,7 +75,7 @@ export function EditThumbnailForm({ postId, url, creatorHandle, thumbnailUrl, ha
         <fieldset className="space-y-2" disabled={pending}>
           <ThumbnailFields key={JSON.stringify([thumbnailUrl, state])} reelUrl={url} creatorHandle={creatorHandle}
             initialUrl={(state.values?.thumbnailUrl as string | undefined) ?? thumbnailUrl} canRemove={hasThumbnail} />
-          <button className={btnPrimary}>{pending ? "Saving…" : "Save thumbnail"}</button>
+          <PendingButton pending={pending} className={btnPrimary}>Save thumbnail</PendingButton>
         </fieldset>
         {state.error && <p role="alert" className="text-sm text-red-700">{state.error}</p>}
         {state.ok && <p role="status" className="text-sm text-emerald-700">{state.ok}</p>}

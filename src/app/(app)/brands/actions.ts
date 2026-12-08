@@ -64,6 +64,11 @@ export async function saveBrandReportTemplateAction(id: string, template: BrandR
     revalidatePath(`/brands/${id}/report`);
     return { saved };
   } catch (e) {
-    return { error: message(e) };
+    const errMsg = message(e);
+    const missingMigration = e instanceof ServiceError && e.code === "validation" && e.message.includes("20261130000020");
+    if (!missingMigration) {
+      console.error("[saveBrandReportTemplateAction]", e);
+    }
+    return { error: errMsg, missingMigration };
   }
 }

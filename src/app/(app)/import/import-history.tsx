@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { PendingButton } from "@/components/ui/pending-button";
 import { Badge, btnDanger, btnSecondary, Card } from "@/components/ui";
 import { dateTimeIN } from "@/lib/format";
 import type { ImportJobItem, ImportRowResultItem } from "./types";
@@ -35,7 +36,8 @@ export function ImportHistory({
   onRefresh: () => Promise<void>;
 }) {
   const [selectedJob, setSelectedJob] = useState<{ job: ImportJobItem; rows: ImportRowResultItem[] } | null>(null);
-  const [loadingDetails, setLoadingDetails] = useState(false);
+  const [loadingJobId, setLoadingJobId] = useState<string | null>(null);
+  const [refreshing, startRefresh] = useTransition();
   const [busyJobId, setBusyJobId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok?: string; error?: string }>({});
 
@@ -48,7 +50,7 @@ export function ImportHistory({
   };
 
   async function viewDetails(jobId: string) {
-    setLoadingDetails(true);
+    setLoadingJobId(jobId);
     setFeedback({});
     try {
       const res = await fetch(`/api/imports/jobs/${jobId}`);
@@ -58,7 +60,7 @@ export function ImportHistory({
     } catch (err) {
       setFeedback({ error: err instanceof Error ? err.message : "Could not load details" });
     } finally {
-      setLoadingDetails(false);
+      setLoadingJobId(null);
     }
   }
 
@@ -89,9 +91,9 @@ export function ImportHistory({
     <Card
       title="Import History"
       actions={
-        <button type="button" onClick={onRefresh} className="text-xs font-medium text-[#f97316] hover:underline">
+        <PendingButton type="button" pending={refreshing} onClick={() => startRefresh(onRefresh)} className="text-xs font-medium text-[#f97316] hover:underline">
           Refresh
-        </button>
+        </PendingButton>
       }
     >
       {feedback.ok && (
@@ -144,14 +146,15 @@ export function ImportHistory({
                   </td>
                   <td className="p-2 text-right whitespace-nowrap">
                     <div className="inline-flex items-center gap-1.5">
-                      <button
+                      <PendingButton
                         type="button"
-                        disabled={loadingDetails}
+                        pending={loadingJobId === job.id}
+                        disabled={loadingJobId !== null}
                         onClick={() => viewDetails(job.id)}
                         className="rounded-lg border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
                       >
                         Details
-                      </button>
+                      </PendingButton>
                       <a
                         href={`/api/imports/jobs/${job.id}?download=all`}
                         className="rounded-lg border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
@@ -159,14 +162,14 @@ export function ImportHistory({
                         Report
                       </a>
                       {canRollback(job) && (
-                        <button
+                        <PendingButton
                           type="button"
-                          disabled={busyJobId === job.id}
+                          pending={busyJobId === job.id}
                           onClick={() => handleRollback(job.id)}
                           className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
                         >
-                          {busyJobId === job.id ? "Rolling back…" : "Rollback"}
-                        </button>
+                          Rollback
+                        </PendingButton>
                       )}
                     </div>
                   </td>
@@ -194,9 +197,9 @@ export function ImportHistory({
                   Download CSV Report
                 </a>
                 {canRollback(selectedJob.job) && (
-                  <button
+                  <PendingButton
                     type="button"
-                    disabled={busyJobId === selectedJob.job.id}
+                    pending={busyJobId === selectedJob.job.id}
                     onClick={async () => {
                       await handleRollback(selectedJob.job.id);
                       setSelectedJob(null);
@@ -204,7 +207,7 @@ export function ImportHistory({
                     className={btnDanger}
                   >
                     Rollback Import
-                  </button>
+                  </PendingButton>
                 )}
                 <button type="button" onClick={() => setSelectedJob(null)} className={btnSecondary}>
                   Close

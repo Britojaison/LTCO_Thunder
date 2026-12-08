@@ -1,5 +1,6 @@
 "use client";
 
+import { PendingButton } from "@/components/ui/pending-button";
 import { useActionState } from "react";
 import { registerAction, type RegisterState } from "./actions";
 import { btnPrimary, Field, inputCls } from "@/components/ui";
@@ -57,7 +58,7 @@ export function RegisterForm({ token, agency }: { token: string; agency: string 
         <input type="checkbox" name="consent" required className="mt-1" />
         <span>I agree that {agency} may store these details and contact me about brand collaborations. I can ask for my data to be deleted at any time.</span>
       </label>
-      <button disabled={pending} className={`${btnPrimary} w-full`}>{pending ? "Submitting…" : "Submit"}</button>
+      <PendingButton pending={pending} className={`${btnPrimary} w-full`}>Submit</PendingButton>
     </form>
   );
 }

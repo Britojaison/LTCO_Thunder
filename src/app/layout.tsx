@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { MotionShell } from "@/components/motion-shell";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -9,7 +10,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full overflow-x-clip antialiased">
-      <body className="min-h-full flex flex-col overflow-x-clip bg-transparent text-slate-900 antialiased">{children}</body>
+      <body className="min-h-full flex flex-col overflow-x-clip bg-transparent text-slate-900 antialiased">
+        <MotionShell>{children}</MotionShell>
+      </body>
     </html>
   );
 }

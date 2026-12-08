@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { localAuthPath } from "@/lib/invite-link";
 
 const PUBLIC_PATHS = ["/login", "/auth", "/register"];
 
@@ -31,19 +32,21 @@ export async function updateSession(request: NextRequest) {
   // Only redirect normal page visits. Form submissions (server actions) and other non-GET
   // requests must reach their route, or the browser gets an unexpected response.
   const isPageVisit = request.method === "GET" && !request.headers.has("next-action");
+  function redirectWithSession(url: URL) {
+    const redirect = NextResponse.redirect(url);
+    for (const cookie of response.cookies.getAll()) redirect.cookies.set(cookie);
+    return redirect;
+  }
 
   if (isPageVisit && !signedIn && !isPublic) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.searchParams.set("next", path);
-    return NextResponse.redirect(url);
+    return redirectWithSession(url);
   }
   if (isPageVisit && signedIn && path === "/login") {
-    const url = request.nextUrl.clone();
-    const next = request.nextUrl.searchParams.get("next");
-    url.pathname = next && next.startsWith("/") && !next.startsWith("//") ? next : "/influencers";
-    url.search = "";
-    return NextResponse.redirect(url);
+    const next = localAuthPath(request.nextUrl.searchParams.get("next"));
+    return redirectWithSession(new URL(next === "/" ? "/influencers" : next, request.url));
   }
   return response;
 }

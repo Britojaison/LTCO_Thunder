@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BrandReportWorkspace } from "@/app/(app)/brands/[id]/report/workspace";
 import { BrandReportDocument, type BrandReportData } from "@/components/report/brand-report-document";
+import { getReelPerformance, scopeBrandReport } from "@/components/report/report-presentation";
 import { REPORT_SECTIONS, brandReportTemplateSchema, defaultBrandReportTemplate, defaultCampaignReportContent } from "@/lib/services/brand-report-config";
 import { saveBrandReportTemplate } from "@/lib/services/brands";
 import { loadBrandReport } from "@/lib/services/brand-reports";
@@ -29,6 +30,7 @@ const data: BrandReportData = {
     { id: brandId, name: "Launch", status: "live", poc: "Ria", startDate: "2026-11-01", endDate: "2026-11-25", influencers: 1, costToClient: 5500 },
     { id: otherId, name: "Other campaign", status: "planning", poc: null, startDate: null, endDate: null, influencers: 0, costToClient: null },
   ],
+  influencers: [{ campaignId: brandId, creatorId: otherId, creatorName: "Sam Rao", handle: "sam.rao", costToClient: 5500 }],
   reels: [{
     id: "reel-1", campaignId: brandId, creatorId: otherId, creatorName: "Sam Rao", handle: "sam.rao",
     postedAt: "2026-11-02T19:00:00Z", reelUrl: "https://www.instagram.com/reel/test_1/",
@@ -61,6 +63,10 @@ describe("brand client reports", () => {
 
     const result = await loadBrandReport(db, "workspace-A", brandId, null);
     expect(result.campaigns[0]).toMatchObject({ name: "Launch", influencers: 2, costToClient: 8000 });
+    expect(result.influencers).toMatchObject([
+      { campaignId: brandId, creatorId: otherId, costToClient: 5500 },
+      { campaignId: brandId, creatorId: brandId, costToClient: 2500 },
+    ]);
     expect(result.reels).toHaveLength(1);
     expect(result.reels[0]).toMatchObject({ reelUrl: reel.url, metrics: { views: 1234 } });
     expect(queries.campaigns_thunder.eq).toHaveBeenCalledWith("brand_id", brandId);
@@ -71,15 +77,30 @@ describe("brand client reports", () => {
     expect(queries.report_post_metrics_thunder.order).toHaveBeenCalledWith("captured_at", { ascending: false, nullsFirst: false });
   });
 
-  it("stores report copy by campaign with a brand- and workspace-scoped save", async () => {
+  it("stores report copy by campaign and notes by creator with a brand- and workspace-scoped save", async () => {
     const query = { update: vi.fn(), eq: vi.fn(), is: vi.fn(), select: vi.fn(), maybeSingle: vi.fn().mockResolvedValue({ data: { id: brandId }, error: null }) };
     for (const method of [query.update, query.eq, query.is, query.select]) method.mockReturnValue(query);
     const db = { from: vi.fn().mockReturnValue(query) } as unknown as Db;
     const template = brandReportTemplateSchema.parse({
       campaignId: brandId,
       layout: "tabular",
-      reports: { [brandId]: { reportTitle: "Launch", sections: { kpiGrid: false } }, [otherId]: { summaryText: "Separate draft" } },
+      reports: {
+        [brandId]: {
+          reportTitle: "Launch",
+          selectedCampaignIds: [brandId],
+          excludedInfluencerIds: [otherId],
+          sections: { kpiGrid: false },
+          creatorNotesById: { [brandId]: "First creator", [otherId]: "Second creator" },
+        },
+        [otherId]: { summaryText: "Separate draft", selectedCampaignIds: [], creatorNotesById: { [otherId]: "Other campaign note" } },
+      },
     });
+    expect(template.layout).toBe("performance_deck");
+    expect(template.reports[brandId].creatorNotesById).toEqual({ [brandId]: "First creator", [otherId]: "Second creator" });
+    expect(template.reports[otherId].creatorNotesById).toEqual({ [otherId]: "Other campaign note" });
+    expect(template.reports[brandId].selectedCampaignIds).toEqual([brandId]);
+    expect(template.reports[brandId].excludedInfluencerIds).toEqual([otherId]);
+    expect(template.reports[otherId].selectedCampaignIds).toEqual([]);
     expect(await saveBrandReportTemplate(db, "workspace-A", brandId, template)).toEqual(template);
     expect(query.update).toHaveBeenCalledWith({ report_template: template });
     expect(query.eq.mock.calls).toEqual([["workspace_id", "workspace-A"], ["id", brandId]]);
@@ -98,7 +119,8 @@ describe("brand client reports", () => {
     });
     expect(previous.layout).toBe("performance_deck");
     expect(previous.campaignId).toBe(brandId);
-    expect(previous.reports[brandId]).toMatchObject({ summaryText: "Saved summary", creatorNotes: { [otherId]: "Saved note" }, sections: { kpiGrid: false } });
+    expect(previous.reports[brandId]).toMatchObject({ summaryText: "Saved summary", creatorNotesById: { [otherId]: "Saved note" }, sections: { kpiGrid: false } });
+    expect(previous.reports[brandId]).not.toHaveProperty("creatorNotes");
     expect(previous.reports[otherId].reportTitle).toBe("Earlier report");
     expect(previous.unassignedDraft?.summaryText).toBe("Brand note");
     expect(previous).not.toHaveProperty("theme");
@@ -106,19 +128,37 @@ describe("brand client reports", () => {
     expect(brandReportTemplateSchema.parse(previous)).toEqual(previous);
   });
 
-  it("restores the Template settings panel, removes Campaign dropdown, and renders color controls", () => {
+  it("shows the Performance deck heading above the three collapsible settings sections", () => {
     const html = renderToStaticMarkup(createElement(BrandReportWorkspace, {
-      brandId, data, initialTemplate: defaultBrandReportTemplate(), canSaveTemplate: true,
+      brandId, data, initialTemplate: brandReportTemplateSchema.parse({ layout: "tabular" }), canSaveTemplate: false,
     }));
-    for (const text of [
-      "Template settings", "Layout", "Primary color", "Secondary color", "Font color",
-      "Event label", "Report title", "Subtitle", "Campaign summary text",
-      "Sections", ...Object.values(REPORT_SECTIONS), "Highlights", "Next steps", "Creator notes", "Choose a creator",
-      "Save template", "Reset to default",
-    ]) expect(html).toContain(text);
+    const settings = html.match(/<aside[^>]*aria-label="Template settings"[^>]*>([\s\S]*?)<\/aside>/)?.[1] ?? "";
+    const sections = settings.split(/<details[^>]*class="rounded-lg border border-slate-200"[^>]*>/).slice(1);
+    expect(sections.map((section) => section.match(/^<summary[^>]*>([^<]*)<\/summary>/)?.[1]))
+      .toEqual(["Report layout", "Campaign report", "Matrix section"]);
+    const expectedFields = [
+      ["Primary color", "Secondary color", "Font color"],
+      ["Campaigns", "Influencers", "Select all", "Clear", "Event label", "Report title", "Subtitle", "Campaign summary text"],
+      ["Sections", ...Object.values(REPORT_SECTIONS), "Highlights", "Next steps"],
+    ];
+    sections.forEach((section, index) => {
+      for (const label of expectedFields[index]) expect(section).toContain(label);
+    });
+    expect(sections[2]).not.toMatch(/Creator notes|Choose a creator|<select/);
+    expect(settings).toMatch(/>Template settings<\/h2><h3 class="[^"]*\btext-center\b[^"]*">Performance deck<\/h3>/);
+    expect(sections[0]).not.toContain("<select");
+    expect(sections[1].match(/<details class="group\/criteria">/g)).toHaveLength(2);
+    expect(sections[1]).toMatch(/>Campaigns<span[^>]*aria-label="2 of 2 selected">\(2\/2\)<\/span>/);
+    expect(sections[1]).toMatch(/>Influencers<span[^>]*aria-label="1 of 1 selected">\(1\/1\)<\/span>/);
+    expect(sections[1]).toContain('aria-label="Apply campaigns"');
+    expect(sections[1]).toContain('aria-label="Apply influencers"');
+    expect(settings).not.toMatch(/Tabular|Apply database migration|Preview and export are available/);
+    expect(settings).toContain("Save template");
+    expect(settings).not.toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>)[\s\S])*?Save template/);
+    expect(settings).toContain("Reset to default");
     expect(html).not.toContain(">Campaign<");
     expect(html.match(/type="color"/g)).toHaveLength(3);
-    expect(html.match(/type="checkbox"/g)).toHaveLength(6);
+    expect(html.match(/type="checkbox"/g)).toHaveLength(9);
     expect(html.match(/>Add item</g)).toHaveLength(2);
     expect(html).toContain("Print / Save PDF");
     expect(html).toContain("Aggregated across 2 campaigns for Milky Mist");
@@ -132,9 +172,51 @@ describe("brand client reports", () => {
       canSaveTemplate: true,
     }));
     expect(scopedHtml).toContain("Scoped to Launch (Milky Mist)");
+    expect(scopedHtml).toMatch(/>Campaigns<span[^>]*aria-label="1 of 2 selected">\(1\/2\)<\/span>/);
     expect(scopedHtml).toContain("Launch Influencer Campaign");
-    expect(scopedHtml).not.toContain("Other campaign");
+    expect(scopedHtml).toMatch(/<input(?=[^>]*type="checkbox")(?![^>]*checked)[^>]*><span[^>]*>Other campaign<\/span>/);
     expect(scopedHtml).not.toMatch(/NUMBERS FROM|COST FIGURES|INFLUENCER DETAILS|Download PDF/);
+  });
+
+  it("scopes influencer choices, booking totals, reels, charts and creator notes to the selection", () => {
+    const extraCreator = "6767869a-0b47-4485-a6aa-bc9bb2a98da6";
+    const extended: BrandReportData = {
+      ...data,
+      influencers: [
+        ...data.influencers,
+        { campaignId: brandId, creatorId: extraCreator, creatorName: "No Reel", handle: "", costToClient: 2500 },
+        { campaignId: otherId, creatorId: otherId, creatorName: "Sam Rao", handle: "sam.rao", costToClient: 750 },
+        { campaignId: otherId, creatorId: brandId, creatorName: "Other Creator", handle: "other", costToClient: 500 },
+      ],
+      reels: [
+        ...data.reels,
+        { ...data.reels[0], id: "outside", campaignId: otherId, reelUrl: undefined, metrics: { views: 20_000 } },
+        { ...data.reels[0], id: "excluded", campaignId: otherId, creatorId: brandId, creatorName: "Other Creator", reelUrl: undefined, metrics: { views: 50_000 } },
+      ],
+    };
+    const { reportData, availableInfluencers } = scopeBrandReport(extended, [brandId], []);
+    expect(availableInfluencers.map(({ creatorId }) => creatorId)).toEqual([otherId, extraCreator]);
+    expect(reportData.campaigns).toMatchObject([{ id: brandId, influencers: 2, costToClient: 8000 }]);
+    expect(getReelPerformance(reportData).totals.views).toBe(1234);
+    expect(scopeBrandReport(extended, [brandId], [otherId]).reportData.campaigns)
+      .toMatchObject([{ influencers: 1, costToClient: 2500 }]);
+    expect(scopeBrandReport(extended, [], []).availableInfluencers).toEqual([]);
+
+    const html = renderToStaticMarkup(createElement(BrandReportWorkspace, {
+      brandId, data: extended, canSaveTemplate: true,
+      initialTemplate: brandReportTemplateSchema.parse({
+        overall: {
+          selectedCampaignIds: [otherId],
+          excludedInfluencerIds: [brandId],
+          creatorNotesById: { [otherId]: "Included note", [brandId]: "Excluded note" },
+        },
+      }),
+    }));
+    const preview = html.match(/<article aria-label="Client report preview">[\s\S]+/)?.[0] ?? "";
+    expect(preview).toContain("20,000");
+    expect(preview).toContain("Included note");
+    expect(preview.match(/data-view-progress/g)).toHaveLength(1);
+    expect(preview).not.toMatch(/50,000|1,234|Other Creator|Excluded note/);
   });
 
   it("uses the section controls without changing totals when view bars are turned off", () => {
@@ -159,7 +241,7 @@ describe("brand client reports", () => {
     };
     const html = renderToStaticMarkup(createElement(BrandReportDocument, {
       data: moreReels, campaign: data.campaigns[0],
-      content: { ...defaultCampaignReportContent(), highlights: ["Strong opening"], nextSteps: ["Test a shorter edit. Measure the change."], creatorNotes: { [otherId]: "Repeat this collaboration" } },
+      content: { ...defaultCampaignReportContent(), highlights: ["Strong opening"], nextSteps: ["Test a shorter edit. Measure the change."], creatorNotesById: { [otherId]: "Repeat this collaboration" } },
     }));
     const kpiSection = html.match(/<section data-report-section="kpis"[\s\S]*?<\/section>/)?.[0] ?? "";
     const kpiLabels = Array.from(kpiSection.matchAll(/<dt[^>]*>([^<]+)<\/dt>/g), (match) => match[1]);

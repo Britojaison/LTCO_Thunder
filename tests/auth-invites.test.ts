@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ServiceError } from "@/lib/services/errors";
+import { NextRequest } from "next/server";
 import { acceptInvite, createInvite, removeMember } from "@/lib/services/team";
 import type { Db } from "@/lib/supabase/server";
 
@@ -41,6 +42,7 @@ vi.mock("@/lib/services/team", async (importOriginal) => {
 });
 
 import { signUp } from "@/app/login/actions";
+import { GET as authCallback } from "@/app/auth/callback/route";
 
 const VALID_TOKEN = "a".repeat(32);
 
@@ -98,12 +100,12 @@ describe("signUp edge cases", () => {
     ).rejects.toThrow(`NEXT_REDIRECT:/invite/${VALID_TOKEN}`);
 
     expect(adminCreateUser).toHaveBeenCalledWith({
-      email: "Shreya@88GB.in",
+      email: "shreya@88gb.in",
       password: "strongpassword",
       email_confirm: true,
     });
     expect(authSignInWithPassword).toHaveBeenCalledWith({
-      email: "Shreya@88GB.in",
+      email: "shreya@88gb.in",
       password: "strongpassword",
     });
     expect(authSignUp).not.toHaveBeenCalled();
@@ -172,13 +174,12 @@ describe("signUp edge cases", () => {
     expect(res.message).toContain("Check your email");
   });
 
-  it("does not auto-confirm when invite is expired or already accepted", async () => {
+  it.each(["expired", "accepted"])("keeps %s invites from starting sign-up", async (status) => {
     inviteInfoMock.mockResolvedValue({
       workspace_name: "88GB",
       email: "shreya@88gb.in",
-      status: "expired",
+      status,
     });
-    authSignUp.mockResolvedValue({ data: { session: null }, error: null });
 
     const res = await signUp({}, makeForm({
       email: "shreya@88gb.in",
@@ -187,8 +188,19 @@ describe("signUp edge cases", () => {
     }));
 
     expect(adminCreateUser).not.toHaveBeenCalled();
-    expect(authSignUp).toHaveBeenCalledTimes(1);
-    expect(res.message).toContain("Check your email");
+    expect(authSignUp).not.toHaveBeenCalled();
+    expect(res.error).toContain(status === "expired" ? "expired" : "already accepted");
+  });
+
+  it("leaves an invitation available when the account was created but sign-in failed", async () => {
+    inviteInfoMock.mockResolvedValue({ workspace_name: "88GB", email: " SHREYA@88GB.in ", status: "open" });
+    adminCreateUser.mockResolvedValue({ error: null });
+    authSignInWithPassword.mockResolvedValue({ error: { message: "Sign-in failed" } });
+    const result = await signUp({}, makeForm({ email: " Shreya@88GB.in ", password: "strongpassword", next: `/invite/${VALID_TOKEN}` }));
+    expect(result.error).toBe("Sign-in failed");
+    expect(adminCreateUser).toHaveBeenCalledWith(expect.objectContaining({ email: "shreya@88gb.in" }));
+    expect(authSignUp).not.toHaveBeenCalled();
+    expect(redirectMock).not.toHaveBeenCalled();
   });
 
   it("sanitizes open-redirect next values like //evil.com to /onboarding", async () => {
@@ -212,6 +224,21 @@ describe("signUp edge cases", () => {
   });
 });
 
+it("preserves the invite through confirmation success or failure without calling acceptance", async () => {
+  const rpc = vi.fn();
+  const exchangeCodeForSession = vi.fn()
+    .mockResolvedValueOnce({ error: { message: "Expired code" } })
+    .mockResolvedValueOnce({ error: null });
+  createClientMock.mockResolvedValue({ auth: { exchangeCodeForSession }, rpc });
+  const next = `/invite/${VALID_TOKEN}`;
+  const request = () => new NextRequest(`https://app.thunder.test/auth/callback?${new URLSearchParams({ code: "test-code", next })}`);
+  const failure = new URL((await authCallback(request())).headers.get("location")!);
+  expect(failure.pathname).toBe("/login");
+  expect(failure.searchParams.get("next")).toBe(next);
+  expect((await authCallback(request())).headers.get("location")).toBe(`https://app.thunder.test${next}`);
+  expect(rpc).not.toHaveBeenCalled();
+});
+
 describe("team invite service edge cases", () => {
   function makeQuery(result: unknown) {
     const q = {
@@ -223,10 +250,11 @@ describe("team invite service edge cases", () => {
       ilike: vi.fn(),
       is: vi.fn(),
       order: vi.fn(),
+      limit: vi.fn(),
       maybeSingle: vi.fn().mockResolvedValue(result),
       single: vi.fn().mockResolvedValue(result),
     };
-    for (const fn of [q.select, q.insert, q.update, q.delete, q.eq, q.ilike, q.is, q.order]) {
+    for (const fn of [q.select, q.insert, q.update, q.delete, q.eq, q.ilike, q.is, q.order, q.limit]) {
       fn.mockReturnValue(q);
     }
     return q;
@@ -249,11 +277,7 @@ describe("team invite service edge cases", () => {
   it("refreshes expiry instead of duplicating an existing open invite", async () => {
     const membersQ = makeQuery({ data: null, error: null });
     const inviteSelectQ = makeQuery({ data: { id: "inv-1", token: "existing-tok" }, error: null });
-    const inviteUpdateQ = {
-      update: vi.fn(),
-      eq: vi.fn().mockResolvedValue({ error: null }),
-    };
-    inviteUpdateQ.update.mockReturnValue(inviteUpdateQ);
+    const inviteUpdateQ = makeQuery({ data: { token: "existing-tok" }, error: null });
 
     let inviteCalls = 0;
     const db = {
@@ -267,6 +291,7 @@ describe("team invite service edge cases", () => {
     const token = await createInvite(db, "ws-1", "user-1", "Shreya@88GB.in");
     expect(token).toBe("existing-tok");
     expect(inviteUpdateQ.update).toHaveBeenCalledTimes(1);
+    expect(inviteUpdateQ.is).toHaveBeenCalledWith("accepted_at", null);
   });
 
   it("creates a new invite and normalizes email to lowercase", async () => {
@@ -283,13 +308,14 @@ describe("team invite service edge cases", () => {
       }),
     } as unknown as Db;
 
-    const token = await createInvite(db, "ws-1", "user-1", "  Ibrahim@88GB.in ");
+    const token = await createInvite(db, "ws-1", "user-1", "  Ibrahim_Rao@88GB.in ");
     expect(token).toBe("new-tok-123");
     expect(inviteInsertQ.insert).toHaveBeenCalledWith({
       workspace_id: "ws-1",
-      email: "ibrahim@88gb.in",
+      email: "ibrahim_rao@88gb.in",
       invited_by: "user-1",
     });
+    expect(inviteSelectQ.ilike).toHaveBeenCalledWith("email", "ibrahim\\_rao@88gb.in");
   });
 
   it("returns null from inviteInfo for malformed tokens without calling RPC", async () => {
@@ -315,6 +341,18 @@ describe("team invite service edge cases", () => {
     await expect(acceptInvite(dbExpired, VALID_TOKEN)).rejects.toMatchObject({
       code: "not_found",
     });
+  });
+
+  it("normalizes case for read-only lookup and acceptance", async () => {
+    const { inviteInfo: realInviteInfo } = await vi.importActual<typeof import("@/lib/services/team")>("@/lib/services/team");
+    const rpc = vi.fn()
+      .mockResolvedValueOnce({ data: [{ workspace_name: "Agency", email: "member@agency.test", status: "joined" }], error: null })
+      .mockResolvedValueOnce({ data: "workspace-id", error: null });
+    const db = { rpc } as unknown as Db;
+    await expect(realInviteInfo(db, VALID_TOKEN.toUpperCase())).resolves.toMatchObject({ status: "joined" });
+    expect(rpc.mock.calls).toEqual([["invite_info_thunder", { p_token: VALID_TOKEN }]]);
+    await expect(acceptInvite(db, VALID_TOKEN.toUpperCase(), " Sam ")).resolves.toBe("workspace-id");
+    expect(rpc).toHaveBeenLastCalledWith("accept_invite_thunder", { p_token: VALID_TOKEN, p_full_name: "Sam" });
   });
 
   it("prevents removing yourself or the last member of a workspace", async () => {

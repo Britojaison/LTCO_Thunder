@@ -17,13 +17,17 @@ export async function POST(request: NextRequest) {
         autoCategorize?: boolean;
         allowCategoryOverwrite?: boolean;
         enrichmentRequired?: boolean;
+        excludedRowNumbers?: number[];
       };
     };
 
     const result = await prepareImportPreview(db, workspace.id, user.id, {
       rows: body.rows ?? [],
       mapping: body.mapping ?? {},
-      options: body.options,
+      options: {
+        ...body.options,
+        excludedRowNumbers: Array.isArray(body.options?.excludedRowNumbers) ? body.options.excludedRowNumbers : [],
+      },
     });
 
     return NextResponse.json(result);

@@ -58,6 +58,27 @@ describe("File parsing engine (CSV & Excel)", () => {
     expect(creatorsSheet.rows[0].Name).toBe("Sheet2User");
   });
 
+  it("recognizes Excel shortcode and linked-account variants as one influencer", () => {
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
+      ["Name", "IG Handle", "Reel Shortcode"],
+      ["  José   Rao ", "", "KnownCode9"],
+      ["Jose Rao", " @SAM ", "https://m.instagram.com/sam/reels/KnownCode9/?igsh=share"],
+      ["JOSE RAO", "sam", "https://instagr.am/p/SecondCode/"],
+    ]), "Creators");
+    const excel = parseExcelBuffer(new Uint8Array(XLSX.write(workbook, { type: "array", bookType: "xlsx" })));
+    const mapping = { Name: "name", "IG Handle": "handle", "Reel Shortcode": "sample_posts" } as const;
+    const { rows } = analyzeImportDataset(excel.rows, mapping, []);
+    expect(rows[0].normalized).toMatchObject({ name: "José Rao", sample_posts: ["https://www.instagram.com/p/KnownCode9/"] });
+    expect(rows[1].normalized.handle).toBe("sam");
+    expect(rows.slice(1).map((row) => [row.classification, row.duplicateOfRow])).toEqual([
+      ["duplicate_in_file", 1], ["duplicate_in_file", 1],
+    ]);
+    const existing = [{ id: "saved-sam", handle: "sam", name: "Sam" }] as ExistingInfluencerSnapshot[];
+    expect(analyzeImportDataset(excel.rows, mapping, existing).rows[0])
+      .toMatchObject({ classification: "existing", matchedInfluencerId: "saved-sam" });
+  });
+
   it("rejects spoofed .xlsx magic bytes and protects CSV exports from formula injection", () => {
     const fake = new TextEncoder().encode("not a real zip");
     expect(() => validateUploadedFileMeta("evil.xlsx", fake)).toThrow(/signature/i);

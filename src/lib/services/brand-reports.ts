@@ -17,6 +17,10 @@ export type BrandReportReel = {
   reelUrl?: string; thumbnailUrl?: string; postedAt: string | null; metrics: Metrics;
 };
 
+export type BrandReportInfluencer = {
+  campaignId: string; creatorId: string; creatorName: string; handle: string; costToClient: number | null;
+};
+
 type DealRow = {
   campaign_id: string; deal_id: string; influencer_id: string; influencer_name: string; influencer_handle: string;
   client_price: number | null;
@@ -87,17 +91,21 @@ export async function loadBrandReport(db: Db, workspaceId: string, brandId: stri
   ]);
 
   const urls = await signedUrls(db, [logoPath, ...content.map((row) => row.thumbnail_path)]).catch(() => ({} as Record<string, string>));
-  const campaignTotals = new Map<string, { creators: Set<string>; price: number | null }>();
+  const influencersByCampaign = new Map<string, Map<string, BrandReportInfluencer>>();
   const seenDeals = new Set<string>();
   const reels: BrandReportReel[] = [];
 
   for (const row of content) {
     if (!seenDeals.has(row.deal_id)) {
       seenDeals.add(row.deal_id);
-      const totals = campaignTotals.get(row.campaign_id) ?? { creators: new Set<string>(), price: null };
-      totals.creators.add(row.influencer_id);
-      if (row.client_price !== null) totals.price = (totals.price ?? 0) + Number(row.client_price);
-      campaignTotals.set(row.campaign_id, totals);
+      const influencers = influencersByCampaign.get(row.campaign_id) ?? new Map<string, BrandReportInfluencer>();
+      const influencer = influencers.get(row.influencer_id) ?? {
+        campaignId: row.campaign_id, creatorId: row.influencer_id, creatorName: row.influencer_name,
+        handle: row.influencer_handle, costToClient: null,
+      };
+      if (row.client_price !== null) influencer.costToClient = (influencer.costToClient ?? 0) + Number(row.client_price);
+      influencers.set(row.influencer_id, influencer);
+      influencersByCampaign.set(row.campaign_id, influencers);
     }
     if (row.post_id !== null) {
       const { views, likes, comments, shares, saves, reposts, reach } = row;
@@ -123,14 +131,19 @@ export async function loadBrandReport(db: Db, workspaceId: string, brandId: stri
   }
 
   const campaigns: BrandReportCampaign[] = campaignRows.map((row) => {
-    const totals = campaignTotals.get(row.id);
+    const influencers = influencersByCampaign.get(row.id);
+    let costToClient: number | null = null;
+    for (const influencer of influencers?.values() ?? []) {
+      if (influencer.costToClient !== null) costToClient = (costToClient ?? 0) + influencer.costToClient;
+    }
     const relation = row.poc as unknown as Member | Member[] | null;
     return {
       id: row.id, name: row.name, status: row.status,
       poc: memberName(Array.isArray(relation) ? relation[0] : relation),
       startDate: row.start_date, endDate: row.end_date,
-      influencers: totals?.creators.size ?? 0, costToClient: totals?.price ?? null,
+      influencers: influencers?.size ?? 0, costToClient,
     };
   });
-  return { campaigns, reels, logoUrl: logoPath ? urls[logoPath] : undefined };
+  const influencers = [...influencersByCampaign.values()].flatMap((byId) => [...byId.values()]);
+  return { campaigns, reels, influencers, logoUrl: logoPath ? urls[logoPath] : undefined };
 }

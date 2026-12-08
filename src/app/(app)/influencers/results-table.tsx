@@ -1,5 +1,6 @@
 "use client";
 
+import { PendingButton } from "@/components/ui/pending-button";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import type { SearchRow } from "@/lib/services/influencers";
@@ -36,8 +37,8 @@ export function ResultsTable({ rows, campaigns, rateFormat }: { rows: SearchRow[
             <select aria-label="Campaign" value={campaignId} onChange={(e) => setCampaignId(e.target.value)} className={`${inputCls} sm:w-auto sm:max-w-80`}>
               {campaigns.map((c) => <option key={c.id} value={c.id}>{c.brand ? `${c.brand} · ` : ""}{c.name}</option>)}
             </select>
-            <button
-              disabled={!selected.size || pending}
+            <PendingButton pending={pending}
+              disabled={!selected.size}
               className={btnPrimary}
               onClick={() =>
                 start(async () => {
@@ -47,8 +48,8 @@ export function ResultsTable({ rows, campaigns, rateFormat }: { rows: SearchRow[
                 })
               }
             >
-              <span aria-hidden="true" className="mr-2 text-lg leading-none">+</span>{pending ? "Adding…" : "Add to campaign"}
-            </button>
+              <span aria-hidden="true" className="mr-2 text-lg leading-none">+</span>Add to campaign
+            </PendingButton>
           </>
         ) : (
           <span className="text-slate-500">Create a campaign to add influencers to it.</span>

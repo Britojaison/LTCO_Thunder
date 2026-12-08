@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { registrationFormInfo } from "@/lib/services/workspaces";
@@ -10,9 +10,9 @@ export default function RegisterPage({ params }: PageProps<"/register/[token]">)
   return (
     <main className="bg-thunder-mesh flex flex-1 justify-center p-4 sm:p-8">
       <div className="glass-card w-full max-w-xl p-6">
-        <Suspense fallback={<p className="text-sm text-zinc-400">Loading…</p>}>
+        <ThunderLoadingBoundary className="min-h-48">
           <Form params={params} />
-        </Suspense>
+        </ThunderLoadingBoundary>
       </div>
     </main>
   );

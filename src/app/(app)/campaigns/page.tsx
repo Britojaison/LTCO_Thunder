@@ -1,5 +1,6 @@
-import Link from "next/link";
 import { Suspense } from "react";
+import { StagePending, ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
+import Link from "next/link";
 import { requireWorkspace } from "@/lib/auth";
 import { listCampaigns, pipelineMix, memberName } from "@/lib/services/campaigns";
 import { listMembers } from "@/lib/services/team";
@@ -43,28 +44,72 @@ export default function CampaignsPage({ searchParams }: PageProps<"/campaigns">)
           </div>
         </div>
       </GlassEntrance>
-      <Suspense fallback={<p className="text-sm text-zinc-400">Loading…</p>}><List searchParams={searchParams} /></Suspense>
+      <ThunderLoadingBoundary message="Checking workspace...">
+        <CampaignsGate searchParams={searchParams} />
+      </ThunderLoadingBoundary>
     </section>
   );
 }
 
-async function List({ searchParams }: { searchParams: PageProps<"/campaigns">["searchParams"] }) {
-  const sp = await searchParams;
+async function CampaignsGate({ searchParams }: { searchParams: PageProps<"/campaigns">["searchParams"] }) {
+  const [sp, auth] = await Promise.all([searchParams, requireWorkspace()]);
+  return (
+    <Suspense fallback={<StagePending value={45} label="Loading campaigns..." />}>
+      <CampaignsPrimary sp={sp} auth={auth} />
+    </Suspense>
+  );
+}
+
+async function CampaignsPrimary({
+  sp,
+  auth,
+}: {
+  sp: Awaited<PageProps<"/campaigns">["searchParams"]>;
+  auth: Awaited<ReturnType<typeof requireWorkspace>>;
+}) {
+  const { db, workspace, user } = auth;
   const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
   const status = str("status"), poc = str("poc"), view = str("view") === "table" ? "table" : "cards";
-  const { db, workspace, user } = await requireWorkspace();
   const mine = sp.due !== "all";
   const [records, dueAll, team] = await Promise.all([
-    listCampaigns(db, workspace.id, { status: status === "pending_closure" ? "live" : status, pocId: poc === "me" ? user.id : poc }),
-    listDueSnapshots(db, workspace.id),
+    listCampaigns(db, workspace.id, { status: status === "pending_closure" ? "live" : status, pocId: poc === "me" ? user.id : poc }).catch(() => []),
+    listDueSnapshots(db, workspace.id).catch(() => []),
     listMembers(db, workspace.id),
   ]);
+
+  return (
+    <Suspense fallback={<StagePending value={80} label="Loading campaign metrics..." />}>
+      <List auth={auth} status={status} poc={poc} view={view} mine={mine} records={records} dueAll={dueAll} team={team} />
+    </Suspense>
+  );
+}
+
+async function List({
+  auth,
+  status,
+  poc,
+  view,
+  mine,
+  records,
+  dueAll,
+  team,
+}: {
+  auth: Awaited<ReturnType<typeof requireWorkspace>>;
+  status: string;
+  poc: string;
+  view: "cards" | "table";
+  mine: boolean;
+  records: Awaited<ReturnType<typeof listCampaigns>>;
+  dueAll: Awaited<ReturnType<typeof listDueSnapshots>>;
+  team: Awaited<ReturnType<typeof listMembers>>;
+}) {
+  const { db, workspace, user } = auth;
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   const sectionOf = (c: (typeof records)[number]) => isCampaignAwaitingClosure(c.status, c.end_date, today) ? "pending_closure" : c.status;
   const campaigns = status === "live" || status === "pending_closure" ? records.filter((c) => sectionOf(c) === status) : records;
   const [mix, logos] = await Promise.all([
-    pipelineMix(db, workspace.id, campaigns.map((c) => c.id)),
-    signedUrls(db, [...new Set(campaigns.map((c) => c.brand_logo).filter(Boolean))] as string[]),
+    pipelineMix(db, workspace.id, campaigns.map((c) => c.id)).catch(() => new Map()),
+    signedUrls(db, [...new Set(campaigns.map((c) => c.brand_logo).filter(Boolean))] as string[]).catch(() => ({} as Record<string, string>)),
   ]);
   const due = mine ? dueAll.filter((d) => d.owner_id === user.id) : dueAll;
   const dueBy = new Map<string, number>();
