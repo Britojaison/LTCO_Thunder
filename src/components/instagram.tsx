@@ -71,8 +71,19 @@ export function RefreshProfileButton({ id }: { id: string }) {
 }
 
 /** Deal page or campaign performance: pull likes and comments for posts. */
-export function RefreshPostsButton({ dealId, campaignId, label = "Refresh likes, comments & views" }: { dealId?: string; campaignId?: string; label?: string }) {
+export function RefreshPostsButton({
+  dealId,
+  campaignId,
+  label = "Refresh likes, comments & views",
+  compact = false,
+}: {
+  dealId?: string;
+  campaignId?: string;
+  label?: string;
+  compact?: boolean;
+}) {
   const [pending, start] = useTransition();
+  const [hovered, setHovered] = useState(false);
   const [msg, setMsg] = useState<{ ok?: string; error?: string; detail?: string[] }>({});
   const run = () => start(async () => {
     const r = await refreshPostsIgAction({ dealId, campaignId });
@@ -90,12 +101,32 @@ export function RefreshPostsButton({ dealId, campaignId, label = "Refresh likes,
       detail,
     });
   });
+  const hasMessage = Boolean(msg.ok || msg.error || (msg.detail && msg.detail.length > 0));
   return (
-    <div className="space-y-1">
-      <PendingButton pending={pending} type="button" onClick={run} className={btnSecondary}>{label}</PendingButton>
-      {(msg.ok || msg.error) && <p className={`text-xs ${msg.error ? "text-red-600" : "text-emerald-700"}`}>{msg.error ?? msg.ok}</p>}
-      {msg.detail && msg.detail.length > 0 && (
-        <ul className="list-disc pl-4 text-xs text-amber-700">{msg.detail.slice(0, 6).map((d) => <li key={d} className="break-all">{d}</li>)}</ul>
+    <div
+      onMouseEnter={compact ? () => setHovered(true) : undefined}
+      onMouseLeave={compact ? () => setHovered(false) : undefined}
+      className={compact ? "relative inline-flex" : "space-y-1"}
+    >
+      <PendingButton pending={pending} type="button" onClick={run} className={btnSecondary}>
+        {label}
+      </PendingButton>
+      {hasMessage && (!compact || hovered) && (
+        <div
+          role={msg.error ? "alert" : "status"}
+          className={
+            compact
+              ? "glass-card pointer-events-none absolute left-0 top-full z-20 mt-2 w-80 space-y-1.5 bg-[#121117]/95 p-3"
+              : "space-y-1"
+          }
+        >
+          {(msg.ok || msg.error) && (
+            <p className={`text-xs ${msg.error ? "text-red-400" : "text-emerald-400"}`}>{msg.error ?? msg.ok}</p>
+          )}
+          {msg.detail && msg.detail.length > 0 && (
+            <ul className="list-disc pl-4 text-xs text-amber-400">{msg.detail.slice(0, 6).map((d) => <li key={d} className="break-all">{d}</li>)}</ul>
+          )}
+        </div>
       )}
     </div>
   );
