@@ -56,8 +56,13 @@ export function Input(props: ComponentProps<"input">) {
 }
 
 export function FitScore({ score }: { score: number | string | null }) {
-  if (score === null || score === undefined) return <span className="text-xs text-slate-500">–</span>;
+  if (score === null || score === undefined) return <span className="text-xs text-zinc-500">–</span>;
   const n = Number(score);
-  const tone = n >= 70 ? "bg-emerald-100 text-emerald-800" : n >= 45 ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600";
-  return <span className={`inline-flex w-10 justify-center rounded-full py-0.5 text-xs font-semibold ${tone}`}>{n}</span>;
+  const tone =
+    n >= 70
+      ? "border border-emerald-500/25 bg-emerald-500/15 text-emerald-300"
+      : n >= 45
+        ? "border border-amber-500/25 bg-amber-500/15 text-amber-300"
+        : "border border-white/15 bg-white/10 text-zinc-200";
+  return <span className={`inline-flex w-10 items-center justify-center rounded-full py-0.5 text-xs font-medium tabular-nums ${tone}`}>{n}</span>;
 }

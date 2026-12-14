@@ -8,18 +8,41 @@ import { btnPrimary, btnSecondary, inputCls } from "@/components/ui";
 import { InstagramFill } from "@/components/instagram";
 
 /** Add a brand-new (or existing) influencer to this campaign without leaving it. */
-export function QuickAdd({ campaignId, defaultOpen = false, defaultHandle = "", products = [] }: { campaignId: string; defaultOpen?: boolean; defaultHandle?: string; products?: string[] }) {
-  const [open, setOpen] = useState(defaultOpen);
+export function QuickAdd({
+  campaignId,
+  defaultOpen = false,
+  defaultHandle = "",
+  products = [],
+  open: controlledOpen,
+  onOpenChange,
+  hideTrigger = false,
+}: {
+  campaignId: string;
+  defaultOpen?: boolean;
+  defaultHandle?: string;
+  products?: string[];
+  open?: boolean;
+  onOpenChange?: (next: boolean) => void;
+  hideTrigger?: boolean;
+}) {
+  const [internalOpen, setInternalOpen] = useState(defaultOpen);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = (next: boolean) => {
+    setInternalOpen(next);
+    onOpenChange?.(next);
+  };
   const [state, action, pending] = useActionState<QuickAddState, FormData>(quickAddAction.bind(null, campaignId), {});
   const v = state.values ?? (state.result ? {} : { handle: defaultHandle });
   const s = (k: string) => (v[k] as string | undefined) ?? "";
 
-  if (!open)
+  if (!open) {
+    if (hideTrigger) return null;
     return (
       <button type="button" onClick={() => setOpen(true)} className={btnSecondary}>
         Quick add new influencer
       </button>
     );
+  }
 
   const r = state.result;
   return (
