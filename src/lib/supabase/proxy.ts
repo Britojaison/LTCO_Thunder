@@ -24,9 +24,9 @@ export async function updateSession(request: NextRequest) {
     },
   );
 
-  // Optimistic check only. Every data read and server action re-checks the user (see lib/auth.ts).
-  const { data } = await supabase.auth.getClaims();
-  const signedIn = Boolean(data?.claims?.sub);
+  // Verify the session with Supabase Auth so expired/revoked tokens don't bounce between /campaigns and /login.
+  const { data, error } = await supabase.auth.getUser();
+  const signedIn = Boolean(!error && data.user);
   const path = request.nextUrl.pathname;
   const isPublic = PUBLIC_PATHS.some((p) => path === p || path.startsWith(p + "/"));
   // Only redirect normal page visits. Form submissions (server actions) and other non-GET

@@ -214,7 +214,7 @@ export function ImportHistory({
                 </button>
               </div>
             </div>
-            <div className="overflow-y-auto p-5">
+            <div className="overflow-x-auto overflow-y-auto p-5">
               <table className="w-full text-sm">
                 <thead className="border-b border-[#e5e7eb] text-left text-xs font-medium text-slate-500">
                   <tr>

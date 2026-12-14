@@ -5,8 +5,9 @@ import { ThunderLoader } from "@/components/ui/thunder-loader";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { CountryCode } from "libphonenumber-js";
-import { Badge, btnDanger, btnPrimary, btnSecondary, Card, Field, inputCls } from "@/components/ui";
+import { Badge, btnPrimary, btnSecondary, Card, Field, inputCls } from "@/components/ui";
 import { THUNDER_FIELDS, type ThunderFieldGroup } from "@/lib/import/fields";
+import { friendlyValidationMessage } from "@/lib/import/friendly-messages";
 import { extractInstagramMediaUrl } from "@/lib/import/cleaner";
 import { buildCsvDocument } from "@/lib/import/parser";
 import { parseBulkSocialUrls } from "@/lib/import/url-importer";
@@ -57,94 +58,6 @@ const CLASSIFICATION_BADGE: Record<PreviewStatus, { label: string; tone: "green"
 };
 
 const PAGE_SIZE = 25;
-
-function friendlyValidationMessage(message: string): string {
-  const quoted = message.match(/"([^"]+)"/)?.[1];
-
-  if (message.startsWith("Missing social identifier:")) {
-    return "Add an Instagram handle or link (or a YouTube, Facebook, or other social link) for this creator.";
-  }
-  if (message.startsWith("Influencer name is required")) {
-    return "Add the creator's name (or an Instagram/YouTube handle) so we know who this profile belongs to.";
-  }
-  if (message.startsWith("Invalid numeric count")) {
-    return `Unusual number format${quoted ? ` ("${quoted}")` : ""} — use a plain number or shorthand like 10K or 1.5L.`;
-  }
-  if (message.startsWith("Count must be a non-negative number")) {
-    return `Numbers like followers or views can't be negative${quoted ? ` ("${quoted}")` : ""}.`;
-  }
-  if (message.startsWith("Invalid price")) {
-    return `Unusual price format${quoted ? ` ("${quoted}")` : ""} — enter an amount like ₹15,000 or 15K.`;
-  }
-  if (message.startsWith("Engagement rate must be between 0% and 100%")) {
-    return `Engagement rate should be between 0% and 100%${quoted ? ` ("${quoted}")` : ""}.`;
-  }
-  if (message.startsWith("Invalid email format")) {
-    return `Check this email address${quoted ? ` ("${quoted}")` : ""} — it doesn't look complete.`;
-  }
-  if (message.includes("scientific notation")) {
-    return `This phone number${quoted ? ` ("${quoted}")` : ""} looks cut off by spreadsheet formatting — re-enter the full number.`;
-  }
-  if (message.startsWith("Invalid phone number")) {
-    return `Check this phone number${quoted ? ` ("${quoted}")` : ""} — include a valid 10-digit number or country code.`;
-  }
-  if (message.startsWith("Invalid yes/no value")) {
-    return `Enter Yes or No here${quoted ? ` (got "${quoted}")` : ""}.`;
-  }
-  if (message.startsWith("Unsupported gender value")) {
-    return `Unrecognized gender value${quoted ? ` ("${quoted}")` : ""} — try Male, Female, Non-binary, or leave blank.`;
-  }
-  if (message.startsWith("Skipped unrecognized sample post link")) {
-    return `Unusual sample post link${quoted ? ` ("${quoted}")` : ""} — it couldn't be recognized and was skipped.`;
-  }
-  if (message.startsWith("Skipped unrecognized social profile")) {
-    return `Unusual social link${quoted ? ` ("${quoted}")` : ""} — it couldn't be recognized and was skipped.`;
-  }
-  if (message.includes("Post, reel, or story URLs cannot be used as a profile")) {
-    return "That's a post or reel link rather than a profile link — add it under sample posts or enter their @username.";
-  }
-  if (message.startsWith("Invalid Instagram username")) {
-    return `Check this Instagram username${quoted ? ` ("${quoted}")` : ""} — remove spaces or unsupported characters.`;
-  }
-  if (message.startsWith("Invalid Instagram URL") || message.startsWith("URL is not an Instagram profile") || message.startsWith("Instagram URL is missing")) {
-    return "Check this Instagram link — paste the creator's profile URL or @username.";
-  }
-  if (message.startsWith("Invalid YouTube") || message.startsWith("Not a YouTube") || message.startsWith("Video or Shorts") || message.startsWith("YouTube URL")) {
-    return "Check this YouTube link — paste the creator's channel URL rather than a single video link.";
-  }
-  if (message.startsWith("Invalid Facebook") || message.startsWith("Not a Facebook") || message.startsWith("Post/reel") || message.startsWith("Facebook URL")) {
-    return "Check this Facebook link — paste the creator's profile or page URL.";
-  }
-  if (message.startsWith("No social handle or URL provided")) {
-    return "No social link or @username was found — saved for review so you can add it later.";
-  }
-  if (message.startsWith("Name was blank — defaulted to Instagram handle")) {
-    return "Creator name was blank, so we used their Instagram @username for now.";
-  }
-  if (message.startsWith("Name was blank — defaulted to YouTube handle")) {
-    return "Creator name was blank, so we used their YouTube handle for now.";
-  }
-  if (message.startsWith("Name was blank — defaulted from Reel/Post link")) {
-    return "Creator name was blank, so we labeled it from the post link — update their name & @username later.";
-  }
-  if (message.includes("saved under sample posts — add @username later")) {
-    return "Saved the post link as a sample post — add their @username later to link it to a profile.";
-  }
-  if (message === "Matched an existing influencer by account or media link.") {
-    return "Matches an existing creator profile already in Thunder.";
-  }
-  if (message === "Matched an existing influencer through a linked row in the file.") {
-    return "Matches an existing creator profile in Thunder (via another row in this file).";
-  }
-  if (message.startsWith("Shares an account or media link with row ")) {
-    return message.replace("Shares an account or media link with row ", "Matches the same creator as row ");
-  }
-  if (message.startsWith("These grouped rows match different existing influencers")) {
-    return "This row and a linked row match two different existing creators — check the handles or links.";
-  }
-
-  return message;
-}
 
 export function ImportWizard({
   initialTemplates,
@@ -514,9 +427,11 @@ export function ImportWizard({
       else if (r.classification === "invalid") invalidCount++;
       else if (r.classification === "requires_review") requiresReviewCount++;
 
-      if (!r.excluded && r.classification !== "invalid" && r.classification !== "duplicate_in_file" &&
-        (r.classification !== "potential_duplicate" || confirmedMatches[r.rowNumber] === "" ||
-          confirmedMatches[r.rowNumber] === r.matchedInfluencerId)) {
+      if (!r.excluded &&
+        r.classification !== "invalid" &&
+        r.classification !== "existing" &&
+        r.classification !== "duplicate_in_file" &&
+        (r.classification !== "potential_duplicate" || confirmedMatches[r.rowNumber] === "")) {
         readyToImportCount++;
       }
     }
@@ -598,7 +513,26 @@ export function ImportWizard({
     setIdempotencyKey(crypto.randomUUID());
   }
 
+  function showDuplicateNotice(text: string) {
+    if (duplicateNoticeTimerRef.current) {
+      clearTimeout(duplicateNoticeTimerRef.current);
+      duplicateNoticeTimerRef.current = null;
+    }
+    setDuplicateSkipNotice(text);
+    duplicateNoticeTimerRef.current = setTimeout(() => {
+      setDuplicateSkipNotice(null);
+      duplicateNoticeTimerRef.current = null;
+    }, 5000);
+  }
+
   function handleContinueToConfirm() {
+    if (readyToImportCount === 0) {
+      showDuplicateNotice(
+        "All valid creators in this file already exist in Thunder — no new profiles need to be imported.",
+      );
+      return;
+    }
+
     const duplicateRowNumbers = remainingDuplicateRows.map((row) => row.rowNumber);
     const nextExcluded = new Set(excludedRows);
     for (const rowNumber of duplicateRowNumbers) {
@@ -609,20 +543,15 @@ export function ImportWizard({
     }
     setDuplicateStrategy("skip");
 
-    if (duplicateNoticeTimerRef.current) {
-      clearTimeout(duplicateNoticeTimerRef.current);
-      duplicateNoticeTimerRef.current = null;
-    }
-
     if (duplicateCount > 0) {
-      setDuplicateSkipNotice(
+      showDuplicateNotice(
         `${duplicateCount} duplicate ${duplicateCount === 1 ? "row was" : "rows were"} skipped to protect existing profiles.`,
       );
-      duplicateNoticeTimerRef.current = setTimeout(() => {
-        setDuplicateSkipNotice(null);
-        duplicateNoticeTimerRef.current = null;
-      }, 5000);
     } else {
+      if (duplicateNoticeTimerRef.current) {
+        clearTimeout(duplicateNoticeTimerRef.current);
+        duplicateNoticeTimerRef.current = null;
+      }
       setDuplicateSkipNotice(null);
     }
 
@@ -1628,6 +1557,10 @@ export function ImportWizard({
                             <p className="mt-1.5 text-zinc-500">Excluded from this import</p>
                           ) : row.classification === "new" ? (
                             <p className="mt-1.5 text-emerald-700/80">Ready to import</p>
+                          ) : row.classification === "existing" ||
+                            row.classification === "duplicate_in_file" ||
+                            row.classification === "potential_duplicate" ? (
+                            <p className="mt-1.5 text-amber-800">Matches an existing creator — will be skipped automatically.</p>
                           ) : null}
                         </td>
                         <td className="p-2 align-top text-right whitespace-nowrap">
@@ -1839,7 +1772,7 @@ export function ImportWizard({
                           </button>
                         </div>
                       </div>
-                      {row.matchReason && <p className="mb-2 text-xs text-amber-800">{row.matchReason}</p>}
+                      {row.matchReason && <p className="mb-2 text-xs text-amber-800">{friendlyValidationMessage(row.matchReason)}</p>}
                       {row.comparisons.length > 0 && (
                         <table className="w-full text-xs">
                           <thead className="border-b border-zinc-200 text-left text-zinc-500">
@@ -1892,23 +1825,21 @@ export function ImportWizard({
          ───────────────────────────────────────────────────────── */}
       {step === 5 && summary && parseData && (
         <Card title="Step 5 · Confirm Import">
-          <div className="rounded-xl border border-orange-200 bg-orange-50/70 px-4 py-3 text-sm text-zinc-800">
-            No influencer records have been created or updated yet. Review the import plan below and click{" "}
-            <strong>Confirm Import</strong> to commit changes to Thunder.
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-[#F4F4F5]">
+            <strong className="font-semibold text-amber-300">Ready to import:</strong>{" "}
+            Nothing has been added to Thunder yet. Click <strong>Confirm Import</strong> to add these influencers.
           </div>
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-[#eceef2] p-3">
-              <div className="text-xs text-zinc-500">Source</div>
-              <div className="mt-1 text-sm font-semibold text-zinc-900">{parseData.fileName}</div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-[#27272A] bg-[#141418]/80 p-4">
+              <div className="text-xs font-medium text-[#A1A1AA]">File</div>
+              <div className="mt-1.5 truncate text-base font-semibold text-[#F4F4F5]" title={parseData.fileName}>
+                {parseData.fileName}
+              </div>
             </div>
-            <div className="rounded-xl border border-[#eceef2] p-3">
-              <div className="text-xs text-zinc-500">Duplicate Handling</div>
-              <div className="mt-1 text-sm font-semibold text-zinc-900">{cap(duplicateStrategy)} existing</div>
-            </div>
-            <div className="rounded-xl border border-[#eceef2] p-3">
-              <div className="text-xs text-zinc-500">New to Create</div>
-              <div className="mt-1 text-sm font-semibold text-emerald-700">
+            <div className="rounded-xl border border-[#27272A] bg-[#141418]/80 p-4">
+              <div className="text-xs font-medium text-[#A1A1AA]">New Influencers to Add</div>
+              <div className="mt-1 text-2xl font-bold tabular-nums text-[#4ADE80]">
                 {
                   analyzedRows.filter(
                     (r) =>
@@ -1921,39 +1852,49 @@ export function ImportWizard({
                 }
               </div>
             </div>
-            <div className="rounded-xl border border-[#eceef2] p-3">
-              <div className="text-xs text-zinc-500">Existing & Linked ({duplicateStrategy})</div>
-              <div className="mt-1 text-sm font-semibold text-amber-700">
-                {
-                  analyzedRows.filter(
-                    (r) =>
-                      !r.excluded &&
-                      (r.classification === "existing" ||
-                        (r.classification === "potential_duplicate" &&
-                          Boolean(r.matchedInfluencerId && confirmedMatches[r.rowNumber] === r.matchedInfluencerId))),
-                  ).length
-                }
-              </div>
+            <div className="rounded-xl border border-[#27272A] bg-[#141418]/80 p-4">
+              <div className="text-xs font-medium text-[#A1A1AA]">Duplicates Found</div>
+              <div className="mt-1 text-2xl font-bold tabular-nums text-[#F4F4F5]">{duplicateCount}</div>
+              <p className="mt-1 text-xs text-[#A1A1AA]">Skipped automatically (already in Thunder)</p>
             </div>
           </div>
 
-          {linkedWarningCount > 0 && <p className="mt-3 text-xs text-amber-800">
-            Included Reel/Post warnings are handled together with their matching rows.
-          </p>}
-          {pendingDuplicateCount > 0 && <p className="mt-3 text-xs text-amber-800">
-            Pending duplicate review: {pendingDuplicateCount} {pendingDuplicateCount === 1 ? "row will" : "rows will"} be skipped.
-          </p>}
+          {linkedWarningCount > 0 && (
+            <p className="mt-3 text-xs text-amber-300">
+              Included sample post notes are saved together with their matching creator rows.
+            </p>
+          )}
+          {pendingDuplicateCount > 0 && (
+            <p className="mt-3 text-xs text-amber-300">
+              {pendingDuplicateCount} {pendingDuplicateCount === 1 ? "duplicate row" : "duplicate rows"} will be skipped automatically.
+            </p>
+          )}
 
-          <div className="mt-4 flex flex-wrap justify-between gap-2 border-t border-zinc-100 pt-4">
-            <div className="flex gap-2">
-              <button type="button" disabled={busy} onClick={() => setStep(4)} className={btnSecondary}>Back</button>
-              <button type="button" disabled={busy} onClick={resetWizard} className={btnDanger}>Cancel</button>
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[#27272A] pt-5">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setStep(3)}
+                className="rounded-full border border-[#3F3F46] bg-[#1F2026] px-4 py-2 text-sm font-medium text-[#F4F4F5] transition hover:border-[#52525B] hover:bg-[#27272F] disabled:opacity-50"
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={resetWizard}
+                className="rounded-full border border-red-500/40 bg-red-500/10 px-4 py-2 text-sm font-medium text-red-300 transition hover:bg-red-500/20 disabled:opacity-50"
+              >
+                Cancel
+              </button>
             </div>
-            <PendingButton pending={busy}
+            <PendingButton
+              pending={busy}
               type="button"
               disabled={isViewer}
               onClick={handleConfirmImport}
-              className={btnPrimary}
+              className="rounded-full bg-[#FA7929] px-6 py-2.5 text-sm font-semibold text-[#09090B] shadow-md transition hover:bg-[#fb8c47] disabled:opacity-50"
             >
               Confirm Import
             </PendingButton>

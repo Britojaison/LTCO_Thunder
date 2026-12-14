@@ -1,0 +1,192 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { requireWorkspaceForApi } from "@/lib/auth";
+import { apiErrorResponse } from "@/lib/import/api-response";
+import { normalizePrice } from "@/lib/import/cleaner";
+import type { ColumnMappingRecord } from "@/lib/import/mapper";
+import type { AnalyzedImportRow } from "@/lib/import/pipeline";
+import { createCampaign } from "@/lib/services/campaigns";
+import { listStages } from "@/lib/services/deals";
+import { ServiceError, fromDb } from "@/lib/services/errors";
+import { executeImportJob, prepareImportPreview } from "@/lib/services/imports";
+
+function extractRawField(raw: Record<string, string>, pattern: RegExp): string | null {
+  for (const [key, val] of Object.entries(raw)) {
+    if (pattern.test(key.trim()) && typeof val === "string" && val.trim()) {
+      return val.trim();
+    }
+  }
+  return null;
+}
+
+function parseDeliverablesFromCampaign(campaign: Record<string, unknown>) {
+  const formats = ["reel", "story", "carousel", "collab"] as const;
+  const list: { format: string; count: number }[] = [];
+  for (const format of formats) {
+    const raw = campaign[`deliv_${format}`];
+    const num = Number(raw);
+    if (Number.isFinite(num) && num > 0) {
+      list.push({ format, count: Math.min(1000, Math.round(num)) });
+    }
+  }
+  return list;
+}
+
+function buildDealExtras(row: AnalyzedImportRow, defaultDeliverables: { format: string; count: number }[]) {
+  const rawClientPrice = extractRawField(row.raw, /^(client[_\s]?price|client[_\s]?fee|client[_\s]?budget|budget)$/i);
+  const rawPayout = extractRawField(row.raw, /^(payout|creator[_\s]?fee|creator[_\s]?payout|fee|cost)$/i);
+  const rawProduct = extractRawField(row.raw, /^product$/i);
+
+  const clientPrice = rawClientPrice ? normalizePrice(rawClientPrice, row.normalized.rate_currency).amount : null;
+  const payout = rawPayout
+    ? normalizePrice(rawPayout, row.normalized.rate_currency).amount
+    : row.normalized.rate_reel ??
+      row.normalized.rate_collab ??
+      row.normalized.rate_carousel ??
+      row.normalized.rate_story ??
+      null;
+
+  return {
+    client_price: clientPrice,
+    payout,
+    product: rawProduct ? rawProduct.slice(0, 120) : null,
+    deliverables: defaultDeliverables,
+  };
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const { db, workspace, user } = await requireWorkspaceForApi();
+    const body = (await request.json().catch(() => ({}))) as {
+      campaign?: Record<string, unknown>;
+      rows?: Record<string, string>[];
+      mapping?: ColumnMappingRecord;
+      sourceType?: "csv" | "excel";
+      fileName?: string | null;
+      sheetName?: string | null;
+    };
+
+    const campaignInput = body.campaign ?? {};
+    const rows = Array.isArray(body.rows) ? body.rows : [];
+    const mapping = body.mapping ?? {};
+
+    if (rows.length === 0) {
+      throw new ServiceError("Upload an Excel or CSV file with at least one influencer row.", "validation");
+    }
+
+    const preview = await prepareImportPreview(db, workspace.id, user.id, {
+      rows,
+      mapping,
+      options: { defaultCountry: "IN", autoCategorize: true },
+    });
+
+    const newRows = preview.rows.filter(
+      (r) => r.classification === "new" || r.classification === "requires_review",
+    );
+    const existingRows = preview.rows.filter(
+      (r) => (r.classification === "existing" || r.classification === "potential_duplicate") && Boolean(r.matchedInfluencerId),
+    );
+    const skippedInFile = preview.rows.filter((r) => r.classification === "duplicate_in_file").length;
+    const skippedInvalid = preview.rows.filter((r) => r.classification === "invalid").length;
+
+    if (newRows.length === 0 && existingRows.length === 0) {
+      throw new ServiceError("No valid creators were found in this sheet to add to the campaign.", "validation");
+    }
+
+    const campaignId = await createCampaign(db, workspace.id, user.id, campaignInput);
+
+    const createdIdByRow = new Map<number, string>();
+    let createdInfluencers = 0;
+    let failedInfluencers = 0;
+    let failedRows: { rowNumber: number; handle: string | null; name: string | null; reason: string }[] = [];
+
+    if (newRows.length > 0) {
+      const excludedForImport = preview.rows
+        .filter((r) => r.classification === "duplicate_in_file" || r.classification === "invalid" || r.classification === "potential_duplicate")
+        .map((r) => r.rowNumber);
+
+      const importResult = await executeImportJob(db, workspace.id, user.id, user.email, {
+        sourceType: body.sourceType ?? "csv",
+        fileName: body.fileName ?? null,
+        sheetName: body.sheetName ?? null,
+        duplicateStrategy: "skip",
+        defaultCountry: "IN",
+        autoCategorize: true,
+        rows,
+        mapping,
+        excludedRowNumbers: excludedForImport,
+      });
+
+      createdInfluencers = importResult.created;
+      failedInfluencers = importResult.failed;
+      failedRows = importResult.failedRows;
+
+      const { data: jobRows, error: jobRowsErr } = await db
+        .from("import_row_results_thunder")
+        .select("row_number, influencer_id")
+        .eq("workspace_id", workspace.id)
+        .eq("import_job_id", importResult.jobId)
+        .eq("action", "created")
+        .not("influencer_id", "is", null);
+      fromDb(jobRowsErr, "Loading imported creators");
+
+      for (const jr of jobRows ?? []) {
+        if (typeof jr.row_number === "number" && typeof jr.influencer_id === "string") {
+          createdIdByRow.set(jr.row_number, jr.influencer_id);
+        }
+      }
+    }
+
+    const defaultDeliverables = parseDeliverablesFromCampaign(campaignInput);
+    const dealByInfluencer = new Map<string, ReturnType<typeof buildDealExtras>>();
+    let linkedExisting = 0;
+
+    for (const row of existingRows) {
+      const id = row.matchedInfluencerId!;
+      if (!dealByInfluencer.has(id)) {
+        dealByInfluencer.set(id, buildDealExtras(row, defaultDeliverables));
+        linkedExisting++;
+      }
+    }
+
+    for (const row of newRows) {
+      const id = createdIdByRow.get(row.rowNumber);
+      if (id && !dealByInfluencer.has(id)) {
+        dealByInfluencer.set(id, buildDealExtras(row, defaultDeliverables));
+      }
+    }
+
+    if (dealByInfluencer.size > 0) {
+      const stages = await listStages(db, workspace.id);
+      const stageId = (stages.find((s) => s.name.toLowerCase() === "shortlisted") ?? stages[0])?.id;
+
+      const dealRows = [...dealByInfluencer.entries()].map(([influencer_id, extras]) => ({
+        workspace_id: workspace.id,
+        campaign_id: campaignId,
+        influencer_id,
+        owner_id: user.id,
+        created_by: user.id,
+        ...(stageId ? { stage_id: stageId } : {}),
+        ...(extras.client_price !== null ? { client_price: extras.client_price } : {}),
+        ...(extras.payout !== null ? { payout: extras.payout } : {}),
+        ...(extras.product ? { product: extras.product } : {}),
+        deliverables: extras.deliverables,
+      }));
+
+      const { error: dealErr } = await db.from("deals_thunder").insert(dealRows);
+      fromDb(dealErr, "Linking creators to campaign");
+    }
+
+    return NextResponse.json({
+      campaignId,
+      createdInfluencers,
+      linkedExisting,
+      skippedInFile,
+      skippedInvalid,
+      failedInfluencers,
+      failedRows,
+      linkedTotal: dealByInfluencer.size,
+    });
+  } catch (err) {
+    return apiErrorResponse(err);
+  }
+}
