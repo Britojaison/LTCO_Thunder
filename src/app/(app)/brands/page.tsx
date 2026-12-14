@@ -10,13 +10,14 @@ export const metadata = { title: "Brands" };
 
 export default function BrandsPage() {
   return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight text-[#18191c]">Brands</h1>
-          <p className="mt-1 text-sm text-[#6b7280]">Manage client brands and their campaign history.</p>
-        </div>
-        <Link href="/brands/new" className={btnPrimary}>Add brand</Link>
+    <section className="-mt-[10px] space-y-5">
+      <div className="flex w-full flex-wrap items-center justify-between gap-4">
+        <Link href="/brands/new" className={btnPrimary}>
+          Add brand <span aria-hidden="true" className="ml-1.5 text-lg leading-none">+</span>
+        </Link>
+        <h1 className="font-display text-[clamp(2rem,2.8vw,2.5rem)] leading-[0.88] tracking-[0.01em] uppercase text-zinc-100">
+          Brands
+        </h1>
       </div>
       <ThunderLoadingBoundary message="Checking workspace...">
         <BrandsGate />
@@ -60,18 +61,18 @@ async function BrandList({
   const logos = await signedUrls(db, brands.map((b) => b.logo_path)).catch(() => ({} as Record<string, string>));
   if (!brands.length) return <Card><p className="text-sm text-zinc-600">No brands yet. Add your first client brand to start a campaign.</p></Card>;
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+    <div className="flex w-full max-w-[440px] flex-col gap-3.5">
       {brands.map((b) => (
-        <Link key={b.id} href={`/brands/${b.id}`} data-animate="card" className="glass-card glass-interactive flex items-center gap-3 p-4">
+        <Link key={b.id} href={`/brands/${b.id}`} data-animate="card" className="glass-card glass-interactive flex items-center gap-3.5 p-4">
           {b.logo_path && logos[b.logo_path] ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={logos[b.logo_path]} alt="" className="h-12 w-12 rounded-md object-contain" />
+            <img src={logos[b.logo_path]} alt="" className="h-12 w-12 shrink-0 rounded-xl object-contain" />
           ) : (
-            <span className="flex h-12 w-12 items-center justify-center rounded-md bg-zinc-100 text-lg font-semibold text-zinc-500">{b.name.charAt(0)}</span>
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.08] text-lg font-semibold text-zinc-200">{b.name.charAt(0)}</span>
           )}
           <span className="min-w-0">
-            <span className="block truncate font-medium">{b.name}</span>
-            <span className="block text-xs text-zinc-500">
+            <span className="block truncate font-medium text-zinc-100">{b.name}</span>
+            <span className="block text-xs text-zinc-400">
               {[b.category, `${b.campaigns.total} campaign${b.campaigns.total === 1 ? "" : "s"}`, b.campaigns.live ? `${b.campaigns.live} live` : ""].filter(Boolean).join(" · ")}
             </span>
           </span>

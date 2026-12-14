@@ -31,6 +31,8 @@ export const filtersSchema = z.object({
   include_blacklisted: z.boolean().optional(),
   competitor_brand_id: z.uuid().optional(),
   competitor_days: z.coerce.number().int().min(1).max(730).optional(),
+  region: z.string().trim().max(60).optional(),
+  followers: z.string().trim().max(40).optional(),
 });
 export type Filters = z.infer<typeof filtersSchema>;
 
@@ -88,6 +90,8 @@ export function filterChips(f: Filters, brandName?: string): Chip[] {
   if (f.languages?.length) chips.push({ key: "languages", label: `Language: ${f.languages.map(cap).join(", ")}`, remove: ["languages"] });
   if (f.formats?.length) chips.push({ key: "formats", label: `Format: ${f.formats.map(cap).join(", ")}`, remove: ["formats"] });
   if (f.gender) chips.push({ key: "gender", label: cap(f.gender), remove: ["gender"] });
+  if (f.region) chips.push({ key: "region", label: `Region: ${cap(f.region)}`, remove: ["region"] });
+  if (f.followers) chips.push({ key: "followers", label: `Followers: ${f.followers}`, remove: ["followers"] });
   if (f.followers_min !== undefined || f.followers_max !== undefined)
     chips.push({
       key: "followers",
@@ -118,4 +122,173 @@ export function withoutKeys(f: Filters, keys: (keyof Filters)[]): Filters {
   const copy = { ...f };
   for (const k of keys) delete copy[k];
   return copy;
+}
+
+const NICHE_QUERY_STOPWORDS = new Set([
+  "influencer", "influencers", "creator", "creators", "content", "niche", "niches", "category", "categories",
+  "industry", "industries", "sector", "field", "space", "followers", "follower", "following",
+  "top", "best", "popular", "famous", "instagram", "in", "from", "for", "and", "the", "of", "with", "about", "around", "above", "over",
+]);
+
+const KNOWN_REGIONS = [
+  "tamil nadu", "andhra pradesh", "uttar pradesh", "madhya pradesh", "west bengal", "new delhi",
+  "india", "indian", "global", "worldwide",
+  "chennai", "coimbatore", "bangalore", "bengaluru", "mumbai", "delhi", "ncr", "hyderabad", "kolkata", "pune", "kochi", "ahmedabad", "jaipur", "surat", "lucknow", "chandigarh", "indore",
+  "kerala", "karnataka", "maharashtra", "telangana", "gujarat", "rajasthan", "punjab",
+  "usa", "us", "uk", "dubai", "uae", "singapore", "canada", "australia",
+] as const;
+
+/** Parses values like "100k", "1.5L", "2 lakh", "1M", "1Cr", "50,000". */
+export function parseFollowerCount(raw: string): number | undefined {
+  const clean = raw.trim().toLowerCase().replace(/,/g, "");
+  const m = clean.match(/^(\d+(?:\.\d+)?)\s*(k|m|l|lakh|lakhs|cr|crore)?$/);
+  if (!m) return undefined;
+  const num = Number(m[1]);
+  if (!Number.isFinite(num) || num < 0) return undefined;
+  const unit = m[2] ?? "";
+  const mult = unit === "k" ? 1_000
+    : unit === "m" ? 1_000_000
+      : unit === "l" || unit === "lakh" || unit === "lakhs" ? 100_000
+        : unit === "cr" || unit === "crore" ? 10_000_000
+          : 1;
+  return Math.round(num * mult);
+}
+
+/** Parses expressions like "100k", "100k+", "50k-500k", "under 100k" into min/max follower bounds. */
+export function parseFollowerRange(raw: string | undefined): { min?: number; max?: number } {
+  if (!raw?.trim()) return {};
+  const s = raw.trim().toLowerCase().replace(/\bfollowers?\b/g, "").trim();
+  const range = s.match(/^(?:between\s+)?([0-9.,]+\s*(?:k|m|l|lakh|lakhs|cr|crore)?)\s*(?:-|–|to|and)\s*([0-9.,]+\s*(?:k|m|l|lakh|lakhs|cr|crore)?)\+?$/);
+  if (range) {
+    const a = parseFollowerCount(range[1]);
+    const b = parseFollowerCount(range[2]);
+    if (a !== undefined && b !== undefined) return { min: Math.min(a, b), max: Math.max(a, b) };
+  }
+  const maxOnly = s.match(/^(?:under|below|less\s+than|max|<|<=)\s*([0-9.,]+\s*(?:k|m|l|lakh|lakhs|cr|crore)?)$/);
+  if (maxOnly) {
+    const max = parseFollowerCount(maxOnly[1]);
+    if (max !== undefined) return { max };
+  }
+  const minOnly = s.match(/^(?:over|above|min|>|>=)?\s*([0-9.,]+\s*(?:k|m|l|lakh|lakhs|cr|crore)?)\+?$/);
+  if (minOnly) {
+    const min = parseFollowerCount(minOnly[1]);
+    if (min !== undefined) return { min };
+  }
+  return {};
+}
+
+export type ParsedCreatorQuery = {
+  topic?: string;
+  matchedNiches: string[];
+  region?: string;
+  followersMin?: number;
+  followersMax?: number;
+  isStructured: boolean;
+};
+
+/** Parses natural-language queries like "100k followers in gaming industry" or "food creators in Chennai 50k+". */
+export function parseCreatorSearchQuery(
+  query: string | undefined,
+  niches: readonly string[],
+  cities: readonly string[] = [],
+): ParsedCreatorQuery {
+  if (!query?.trim()) return { matchedNiches: [], isStructured: false };
+  const raw = query.trim();
+  if (raw.startsWith("@") || /instagram\.com\//i.test(raw)) {
+    return { matchedNiches: [], isStructured: false };
+  }
+
+  let working = raw.toLowerCase();
+  const hasIntentWord = /\b(followers?|industry|niche|category|influencers?|creators?)\b/i.test(working);
+  let followersMin: number | undefined;
+  let followersMax: number | undefined;
+
+  const rangeMatch = working.match(/\b(?:between\s+)?(\d+(?:[.,]\d+)?\s*(?:k|m|l|lakh|lakhs|cr|crore)?)\s*(?:-|–|to|and)\s*(\d+(?:[.,]\d+)?\s*(?:k|m|l|lakh|lakhs|cr|crore)?)\s*\+?\s*(?:followers?)?\b/i);
+  if (rangeMatch) {
+    const a = parseFollowerCount(rangeMatch[1]);
+    const b = parseFollowerCount(rangeMatch[2]);
+    if (a !== undefined && b !== undefined) {
+      followersMin = Math.min(a, b);
+      followersMax = Math.max(a, b);
+      working = working.replace(rangeMatch[0], " ");
+    }
+  } else {
+    const maxMatch = working.match(/(?:^|\s)(?:under|below|less\s+than|max|<|<=)\s*(\d+(?:[.,]\d+)?\s*(?:k|m|l|lakh|lakhs|cr|crore)?)(?:\s*followers?)?\b/i);
+    if (maxMatch) {
+      const val = parseFollowerCount(maxMatch[1]);
+      if (val !== undefined) {
+        followersMax = val;
+        working = working.replace(maxMatch[0], " ");
+      }
+    } else {
+      const minWithUnit = working.match(/\b(\d+(?:[.,]\d+)?\s*(?:k|m|l|lakh|lakhs|cr|crore))\s*\+?\s*(?:followers?)?\b/i)
+        ?? working.match(/\b(\d+(?:[.,]\d+)?)\s*\+?\s*followers?\b/i);
+      if (minWithUnit) {
+        const val = parseFollowerCount(minWithUnit[1]);
+        if (val !== undefined) {
+          followersMin = val;
+          working = working.replace(minWithUnit[0], " ");
+        }
+      }
+    }
+  }
+
+  let region: string | undefined;
+  const allRegions = [...new Set([...KNOWN_REGIONS, ...cities.map((c) => c.toLowerCase())])].sort((a, b) => b.length - a.length);
+  for (const r of allRegions) {
+    const escaped = r.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const rx = new RegExp(`\\b(?:in\\s+|from\\s+)?${escaped}\\b`, "i");
+    if (rx.test(working)) {
+      region = r === "indian" ? "india" : r;
+      working = working.replace(rx, " ");
+      break;
+    }
+  }
+
+  const tokens = working
+    .split(/[\s,+/&]+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2 && !NICHE_QUERY_STOPWORDS.has(t));
+
+  const topic = tokens.length ? tokens.join(" ") : undefined;
+  const matchedNiches = topic ? matchNichesFromQuery(topic, niches) : [];
+  const isStructured = Boolean(
+    followersMin !== undefined
+    || followersMax !== undefined
+    || region
+    || matchedNiches.length > 0
+    || (hasIntentWord && topic),
+  );
+
+  return { topic, matchedNiches, region, followersMin, followersMax, isStructured };
+}
+
+/** Extracts meaningful tokens from a category/niche search phrase like "Food influencers". */
+export function extractSearchKeywords(query: string | undefined): string[] {
+  if (!query) return [];
+  const normalized = query.trim().toLowerCase();
+  if (!normalized || normalized.startsWith("@") || /instagram\.com\//i.test(normalized)) return [];
+  return normalized
+    .split(/[\s,+/&]+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2 && !NICHE_QUERY_STOPWORDS.has(t));
+}
+
+/** Matches search queries like "food" or "food influencer" against workspace niches. */
+export function matchNichesFromQuery(
+  query: string | undefined,
+  niches: readonly string[],
+  { prefixMinLength = 3 }: { prefixMinLength?: number } = {},
+): string[] {
+  if (!niches.length) return [];
+  const tokens = extractSearchKeywords(query);
+  if (!tokens.length) return [];
+  const cleanedPhrase = tokens.join(" ");
+  return niches.filter((niche) => {
+    const n = niche.toLowerCase();
+    if (n === cleanedPhrase || (cleanedPhrase.length >= prefixMinLength && n.includes(cleanedPhrase))) return true;
+    return tokens.some((token) =>
+      n === token || n.split(/[\s,+/&-]+/).some((part) => part === token || (token.length >= prefixMinLength && part.startsWith(token))),
+    );
+  });
 }

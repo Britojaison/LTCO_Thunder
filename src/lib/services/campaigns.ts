@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Db } from "@/lib/supabase/server";
 import { ServiceError, fromDb } from "./errors";
 import { createInfluencer, findByHandle, normalizeHandle } from "./influencers";
+import { listStages } from "./deals";
 import { memberDirectory, personLabel } from "./team";
 
 /** Campaign services. Money is calculated from deals (campaign_financials_thunder view). */
@@ -120,16 +121,15 @@ export async function getCampaign(db: Db, workspaceId: string, id: string) {
 export async function campaignOverview(db: Db, workspaceId: string, id: string) {
   const [fin, stages, deals] = await Promise.all([
     financialsFor(db, workspaceId, [id]),
-    db.from("pipeline_stages_thunder").select("id, name, position, kind").eq("workspace_id", workspaceId).is("deleted_at", null).order("position"),
+    listStages(db, workspaceId),
     db.from("deals_thunder")
       .select("id, stage_id, product, client_price, payout, margin, margin_pct, posting_date, influencer:influencers_thunder(id, name, handle, followers), owner:workspace_members_thunder(full_name, email)")
       .eq("workspace_id", workspaceId).eq("campaign_id", id).is("deleted_at", null).order("created_at"),
   ]);
-  fromDb(stages.error, "Loading stages");
   fromDb(deals.error, "Loading deals");
   const counts = new Map<string, number>();
   for (const d of deals.data ?? []) counts.set(d.stage_id, (counts.get(d.stage_id) ?? 0) + 1);
-  const stageList = (stages.data ?? []).map((s) => ({ ...s, count: counts.get(s.id) ?? 0 }));
+  const stageList = stages.map((s) => ({ ...s, count: counts.get(s.id) ?? 0 }));
   const stageName = new Map(stageList.map((s) => [s.id, s]));
   return {
     fin: fin.get(id) ?? EMPTY_FIN,
@@ -252,6 +252,11 @@ export async function deleteCampaign(db: Db, workspaceId: string, id: string) {
   fromDb(error, "Deleting campaign");
 }
 
+async function shortlistedStageId(db: Db, workspaceId: string): Promise<string | undefined> {
+  const stages = await listStages(db, workspaceId);
+  return (stages.find((s) => s.name.toLowerCase() === "shortlisted") ?? stages[0])?.id;
+}
+
 /** Adds influencers to a campaign pipeline as Shortlisted. Skips anyone already in it. */
 export async function addInfluencersToCampaign(db: Db, workspaceId: string, userId: string, campaignId: string, influencerIds: string[], copyFrom?: string) {
   const ids = [...new Set(influencerIds)].slice(0, 200);
@@ -271,11 +276,13 @@ export async function addInfluencersToCampaign(db: Db, workspaceId: string, user
       fromDb(error, "Loading previous deals");
       for (const d of data ?? []) src.set(d.influencer_id as string, d);
     }
+    const stageId = await shortlistedStageId(db, workspaceId);
     const { error } = await db.from("deals_thunder").insert(
       toAdd.map((influencer_id) => {
         const d = src.get(influencer_id);
         return {
           workspace_id: workspaceId, campaign_id: campaignId, influencer_id, owner_id: userId, created_by: userId,
+          ...(stageId ? { stage_id: stageId } : {}),
           ...(d ? { client_price: d.client_price, payout: d.payout, product: d.product, deliverables: d.deliverables ?? [] } : {}),
         };
       }),
@@ -351,9 +358,11 @@ export async function quickAddToCampaign(db: Db, workspaceId: string, userId: st
   fromDb(e1, "Checking campaign");
   if (existing) return { dealId: existing.id, influencerName: influencer.name, handle, created, alreadyInCampaign: true };
 
+  const stageId = await shortlistedStageId(db, workspaceId);
   const { data, error } = await db.from("deals_thunder").insert({
     workspace_id: workspaceId, campaign_id: campaignId, influencer_id: influencer.id,
     owner_id: userId, created_by: userId, client_price: clientPrice, payout,
+    ...(stageId ? { stage_id: stageId } : {}),
     product: v.product ? v.product.replace(/\s+/g, " ") : null,
   }).select("id").single();
   fromDb(error, "Adding to campaign");

@@ -6,10 +6,9 @@ import { getCampaign, campaignOverview, campaignActivity, memberName } from "@/l
 import { listMembers } from "@/lib/services/team";
 import { signedUrls } from "@/lib/services/storage";
 import { ServiceError } from "@/lib/services/errors";
-import { Card } from "@/components/ui";
+import { btnPrimary, btnSecondary, Card } from "@/components/ui";
 import { MoneyCards } from "@/components/money";
 import { cap, compact, dateIN, dateTimeIN, inr } from "@/lib/format";
-import { StatusBadge } from "../status-badge";
 import { CampaignTabs } from "../campaign-tabs";
 import { brandProducts } from "@/lib/services/deals";
 import { QuickAdd } from "../quick-add";
@@ -18,9 +17,22 @@ import { AutoSubmitSelect } from "./auto-submit-select";
 
 export const metadata = { title: "Campaign" };
 
-const toolbarSelect = "h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700";
-const toolbarButton = "inline-flex h-9 items-center justify-center rounded-lg text-sm font-medium";
-const toolbarSecondary = `${toolbarButton} border border-slate-200 bg-white px-3.5 text-slate-700 hover:bg-slate-50`;
+const pillControl =
+  "h-9 appearance-none rounded-full border border-white/15 bg-white/[0.07] px-4 text-xs sm:text-sm font-normal text-zinc-100 shadow-[0_4px_14px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-md transition hover:border-white/25 hover:bg-white/[0.12]";
+const pillSelect = `${pillControl} cursor-pointer pr-8 outline-none focus:border-[#FA7929] [&>option]:bg-[#16151c] [&>option]:text-zinc-100`;
+
+function SelectChevron() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      fill="none"
+      className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400"
+    >
+      <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
 
 export default function CampaignPage({ params }: PageProps<"/campaigns/[id]">) {
   return <ThunderLoadingBoundary><Overview params={params} /></ThunderLoadingBoundary>;
@@ -42,84 +54,124 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
 
   const products = await brandProducts(db, workspace.id, campaign.brand_id);
   return (
-    <section className="space-y-4">
-      <Link href="/campaigns" className="text-sm text-zinc-500 hover:underline">← Campaigns</Link>
+    <section className="space-y-6">
+      {/* Row 1: Action pills (left) · Campaign title (center) · Brand (right) */}
+      <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-3">
+        <div className="flex flex-wrap items-center gap-3 md:justify-self-start">
+          <Link href={`/campaigns/${id}/add`} className={btnPrimary}>
+            Add influencer
+          </Link>
+          <Link href={`/campaigns/${id}/report`} className={btnSecondary}>
+            Client report
+          </Link>
+        </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <h1 className="text-center text-3xl font-medium leading-tight tracking-normal text-zinc-100 sm:text-[36px] md:justify-self-center">
+          {campaign.name}
+        </h1>
+
+        <div className="flex items-center gap-2.5 md:justify-self-end">
           {logo && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={logo} alt="" className="h-12 w-12 rounded-md border border-zinc-200 object-contain" />
+            <img src={logo} alt="" className="h-7 w-7 rounded-lg border border-white/15 bg-white/5 object-contain" />
           )}
-          <div>
-            <Link href={`/brands/${campaign.brand_id}`} className="text-sm text-zinc-500 hover:underline">{campaign.brand?.name}</Link>
-            <h1 className="flex items-center gap-2 text-2xl font-semibold">{campaign.name} <StatusBadge status={campaign.status} /></h1>
-            <p className="text-sm text-zinc-500">
-              {campaign.start_date ? `${dateIN(campaign.start_date)} – ${dateIN(campaign.end_date)}` : "No dates set"}
-              {" · POC: "}{campaign.poc ? <span className="font-medium text-zinc-700">{campaign.poc}</span> : <span className="text-amber-700">not set</span>}
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5 whitespace-nowrap">
-          <form action={setPocAction.bind(null, id)} className="flex items-center gap-2.5">
-            <label htmlFor="poc" className="inline-flex h-9 items-center text-xs font-medium text-slate-500">POC</label>
-            <AutoSubmitSelect key={campaign.poc_id ?? ""} id="poc" name="poc_id" defaultValue={campaign.poc_id ?? ""} className={toolbarSelect}>
-              <option value="">Not set</option>
-              {team.map((m) => <option key={m.user_id} value={m.user_id}>{memberName(m)}</option>)}
-            </AutoSubmitSelect>
-          </form>
-          <form action={setStatusAction.bind(null, id)} className="flex items-center gap-2.5">
-            <AutoSubmitSelect key={campaign.status} name="status" aria-label="Campaign status" defaultValue={campaign.status} className={toolbarSelect}>
-              <option value="planning">Planning</option><option value="live">Live</option>
-              <option value="completed">Completed</option><option value="archived">Archived</option>
-            </AutoSubmitSelect>
-          </form>
-          <Link href={`/campaigns/${id}/add`} className={`${toolbarButton} bg-[#ff5a1f] px-4 text-white hover:bg-[#e64a13]`}>Add influencers</Link>
-          <Link href={`/campaigns/${id}/report`} className={toolbarSecondary}>Client report</Link>
-          <Link href={`/campaigns/${id}/edit`} className={toolbarSecondary}>Edit</Link>
+          <Link
+            href={`/brands/${campaign.brand_id}`}
+            className="text-sm font-medium text-zinc-200 transition hover:text-[#FA7929] sm:text-base"
+          >
+            {campaign.brand?.name}
+          </Link>
         </div>
       </div>
 
-      <CampaignTabs id={id} active="overview" />
-      <QuickAdd products={products} campaignId={id} defaultOpen={ov.deals.length === 0} />
+      {/* Row 2: Tabs (left) · Owner / Status / Edit pills (right) */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <CampaignTabs id={id} active="overview" compact />
 
+        <div className="flex flex-wrap items-center gap-2.5 whitespace-nowrap">
+          <form action={setPocAction.bind(null, id)} className="flex items-center gap-2.5">
+            <label htmlFor="poc" className="text-xs font-normal text-zinc-400">Owner</label>
+            <div className="relative">
+              <AutoSubmitSelect key={campaign.poc_id ?? ""} id="poc" name="poc_id" defaultValue={campaign.poc_id ?? ""} className={pillSelect}>
+                <option value="">Not set</option>
+                {team.map((m) => <option key={m.user_id} value={m.user_id}>{memberName(m)}</option>)}
+              </AutoSubmitSelect>
+              <SelectChevron />
+            </div>
+          </form>
+
+          <form action={setStatusAction.bind(null, id)} className="flex items-center">
+            <div className="relative">
+              <AutoSubmitSelect key={campaign.status} name="status" aria-label="Campaign status" defaultValue={campaign.status} className={pillSelect}>
+                <option value="planning">Planning</option>
+                <option value="live">Live</option>
+                <option value="completed">Completed</option>
+                <option value="archived">Archived</option>
+              </AutoSubmitSelect>
+              <SelectChevron />
+            </div>
+          </form>
+
+          <Link href={`/campaigns/${id}/edit`} className={`${pillControl} inline-flex items-center gap-1.5`}>
+            <span>Edit</span>
+            <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5 text-zinc-300">
+              <path
+                d="M11.333 2a1.886 1.886 0 0 1 2.667 2.667L5.333 13.333 2 14l.667-3.333L11.333 2Z"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </Link>
+        </div>
+      </div>
+
+      {/* Row 3: Quick add button */}
+      <div>
+        <QuickAdd products={products} campaignId={id} defaultOpen={ov.deals.length === 0} />
+      </div>
+
+      {/* Row 4: 4 KPI glass cards */}
       <MoneyCards fin={ov.fin} />
 
-      <Card title="Influencers by stage">
-        <div className="flex flex-wrap gap-2">
+      {/* Row 5: Full-width horizontal stage breakdown */}
+      <div className="glass-card rounded-[20px] p-6">
+        <h2 className="text-sm font-normal text-zinc-200">Influencers by stage</h2>
+        <div className="mt-5 grid grid-cols-2 gap-x-3 gap-y-5 text-center sm:grid-cols-4 lg:grid-cols-8">
           {ov.stages.map((s) => (
-            <div key={s.id} className={`rounded-lg border px-3 py-2 text-center ${s.count ? "border-zinc-300 bg-white" : "border-zinc-100 bg-zinc-50 text-zinc-400"}`}>
-              <div className="text-lg font-semibold tabular-nums">{s.count}</div>
-              <div className="text-xs">{s.name}</div>
+            <div key={s.id} className="flex flex-col items-center">
+              <div className={`kpi-number tabular-nums ${s.count ? "text-zinc-100" : "text-zinc-200/85"}`}>{s.count}</div>
+              <div className={`mt-1 text-xs ${s.count ? "text-zinc-400" : "text-zinc-500"}`}>{s.name}</div>
             </div>
           ))}
         </div>
-      </Card>
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Influencers" className="lg:col-span-2">
           {ov.deals.length === 0 ? (
-            <p className="text-sm text-zinc-500">
-              No influencers yet. <Link href={`/campaigns/${id}/add`} className="underline">Add influencers from your databank</Link>, or use the full <Link href={findHref} className="underline">influencer search</Link>.
+            <p className="text-sm text-zinc-400">
+              No influencers yet. <Link href={`/campaigns/${id}/add`} className="text-[#FA7929] underline">Add influencers from your databank</Link>, or use the full <Link href={findHref} className="text-[#FA7929] underline">influencer search</Link>.
             </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="text-left text-xs text-zinc-500">
-                  <tr><th className="py-1">Influencer</th><th>Stage</th><th className="text-right">Cost to client</th><th className="text-right">Cost to agency</th><th className="text-right">Profit</th><th className="text-right">Profit %</th></tr>
+                <thead className="text-left text-xs text-zinc-400">
+                  <tr><th className="py-1.5">Influencer</th><th>Stage</th><th className="text-right">Cost to client</th><th className="text-right">Cost to agency</th><th className="text-right">Profit</th><th className="text-right">Profit %</th></tr>
                 </thead>
                 <tbody>
                   {ov.deals.map((d) => (
-                    <tr key={d.id} className={`border-t border-zinc-100 ${d.dropped ? "text-zinc-400 line-through" : ""}`}>
-                      <td className="py-1.5">
-                        <Link href={`/campaigns/${id}/deals/${d.id}`} className="font-medium text-blue-700 underline decoration-blue-200 underline-offset-2 hover:decoration-blue-700">{d.influencer?.name ?? "–"}</Link>
-                        <span className="ml-1 text-xs text-zinc-400">{d.influencer ? `@${d.influencer.handle} · ${compact(d.influencer.followers)}` : ""}</span>
-                        {d.product && <span className="ml-1 rounded bg-violet-50 px-1.5 py-0.5 text-[11px] text-violet-800">{d.product}</span>}
+                    <tr key={d.id} className={`border-t border-white/10 ${d.dropped ? "text-zinc-500 line-through" : "text-zinc-200"}`}>
+                      <td className="py-2">
+                        <Link href={`/campaigns/${id}/deals/${d.id}`} className="font-medium text-[#FA7929] underline decoration-[#FA7929]/40 underline-offset-2 hover:decoration-[#FA7929]">{d.influencer?.name ?? "–"}</Link>
+                        <span className="ml-1.5 text-xs text-zinc-400">{d.influencer ? `@${d.influencer.handle} · ${compact(d.influencer.followers)}` : ""}</span>
+                        {d.product && <span className="ml-1.5 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[11px] text-zinc-200">{d.product}</span>}
                       </td>
-                      <td>{d.stage}</td>
+                      <td className="text-zinc-300">{d.stage}</td>
                       {d.client_price === null && d.payout === null ? (
                         <td colSpan={2} className="text-right">
-                          <Link href={`/campaigns/${id}/deals/${d.id}`} className="text-xs font-medium text-blue-700 hover:underline">Set price →</Link>
+                          <Link href={`/campaigns/${id}/deals/${d.id}`} className="text-xs font-medium text-[#FA7929] hover:underline">Set price →</Link>
                         </td>
                       ) : (
                         <>
@@ -133,31 +185,32 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
                   ))}
                 </tbody>
               </table>
-              <p className="mt-2 text-xs text-zinc-400">Click an influencer’s name to open their deal: price, payout, contract, contact log and payment. Use the Pipeline tab to move them through stages.</p>
+              <p className="mt-2.5 text-xs text-zinc-500">Click an influencer’s name to open their deal: price, payout, contract, contact log and payment. Use the Pipeline tab to move them through stages.</p>
             </div>
           )}
         </Card>
         <Card title="Details">
-          <dl className="space-y-2 text-sm">
-            <div><dt className="text-xs text-zinc-500">Objective</dt><dd>{campaign.objective || "–"}</dd></div>
+          <dl className="space-y-3 text-sm text-zinc-200">
+            <div><dt className="text-xs text-zinc-400">Dates</dt><dd>{campaign.start_date ? `${dateIN(campaign.start_date)} – ${dateIN(campaign.end_date)}` : "No dates set"}</dd></div>
+            <div><dt className="text-xs text-zinc-400">Objective</dt><dd>{campaign.objective || "–"}</dd></div>
             <div>
-              <dt className="text-xs text-zinc-500">Deliverables required</dt>
+              <dt className="text-xs text-zinc-400">Deliverables required</dt>
               <dd>{campaign.deliverables.length ? campaign.deliverables.map((d) => `${d.count} ${cap(d.format)}${d.count > 1 ? "s" : ""}`).join(", ") : "–"}</dd>
             </div>
-            <div><dt className="text-xs text-zinc-500">Brief</dt><dd className="whitespace-pre-line">{campaign.brief || "–"}</dd></div>
+            <div><dt className="text-xs text-zinc-400">Brief</dt><dd className="whitespace-pre-line">{campaign.brief || "–"}</dd></div>
           </dl>
         </Card>
       </div>
 
       <Card title="Activity">
         {activity.length === 0 ? (
-          <p className="text-sm text-zinc-500">No activity recorded yet.</p>
+          <p className="text-sm text-zinc-400">No activity recorded yet.</p>
         ) : (
-          <ol className="space-y-1.5 text-sm">
+          <ol className="space-y-2 text-sm text-zinc-300">
             {activity.map((a, i) => (
               <li key={i} className="flex gap-3">
-                <span className="w-32 shrink-0 text-xs tabular-nums text-zinc-400">{dateTimeIN(a.at)}</span>
-                <span><span className="font-medium">{a.who}</span> {a.text}</span>
+                <span className="w-32 shrink-0 text-xs tabular-nums text-zinc-500">{dateTimeIN(a.at)}</span>
+                <span><span className="font-medium text-zinc-100">{a.who}</span> {a.text}</span>
               </li>
             ))}
           </ol>

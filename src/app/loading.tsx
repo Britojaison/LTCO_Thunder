@@ -1,5 +1,5 @@
-import { ThunderLoader } from "@/components/ui/thunder-loader";
+import Loader from "@/components/Loader";
 
 export default function Loading() {
-  return <ThunderLoader variant="fullscreen" />;
+  return <Loader />;
 }

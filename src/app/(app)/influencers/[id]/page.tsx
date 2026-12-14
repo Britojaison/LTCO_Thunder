@@ -92,7 +92,7 @@ async function Profile({ params }: { params: PageProps<"/influencers/[id]">["par
         {hasImageFields && (
           <Card title="Directory image">
             <div className="creator-cover mb-3 !aspect-[2/1] !min-h-24 rounded-lg">
-              <CreatorImage images={images} name={inf.name} />
+              <CreatorImage id={id} handle={inf.handle} images={images} name={inf.name} />
             </div>
             <CreatorPortraitControl id={id} hasPortrait={Boolean(inf.portrait_path)} />
             {inf.handle && <p className="mt-2 text-xs text-stone-600">Use Update from Instagram to refresh the cover.</p>}

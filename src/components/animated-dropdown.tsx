@@ -92,11 +92,11 @@ export function AnimatedDropdown({ label, children, ariaLabel }: { label: string
   return (
     <div ref={root} className="relative">
       <button ref={trigger} type="button" aria-haspopup="menu" aria-expanded={open} onClick={toggle}
-        className="flex cursor-pointer items-center gap-2 rounded-full border border-[#e5e7eb] bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-sm transition hover:border-orange-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-200">
+        className="flex cursor-pointer items-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-3.5 py-2 text-xs font-normal text-zinc-100 shadow-[0_4px_14px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-md transition hover:border-[#FA7929]/50 hover:bg-white/[0.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FA7929]/30">
         {label}<svg className={`h-3.5 w-3.5 transition-transform duration-150 ${open ? "rotate-180" : ""}`} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="m3.5 6 4.5 4 4.5-4" /></svg>
       </button>
       <div ref={menu} role="menu" aria-label={ariaLabel} aria-hidden={!open}
-        className={`absolute right-0 top-[calc(100%+8px)] z-30 min-w-44 overflow-visible rounded-xl border border-[#e5e7eb] bg-white p-1.5 shadow-lg ${open ? "" : "pointer-events-none"}`}
+        className={`absolute right-0 top-[calc(100%+8px)] z-30 min-w-44 overflow-visible rounded-2xl border border-white/15 bg-[#16151c]/95 p-1.5 text-zinc-200 shadow-[0_14px_36px_rgba(0,0,0,0.5)] backdrop-blur-xl ${open ? "" : "pointer-events-none"}`}
         style={{ visibility: "hidden", opacity: 0, transform: "translateY(6px) scale(.97)", transformOrigin: "top right", willChange: "transform, opacity" }}
         onClick={(event) => {
           if ((event.target as HTMLElement).closest("[data-menu-item]")) {

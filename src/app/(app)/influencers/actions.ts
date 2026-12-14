@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { requireWorkspace } from "@/lib/auth";
 import { formToDefaults, formToObject } from "@/lib/form";
-import { ServiceError } from "@/lib/services/errors";
+import { ServiceError, isMissingColumn } from "@/lib/services/errors";
 import { filtersFromParams, filtersToQuery } from "@/lib/services/filters";
 import { briefToFilters } from "@/lib/services/brief-search";
 import { workspaceVocab } from "@/lib/services/lists";
@@ -14,7 +14,14 @@ import {
   createInfluencer, updateInfluencer, setBlacklist, softDeleteInfluencer, restoreInfluencer,
   addCompetitorPromo, removeCompetitorPromo, approvePending, rejectPending, findByHandle, setCreatorPortrait,
 } from "@/lib/services/influencers";
-import { lookupProfile, refreshInfluencerFromInstagram, type ProfileLookup } from "@/lib/services/instagram";
+import {
+  cacheInstagramCoverImage,
+  inferNichesFromBio,
+  lookupProfile,
+  refreshInfluencerFromInstagram,
+  type ProfileLookup,
+} from "@/lib/services/instagram";
+import { extractInstagramSearchHandle } from "@/lib/reel-links";
 
 // Actions are thin: check the session, call a service, map errors to a message.
 const message = (e: unknown) => (e instanceof ServiceError ? e.message : "Something went wrong. Please try again.");
@@ -162,11 +169,62 @@ export async function rejectPendingAction(form: FormData) {
 }
 
 // ── Instagram (Business Discovery) ───────────────────────────
-export async function lookupInstagramAction(handle: string): Promise<{ error?: string; profile?: ProfileLookup; existing?: { id: string; name: string } }> {
+export async function lookupInstagramAction(
+  handle: string,
+  withCover = false,
+): Promise<{ error?: string; profile?: ProfileLookup; existing?: { id: string; name: string } }> {
   const { db, workspace } = await requireWorkspace();
   try {
-    const [profile, existing] = await Promise.all([lookupProfile(handle), findByHandle(db, workspace.id, handle)]);
+    const [profile, existing] = await Promise.all([
+      lookupProfile(handle, withCover ? [] : undefined),
+      findByHandle(db, workspace.id, handle),
+    ]);
     return { profile, existing: existing ? { id: existing.id, name: existing.name } : undefined };
+  } catch (e) {
+    return { error: message(e) };
+  }
+}
+
+export async function quickAddInstagramAction(rawHandle: string, extraNiche?: string): Promise<{
+  error?: string;
+  id?: string;
+  handle?: string;
+  name?: string;
+  alreadyExists?: boolean;
+}> {
+  const parsed = extractInstagramSearchHandle(rawHandle);
+  if (!parsed) return { error: "Enter a valid Instagram handle." };
+  const { db, workspace, user } = await requireWorkspace();
+  try {
+    const existing = await findByHandle(db, workspace.id, parsed.handle);
+    if (existing) {
+      return { id: existing.id, handle: existing.handle ?? parsed.handle, name: existing.name, alreadyExists: true };
+    }
+    const profile = await lookupProfile(parsed.handle, []);
+    const displayName = profile.name?.trim() || profile.handle;
+    const extra = extraNiche?.trim().toLowerCase();
+    const nicheTags = [...new Set([...(extra ? [extra] : []), ...inferNichesFromBio(profile.bio)])];
+    const id = await createInfluencer(db, workspace.id, user.id, {
+      name: displayName,
+      handle: profile.handle,
+      followers: profile.followers,
+      avg_reel_views: profile.avg_reel_views,
+      engagement_rate: profile.engagement_rate,
+      niche_tags: nicheTags,
+      open_to_barter: false,
+    });
+    if (profile.instagram_cover_url) {
+      const { error } = await db
+        .from("influencers_thunder")
+        .update({ instagram_cover_url: profile.instagram_cover_url })
+        .eq("workspace_id", workspace.id)
+        .eq("id", id);
+      if (!isMissingColumn(error, "instagram_cover_url") && !error) {
+        await cacheInstagramCoverImage(db, workspace.id, id, profile.instagram_cover_url).catch(() => null);
+      }
+    }
+    refresh();
+    return { id, handle: profile.handle, name: displayName };
   } catch (e) {
     return { error: message(e) };
   }

@@ -1,0 +1,274 @@
+.wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #0b0a0f;
+  overflow: hidden;
+}
+
+.stage {
+  display: grid;
+  place-items: center;
+  width: min(88vw, 520px);
+  height: 280px;
+}
+
+.stage > * {
+  grid-area: 1 / 1;
+  display: block;
+}
+
+/* Soft ambient orange glow around the black hole */
+.halo {
+  width: 300px;
+  height: 300px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at center,
+    rgba(255, 106, 0, 0.34) 22%,
+    rgba(255, 70, 0, 0.16) 46%,
+    rgba(255, 106, 0, 0) 72%
+  );
+  filter: blur(22px);
+  animation: pulse 3.2s ease-in-out infinite;
+}
+
+/* Outer gravitationally lensed spinning accretion ring */
+.vortexOuter {
+  width: 214px;
+  height: 214px;
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(
+      circle at center,
+      rgba(255, 180, 112, 0.28) 0px,
+      rgba(255, 106, 0, 0.08) 3px,
+      rgba(180, 42, 0, 0.25) 6px,
+      rgba(255, 140, 48, 0.12) 9px
+    ),
+    conic-gradient(
+      from 0deg,
+      rgba(255, 106, 0, 0.28) 0deg,
+      rgba(255, 180, 112, 0.92) 55deg,
+      rgba(255, 232, 196, 0.95) 95deg,
+      rgba(255, 106, 0, 0.38) 155deg,
+      rgba(194, 48, 0, 0.24) 215deg,
+      rgba(255, 154, 64, 0.86) 280deg,
+      rgba(255, 106, 0, 0.28) 360deg
+    );
+  background-blend-mode: screen;
+  -webkit-mask-image: radial-gradient(
+    circle at center,
+    transparent 0 46px,
+    rgba(0, 0, 0, 0.85) 54px,
+    rgba(0, 0, 0, 1) 72px,
+    rgba(0, 0, 0, 0.4) 90px,
+    transparent 107px
+  );
+  mask-image: radial-gradient(
+    circle at center,
+    transparent 0 46px,
+    rgba(0, 0, 0, 0.85) 54px,
+    rgba(0, 0, 0, 1) 72px,
+    rgba(0, 0, 0, 0.4) 90px,
+    transparent 107px
+  );
+  filter: blur(1.2px);
+  will-change: transform;
+  animation: orbit 4.6s linear infinite;
+}
+
+/* Inner fast-spinning bright plasma band */
+.vortexInner {
+  width: 170px;
+  height: 170px;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 90deg,
+    rgba(255, 106, 0, 0.15) 0deg,
+    rgba(255, 180, 112, 0.88) 45deg,
+    rgba(255, 255, 255, 0.95) 75deg,
+    rgba(255, 132, 36, 0.65) 130deg,
+    rgba(255, 80, 0, 0.18) 200deg,
+    rgba(255, 180, 112, 0.82) 265deg,
+    rgba(255, 106, 0, 0.25) 320deg,
+    rgba(255, 106, 0, 0.15) 360deg
+  );
+  -webkit-mask-image: radial-gradient(
+    circle at center,
+    transparent 0 50px,
+    #000 54px,
+    #000 66px,
+    rgba(0, 0, 0, 0.35) 76px,
+    transparent 85px
+  );
+  mask-image: radial-gradient(
+    circle at center,
+    transparent 0 50px,
+    #000 54px,
+    #000 66px,
+    rgba(0, 0, 0, 0.35) 76px,
+    transparent 85px
+  );
+  filter: blur(0.6px);
+  will-change: transform;
+  animation: orbit 2.6s linear infinite;
+}
+
+/* Pitch-black event horizon core */
+.horizon {
+  width: 102px;
+  height: 102px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at center,
+    #000000 68%,
+    #060409 92%,
+    #0b0a0f 100%
+  );
+  box-shadow: 0 0 18px 6px rgba(0, 0, 0, 0.95);
+}
+
+/* Sharp thin photon sphere edge around the event horizon */
+.photonRing {
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 198, 138, 0.72);
+  box-shadow:
+    0 0 10px rgba(255, 128, 32, 0.65),
+    inset 0 0 8px rgba(255, 128, 32, 0.45);
+  animation: pulse 3.2s ease-in-out infinite;
+}
+
+/* Soft horizontal flare behind the equatorial accretion disk */
+.diskGlow {
+  width: 390px;
+  height: 18px;
+  border-radius: 999px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 170, 90, 0.75) 0%,
+    rgba(255, 106, 0, 0.45) 42%,
+    rgba(255, 106, 0, 0) 76%
+  );
+  filter: blur(5px);
+  animation: diskPulse 3.2s ease-in-out infinite;
+}
+
+/* Razor-thin horizontal accretion disk cutting across the center */
+.disk {
+  position: relative;
+  width: 380px;
+  height: 4px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 106, 0, 0) 0%,
+    rgba(255, 106, 0, 0.85) 18%,
+    #ffb470 38%,
+    #ffffff 50%,
+    #ffb470 62%,
+    rgba(255, 106, 0, 0.85) 82%,
+    rgba(255, 106, 0, 0) 100%
+  );
+  box-shadow:
+    0 0 8px rgba(255, 154, 60, 0.9),
+    0 0 22px rgba(255, 106, 0, 0.55);
+  animation: diskPulse 3.2s ease-in-out infinite;
+}
+
+.disk::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.9) 50%,
+    transparent 100%
+  );
+  animation: streakSweep 2.2s linear infinite;
+}
+
+.label {
+  margin: 2px 0 0;
+  font-size: 14px;
+  letter-spacing: 0.05em;
+  color: #8b8794;
+  animation: label 3.2s ease-in-out infinite;
+}
+
+@keyframes orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes streakSweep {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.84;
+    transform: scale(0.985);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes diskPulse {
+  0%,
+  100% {
+    opacity: 0.88;
+    transform: scaleX(0.97);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleX(1.03);
+  }
+}
+
+@keyframes label {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .halo,
+  .photonRing,
+  .diskGlow,
+  .disk,
+  .label {
+    animation-duration: 8s;
+  }
+
+  .vortexOuter,
+  .vortexInner,
+  .disk::after {
+    animation-duration: 16s;
+  }
+}

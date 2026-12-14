@@ -1,24 +1,24 @@
 import type { ComponentProps, ReactNode } from "react";
 
 const inputBase =
-  "min-w-0 w-full rounded-xl border border-slate-200/80 bg-white/75 px-3 text-sm text-slate-900 shadow-inner placeholder:text-slate-500 outline-none backdrop-blur-sm transition focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100/70";
+  "min-w-0 w-full rounded-xl border border-white/15 bg-white/[0.06] px-3 text-sm text-zinc-100 shadow-inner placeholder:text-zinc-400 outline-none backdrop-blur-sm transition focus:border-[#FA7929] focus:ring-2 focus:ring-[#FA7929]/25 disabled:bg-white/[0.03]";
 export const inputCls = `${inputBase} py-2`;
 export const compactInputCls = `${inputBase} h-9 py-1.5`;
 export const filterSelectCls =
-  "h-10 min-w-0 w-full rounded-xl border border-slate-200/80 bg-white/75 px-3.5 text-sm text-slate-700 outline-none transition-all hover:bg-white/90 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20";
+  "h-10 min-w-0 w-full rounded-xl border border-white/15 bg-[#16151c] px-3.5 text-sm text-zinc-100 outline-none transition-all hover:border-white/25 focus:border-[#FA7929] focus:ring-2 focus:ring-[#FA7929]/25";
 export const btnPrimary =
-  "inline-flex items-center justify-center rounded-xl bg-thunder-primary px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#e64a13] hover:shadow-md disabled:opacity-50";
+  "inline-flex h-[42px] items-center justify-center rounded-[15px] bg-[radial-gradient(142.61%_59.77%_at_50%_50%,#FC7312_0%,#F1A522_100%)] px-5 text-sm font-normal text-white shadow-[0_6px_16px_rgba(252,115,18,0.26),inset_0_1px_0_rgba(255,255,255,0.4)] transition hover:brightness-105 hover:shadow-[0_8px_20px_rgba(252,115,18,0.34),inset_0_1px_0_rgba(255,255,255,0.45)] disabled:opacity-50";
 export const btnSecondary =
-  "inline-flex items-center justify-center rounded-xl border border-white/80 bg-white/65 px-4 py-2.5 text-sm font-medium text-slate-800 shadow-sm transition hover:bg-white/90 disabled:opacity-50";
+  "inline-flex h-[42px] items-center justify-center rounded-[15px] border border-white/15 bg-white/[0.07] px-5 text-sm font-normal text-zinc-100 shadow-[0_4px_14px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-md transition hover:bg-white/[0.13] disabled:opacity-50";
 export const btnDanger =
-  "inline-flex items-center justify-center rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50";
+  "inline-flex items-center justify-center rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm font-medium text-red-300 hover:bg-red-500/20 disabled:opacity-50";
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <label className="block min-w-0">
-      <span className="text-xs font-medium text-slate-600">{label}</span>
+      <span className="text-xs font-medium text-zinc-300">{label}</span>
       <div className="mt-1">{children}</div>
-      {hint && <span className="mt-1 block text-xs text-slate-500">{hint}</span>}
+      {hint && <span className="mt-1 block text-xs text-zinc-400">{hint}</span>}
     </label>
   );
 }
@@ -28,7 +28,7 @@ export function Card({ title, actions, children, className = "" }: { title?: str
     <section className={`glass-card p-5 ${className}`}>
       {(title || actions) && (
         <div className="mb-3 flex items-center justify-between gap-2">
-          {title && <h2 className="text-sm font-semibold text-slate-900">{title}</h2>}
+          {title && <h2 className="text-sm font-semibold text-zinc-100">{title}</h2>}
           {actions}
         </div>
       )}
@@ -39,10 +39,10 @@ export function Card({ title, actions, children, className = "" }: { title?: str
 
 export function Badge({ children, tone = "zinc" }: { children: ReactNode; tone?: "zinc" | "red" | "green" | "amber" }) {
   const tones = {
-    zinc: "bg-slate-100 text-slate-700",
-    red: "bg-red-50 text-red-700",
-    green: "border border-emerald-100 bg-emerald-50 text-emerald-700",
-    amber: "bg-amber-50 text-amber-800",
+    zinc: "bg-white/10 text-zinc-200",
+    red: "bg-red-500/15 text-red-300",
+    green: "border border-emerald-500/25 bg-emerald-500/15 text-emerald-300",
+    amber: "bg-amber-500/15 text-amber-300",
   };
   return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs ${tones[tone]}`}>{children}</span>;
 }

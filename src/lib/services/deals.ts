@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Db } from "@/lib/supabase/server";
 import { ServiceError, fromDb } from "./errors";
+import { loadCreatorCardImages } from "./influencers";
 import { BUCKET } from "./storage";
 
 /** Deal services: one deal = one influencer in one campaign. Holds the money. */
@@ -41,11 +42,64 @@ function shapeDeal(d: Record<string, unknown>): DealRow {
   };
 }
 
+export const MAX_PIPELINE_BOARDS = 8;
+
+export type Stage = { id: string; name: string; position: number; kind: "open" | "done" | "dropped" };
+
 export async function listStages(db: Db, workspaceId: string) {
   const { data, error } = await db.from("pipeline_stages_thunder").select("id, name, position, kind")
     .eq("workspace_id", workspaceId).is("deleted_at", null).order("position");
   fromDb(error, "Loading stages");
-  return (data ?? []) as { id: string; name: string; position: number; kind: "open" | "done" | "dropped" }[];
+  const stages = (data ?? []) as Stage[];
+  if (stages.length > MAX_PIPELINE_BOARDS) {
+    const negotiating = stages.find((s) => s.name === "Negotiating");
+    if (negotiating) {
+      const fallback = stages.find((s) => s.name === "Contacted") ?? stages.find((s) => s.id !== negotiating.id);
+      if (fallback) {
+        const { error: moveErr } = await db.from("deals_thunder")
+          .update({ stage_id: fallback.id })
+          .eq("workspace_id", workspaceId)
+          .eq("stage_id", negotiating.id)
+          .is("deleted_at", null);
+        fromDb(moveErr, "Moving creators from Negotiating stage");
+        const { error: delErr } = await db.from("pipeline_stages_thunder")
+          .update({ deleted_at: new Date().toISOString() })
+          .eq("workspace_id", workspaceId)
+          .eq("id", negotiating.id)
+          .is("deleted_at", null);
+        fromDb(delErr, "Removing Negotiating stage");
+        return stages.filter((s) => s.id !== negotiating.id);
+      }
+    }
+  }
+  return stages;
+}
+
+export type PipelineCreator = { id: string; name: string; handle: string; followers: number | null; avatarUrl?: string };
+
+export async function listPipelineCreators(db: Db, workspaceId: string, extraIds: string[] = []): Promise<{
+  creators: PipelineCreator[];
+  avatarUrls: Record<string, string>;
+}> {
+  const { data, error } = await db.from("influencers_thunder")
+    .select("id, name, handle, followers")
+    .eq("workspace_id", workspaceId)
+    .eq("is_blacklisted", false)
+    .is("deleted_at", null)
+    .order("followers", { ascending: false, nullsFirst: false })
+    .order("name")
+    .limit(80);
+  fromDb(error, "Loading creators");
+  const rows = (data ?? []) as { id: string; name: string; handle: string; followers: number | null }[];
+  const allIds = [...new Set([...rows.map((r) => r.id), ...extraIds.filter(Boolean)])];
+  const images = await loadCreatorCardImages(db, workspaceId, allIds);
+  const avatarUrls: Record<string, string> = {};
+  for (const [id, img] of Object.entries(images)) {
+    const src = img.portrait || img.instagram;
+    if (src) avatarUrls[id] = src;
+  }
+  const creators = rows.map((r) => ({ ...r, avatarUrl: avatarUrls[r.id] }));
+  return { creators, avatarUrls };
 }
 
 export async function listMembers(db: Db, workspaceId: string) {
@@ -173,6 +227,101 @@ export async function moveDeal(db: Db, workspaceId: string, dealId: string, stag
     .eq("workspace_id", workspaceId).eq("id", dealId);
   if (error?.code === "23503") throw new ServiceError("That stage no longer exists.", "validation");
   fromDb(error, "Moving deal");
+}
+
+/** Creates a new pipeline stage board, optionally right after another board. */
+export async function createStage(db: Db, workspaceId: string, rawName: string, afterStageId?: string): Promise<Stage> {
+  const name = rawName.trim().replace(/\s+/g, " ");
+  if (!name) throw new ServiceError("Enter a board name.", "validation");
+  if (name.length > 50) throw new ServiceError("Board name must be 50 characters or fewer.", "validation");
+  const existing = await listStages(db, workspaceId);
+  if (existing.length >= MAX_PIPELINE_BOARDS) {
+    throw new ServiceError(`Maximum ${MAX_PIPELINE_BOARDS} boards allowed. Delete a board first.`, "validation");
+  }
+  if (existing.some((s) => s.name.toLowerCase() === name.toLowerCase())) {
+    throw new ServiceError(`A board named "${name}" already exists.`, "validation");
+  }
+  const afterIndex = afterStageId ? existing.findIndex((s) => s.id === afterStageId) : -1;
+  const insertAt = afterIndex >= 0 ? afterIndex + 1 : existing.length;
+  for (let i = 0; i < existing.length; i++) {
+    const nextPos = i < insertAt ? i : i + 1;
+    if (existing[i]!.position !== nextPos) {
+      const { error } = await db.from("pipeline_stages_thunder")
+        .update({ position: nextPos })
+        .eq("workspace_id", workspaceId)
+        .eq("id", existing[i]!.id);
+      fromDb(error, "Reordering boards");
+    }
+  }
+  const { data, error } = await db.from("pipeline_stages_thunder")
+    .insert({ workspace_id: workspaceId, name, position: insertAt, kind: "open" })
+    .select("id, name, position, kind")
+    .single();
+  fromDb(error, "Creating board");
+  return data as Stage;
+}
+
+/** Soft-deletes a pipeline board and moves any deals in it to a neighbouring board. */
+export async function deleteStage(db: Db, workspaceId: string, stageId: string) {
+  if (!z.uuid().safeParse(stageId).success) throw new ServiceError("Invalid board", "validation");
+  const existing = await listStages(db, workspaceId);
+  const idx = existing.findIndex((s) => s.id === stageId);
+  if (idx < 0) throw new ServiceError("Board not found.", "not_found");
+  if (existing.length <= 1) throw new ServiceError("Keep at least one board in the pipeline.", "validation");
+  const fallback = existing[idx - 1] ?? existing[idx + 1]!;
+  const { error: moveErr } = await db.from("deals_thunder")
+    .update({ stage_id: fallback.id })
+    .eq("workspace_id", workspaceId)
+    .eq("stage_id", stageId)
+    .is("deleted_at", null);
+  fromDb(moveErr, "Moving creators from deleted board");
+  const { error } = await db.from("pipeline_stages_thunder")
+    .update({ deleted_at: new Date().toISOString() })
+    .eq("workspace_id", workspaceId)
+    .eq("id", stageId)
+    .is("deleted_at", null);
+  fromDb(error, "Deleting board");
+}
+
+/** Adds an influencer to a campaign directly in the target stage (or moves them if already in it). */
+export async function addDealToStage(
+  db: Db,
+  workspaceId: string,
+  userId: string,
+  campaignId: string,
+  influencerId: string,
+  stageId: string,
+): Promise<{ dealId: string; created: boolean }> {
+  if (!z.uuid().safeParse(campaignId).success || !z.uuid().safeParse(influencerId).success || !z.uuid().safeParse(stageId).success) {
+    throw new ServiceError("Invalid target board", "validation");
+  }
+  const { data: existing, error: findErr } = await db.from("deals_thunder")
+    .select("id")
+    .eq("workspace_id", workspaceId)
+    .eq("campaign_id", campaignId)
+    .eq("influencer_id", influencerId)
+    .is("deleted_at", null)
+    .maybeSingle();
+  fromDb(findErr, "Checking campaign creator");
+  if (existing) {
+    await moveDeal(db, workspaceId, existing.id, stageId);
+    return { dealId: existing.id, created: false };
+  }
+  const { data, error } = await db.from("deals_thunder")
+    .insert({
+      workspace_id: workspaceId,
+      campaign_id: campaignId,
+      influencer_id: influencerId,
+      stage_id: stageId,
+      owner_id: userId,
+      created_by: userId,
+      position: Math.floor(Date.now() / 1000),
+    })
+    .select("id")
+    .single();
+  if (error?.code === "23503") throw new ServiceError("That board or creator no longer exists.", "validation");
+  fromDb(error, "Adding creator to board");
+  return { dealId: data!.id, created: true };
 }
 
 export async function removeDeal(db: Db, workspaceId: string, dealId: string) {

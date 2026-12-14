@@ -46,7 +46,7 @@ export async function updateSession(request: NextRequest) {
   }
   if (isPageVisit && signedIn && path === "/login") {
     const next = localAuthPath(request.nextUrl.searchParams.get("next"));
-    return redirectWithSession(new URL(next === "/" ? "/influencers" : next, request.url));
+    return redirectWithSession(new URL(next === "/" ? "/campaigns" : next, request.url));
   }
   return response;
 }

@@ -58,7 +58,7 @@ async function Perf({ params, searchParams }: { params: PageProps<"/campaigns/[i
           [`Cost per view (${basis === "payout" ? "payout" : "client"})`, money2(td.costPerView)],
         ].map(([label, value]) => (
           <div key={label} className="rounded-xl border border-zinc-200 bg-white p-4">
-            <dt className="text-xs text-zinc-500">{label}</dt><dd className="mt-1 text-2xl font-semibold tabular-nums">{value}</dd>
+            <dt className="text-xs text-zinc-500">{label}</dt><dd className="kpi-number mt-1 tabular-nums">{value}</dd>
           </div>
         ))}
       </dl>

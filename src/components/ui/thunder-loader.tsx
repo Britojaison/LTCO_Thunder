@@ -67,13 +67,13 @@ export function ThunderLoader({
     <span {...props} role="status" aria-live="polite" className={`${layout} ${className}`}>
       <span className="flex max-w-full flex-col items-center gap-5 text-center">
         <Image
-          src="/icons8-thunder-50.png"
+          src="/Logo.png"
           alt=""
           width={logoSize}
           height={logoSize}
           unoptimized
           loading="eager"
-          className={`block shrink-0 object-contain ${pending ? "thunder-logo-breathe" : ""}`}
+          className={`block shrink-0 object-contain mix-blend-multiply ${pending ? "thunder-logo-breathe" : ""}`}
         />
         {showProgress && (
           <span

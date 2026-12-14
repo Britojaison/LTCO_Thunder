@@ -1,100 +1,339 @@
 "use client";
 
 import Link from "next/link";
-import { useOptimistic, useState, useTransition } from "react";
-import type { DealRow } from "@/lib/services/deals";
-import { moveDealAction } from "../../deal-actions";
-import { compact, inr, dateIN } from "@/lib/format";
+import { useRouter } from "next/navigation";
+import { Fragment, useOptimistic, useRef, useState, useTransition } from "react";
+import { MAX_PIPELINE_BOARDS, type DealRow, type Stage } from "@/lib/services/deals";
+import { createStageAction, deleteStageAction, moveDealAction } from "../../deal-actions";
+import { btnPrimary, compactInputCls } from "@/components/ui";
 
-type Stage = { id: string; name: string; kind: "open" | "done" | "dropped" };
+type DragPayload = { kind: "deal"; dealId: string };
 
-const initials = (o: DealRow["owner"]) =>
-  (o?.full_name || o?.email || "?").split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("");
+type BoardProps = {
+  campaignId: string;
+  stages: Stage[];
+  deals: DealRow[];
+  avatarUrls: Record<string, string>;
+};
 
-export function Board({ campaignId, stages, deals }: { campaignId: string; stages: Stage[]; deals: DealRow[] }) {
-  const [optimistic, applyMove] = useOptimistic(deals, (state, m: { id: string; stage: string }) =>
-    state.map((d) => (d.id === m.id ? { ...d, stage_id: m.stage } : d)),
+const initialsFor = (name?: string | null) =>
+  (name || "?").trim().split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("") || "?";
+
+function CreatorAvatar({ name, src }: { name: string; src?: string }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const showImage = Boolean(src && failedSrc !== src);
+
+  return (
+    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/15 bg-white/10 text-[10px] font-medium text-zinc-200">
+      {showImage ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src}
+          alt={name}
+          draggable={false}
+          referrerPolicy="no-referrer"
+          onError={() => setFailedSrc(src ?? null)}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        initialsFor(name)
+      )}
+    </span>
   );
-  const [error, setError] = useState<string>();
-  const [dragging, setDragging] = useState<string>();
-  const [over, setOver] = useState<string>();
-  const [, start] = useTransition();
+}
 
-  const move = (id: string, stage: string) => {
-    const deal = optimistic.find((d) => d.id === id);
-    if (!deal || deal.stage_id === stage) return;
-    start(async () => {
-      applyMove({ id, stage });
-      const res = await moveDealAction(id, stage);
-      setError(res.error);
+export function Board({ campaignId, stages, deals, avatarUrls }: BoardProps) {
+  const router = useRouter();
+  const [optimisticDeals, applyMoveDeal] = useOptimistic(
+    deals,
+    (state, m: { dealId: string; stageId: string }) =>
+      state.map((d) => (d.id === m.dealId ? { ...d, stage_id: m.stageId } : d)),
+  );
+  const [optimisticStages, applyStageAction] = useOptimistic(
+    stages,
+    (state, action: { type: "delete"; stageId: string }) => state.filter((s) => s.id !== action.stageId),
+  );
+
+  const [error, setError] = useState<string>();
+  const [draggingKey, setDraggingKey] = useState<string>();
+  const [overStageId, setOverStageId] = useState<string>();
+  const [creatingAfterId, setCreatingAfterId] = useState<string | null>(null);
+  const [newBoardName, setNewBoardName] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
+  const [mutatingStage, startStageTransition] = useTransition();
+  const dragRef = useRef<DragPayload | null>(null);
+
+  const moveDeal = (dealId: string, stageId: string) => {
+    const deal = optimisticDeals.find((d) => d.id === dealId);
+    if (!deal || deal.stage_id === stageId) return;
+    setError(undefined);
+    startTransition(async () => {
+      applyMoveDeal({ dealId, stageId });
+      const res = await moveDealAction(dealId, stageId);
+      if (res.error) setError(res.error);
+    });
+  };
+
+  const handleDropOnStage = (e: React.DragEvent<HTMLElement>, stageId: string) => {
+    e.preventDefault();
+    setOverStageId(undefined);
+    let payload = dragRef.current;
+    if (!payload) {
+      try {
+        const raw = e.dataTransfer.getData("text/plain");
+        if (raw) payload = JSON.parse(raw) as DragPayload;
+      } catch {
+        payload = null;
+      }
+    }
+    dragRef.current = null;
+    setDraggingKey(undefined);
+    if (payload?.kind === "deal") {
+      moveDeal(payload.dealId, stageId);
+    }
+  };
+
+  const handleCreateBoard = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (optimisticStages.length >= MAX_PIPELINE_BOARDS) {
+      setError(`Maximum ${MAX_PIPELINE_BOARDS} boards allowed. Delete a board first.`);
+      setCreatingAfterId(null);
+      return;
+    }
+    const name = newBoardName.trim();
+    if (!name) return;
+    setError(undefined);
+    const afterId = creatingAfterId && creatingAfterId !== "__end__" ? creatingAfterId : undefined;
+    startStageTransition(async () => {
+      const res = await createStageAction(name, afterId);
+      if (res.error) {
+        setError(res.error);
+      } else {
+        setCreatingAfterId(null);
+        setNewBoardName("");
+        router.refresh();
+      }
+    });
+  };
+
+  const handleDeleteBoard = (stageId: string) => {
+    if (optimisticStages.length <= 1) {
+      setError("Keep at least one board in the pipeline.");
+      return;
+    }
+    setError(undefined);
+    setConfirmDeleteId(null);
+    startStageTransition(async () => {
+      applyStageAction({ type: "delete", stageId });
+      const res = await deleteStageAction(stageId);
+      if (res.error) {
+        setError(res.error);
+      } else {
+        router.refresh();
+      }
     });
   };
 
   return (
-    <div>
-      {error && <p className="mb-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-      {/* Phones: columns scroll sideways. Laptops: every column fits the screen; empty ones are narrower. */}
-      <div
-        className="flex gap-2 overflow-x-auto pb-4 md:grid md:overflow-visible"
-        style={{ gridTemplateColumns: stages.map((s) => (optimistic.some((d) => d.stage_id === s.id) ? "minmax(0,1fr)" : "minmax(0,0.6fr)")).join(" ") }}
-      >
-        {stages.map((s) => {
-          const cards = optimistic.filter((d) => d.stage_id === s.id);
-          const total = cards.reduce((t, d) => t + (d.payout ?? 0), 0);
+    <div className="space-y-3.5">
+      {error && (
+        <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-300">
+          {error}
+        </p>
+      )}
+
+      {/* 4-column board grid */}
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+        {optimisticStages.map((s) => {
+          const cards = optimisticDeals.filter((d) => d.stage_id === s.id);
+          const isOver = overStageId === s.id;
+          const isConfirmingDelete = confirmDeleteId === s.id;
+          const atBoardLimit = optimisticStages.length >= MAX_PIPELINE_BOARDS;
+
           return (
-            <section
-              key={s.id}
-              onDragOver={(e) => { e.preventDefault(); setOver(s.id); }}
-              onDragLeave={() => setOver((o) => (o === s.id ? undefined : o))}
-              onDrop={(e) => { e.preventDefault(); setOver(undefined); const id = e.dataTransfer.getData("text/plain"); if (id) move(id, s.id); }}
-              className={`flex w-60 shrink-0 flex-col rounded-xl border p-1.5 transition-colors md:w-auto md:min-w-0 ${
-                over === s.id ? "border-zinc-900 bg-zinc-100" : s.kind === "dropped" ? "border-zinc-200 bg-zinc-50/60" : "border-zinc-200 bg-zinc-50"
-              }`}
-            >
-              <header className="mb-1.5 px-1">
-                <h3 className="truncate text-xs font-semibold" title={s.name}>{s.name} <span className="font-normal text-zinc-400">{cards.length}</span></h3>
-                {total > 0 && <p className="truncate text-[11px] text-zinc-500">{inr(total)}</p>}
-              </header>
-              <div className="flex min-h-24 flex-1 flex-col gap-1.5">
-                {cards.map((d) => (
-                  <article
-                    key={d.id}
-                    draggable
-                    onDragStart={(e) => { e.dataTransfer.setData("text/plain", d.id); e.dataTransfer.effectAllowed = "move"; setDragging(d.id); }}
-                    onDragEnd={() => setDragging(undefined)}
-                    className={`min-w-0 cursor-grab rounded-lg border border-zinc-200 bg-white p-2 text-xs shadow-sm active:cursor-grabbing ${dragging === d.id ? "opacity-40" : ""}`}
-                  >
-                    <div className="flex items-start justify-between gap-1">
-                      <Link href={`/campaigns/${campaignId}/deals/${d.id}`} draggable={false} title={d.influencer?.name}
-                        className="min-w-0 truncate text-[13px] font-medium leading-tight text-blue-700 hover:underline">
-                        {d.influencer?.name ?? "–"}
-                      </Link>
-                      <span title={d.owner?.full_name || d.owner?.email || "No owner"}
-                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-[9px] font-semibold text-zinc-700">
-                        {d.owner ? initials(d.owner) : "–"}
-                      </span>
+            <Fragment key={s.id}>
+              <section
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (overStageId !== s.id) setOverStageId(s.id);
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    setOverStageId((curr) => (curr === s.id ? undefined : curr));
+                  }
+                }}
+                onDrop={(e) => handleDropOnStage(e, s.id)}
+                className={`glass-card flex flex-col rounded-[20px] p-3.5 transition-colors ${
+                  isOver ? "border-[#FA7929]/80 bg-[#FA7929]/[0.09] ring-1 ring-[#FA7929]/40" : ""
+                }`}
+              >
+                <header className="flex items-center justify-between gap-2">
+                  <h3 className="min-w-0 truncate text-sm font-medium text-zinc-100" title={s.name}>
+                    {s.name}
+                  </h3>
+
+                  {isConfirmingDelete ? (
+                    <div className="flex shrink-0 items-center gap-1.5 text-xs">
+                      <button
+                        type="button"
+                        disabled={mutatingStage}
+                        onClick={() => handleDeleteBoard(s.id)}
+                        className="rounded-md bg-red-500/20 px-2 py-0.5 font-medium text-red-300 transition hover:bg-red-500/30"
+                      >
+                        Delete
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="rounded-md px-1.5 py-0.5 text-zinc-400 transition hover:text-zinc-200"
+                      >
+                        Cancel
+                      </button>
                     </div>
-                    <p className="truncate text-[11px] text-zinc-500" title={`@${d.influencer?.handle}`}>@{d.influencer?.handle} · {compact(d.influencer?.followers)}</p>
-                    {d.product && <p className="mt-1 max-w-full truncate rounded bg-violet-50 px-1.5 py-0.5 text-[10px] text-violet-800">{d.product}</p>}
-                    <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 text-[11px]">
-                      <span className="tabular-nums text-zinc-700">{d.payout !== null ? inr(d.payout) : <span className="text-amber-700">No payout</span>}</span>
-                      {d.due_date && <span className="text-zinc-500">Due {dateIN(d.due_date)}</span>}
+                  ) : (
+                    <div className="flex shrink-0 items-center gap-1">
+                      {!atBoardLimit && (
+                        <button
+                          type="button"
+                          title={`Create board after ${s.name}`}
+                          aria-label={`Create board after ${s.name}`}
+                          onClick={() => {
+                            setConfirmDeleteId(null);
+                            setCreatingAfterId(s.id);
+                            setNewBoardName("");
+                          }}
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-md text-zinc-300 transition hover:bg-white/10 hover:text-white"
+                        >
+                          <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5">
+                            <path d="M8 3.25v9.5M3.25 8h9.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                          </svg>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        title={`Delete ${s.name} board`}
+                        aria-label={`Delete ${s.name} board`}
+                        onClick={() => {
+                          setCreatingAfterId(null);
+                          if (cards.length > 0) {
+                            setConfirmDeleteId(s.id);
+                          } else {
+                            handleDeleteBoard(s.id);
+                          }
+                        }}
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-md text-zinc-300 transition hover:bg-red-500/15 hover:text-red-300"
+                      >
+                        <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5">
+                          <path
+                            d="M2.5 4.25h11M6 4.25V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.25M12.25 4.25l-.6 8.1a1.25 1.25 0 0 1-1.246 1.15H5.596a1.25 1.25 0 0 1-1.246-1.15l-.6-8.1"
+                            stroke="currentColor"
+                            strokeWidth="1.35"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      </button>
                     </div>
-                    <label className="mt-1.5 block md:hidden">
-                      <span className="sr-only">Move to stage</span>
-                      <select value={d.stage_id ?? ""} onChange={(e) => move(d.id, e.target.value)}
-                        className="w-full rounded-md border border-zinc-200 bg-zinc-50 px-1.5 py-1 text-xs">
-                        {stages.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}
-                      </select>
-                    </label>
-                  </article>
-                ))}
-              </div>
-            </section>
+                  )}
+                </header>
+
+                <div className="pipeline-scroll mt-2.5 flex max-h-[240px] flex-col gap-1 overflow-y-auto pr-1 md:h-[196px] md:max-h-[196px]">
+                  {cards.map((d) => {
+                    const key = `deal:${d.id}`;
+                    const avatarSrc = d.influencer?.id ? avatarUrls[d.influencer.id] : undefined;
+                    return (
+                      <article
+                        key={d.id}
+                        draggable
+                        onDragStart={(e) => {
+                          const payload: DragPayload = { kind: "deal", dealId: d.id };
+                          dragRef.current = payload;
+                          e.dataTransfer.setData("text/plain", JSON.stringify(payload));
+                          e.dataTransfer.effectAllowed = "move";
+                          setDraggingKey(key);
+                        }}
+                        onDragEnd={() => {
+                          dragRef.current = null;
+                          setDraggingKey(undefined);
+                        }}
+                        className={`group flex min-h-[36px] shrink-0 min-w-0 cursor-grab items-center gap-2.5 rounded-xl px-1.5 py-0.5 transition hover:bg-white/[0.05] active:cursor-grabbing md:h-[36px] ${
+                          draggingKey === key ? "opacity-40" : ""
+                        }`}
+                      >
+                        <CreatorAvatar name={d.influencer?.name ?? "–"} src={avatarSrc} />
+                        <div className="min-w-0 flex-1">
+                          <Link
+                            href={`/campaigns/${campaignId}/deals/${d.id}`}
+                            draggable={false}
+                            title={d.influencer?.name}
+                            className="block truncate text-[13px] font-normal leading-4 text-zinc-100 transition hover:text-[#FA7929]"
+                          >
+                            {d.influencer?.name ?? "–"}
+                          </Link>
+                          <p className="truncate text-[11px] leading-[14px] text-zinc-400" title={`@${d.influencer?.handle}`}>
+                            @{d.influencer?.handle ?? "–"}
+                          </p>
+                          <label className="mt-1 block md:hidden">
+                            <span className="sr-only">Move to board</span>
+                            <select
+                              value={d.stage_id ?? ""}
+                              onChange={(e) => moveDeal(d.id, e.target.value)}
+                              className="w-full rounded-md border border-white/15 bg-[#16151c] px-1.5 py-1 text-xs text-zinc-100"
+                            >
+                              {optimisticStages.map((st) => (
+                                <option key={st.id} value={st.id}>
+                                  {st.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {creatingAfterId === s.id && (
+                <form
+                  onSubmit={handleCreateBoard}
+                  className="glass-card flex flex-col justify-between rounded-[20px] border-[#FA7929]/50 p-3.5 md:h-[260px]"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-zinc-100">New board</span>
+                      <button
+                        type="button"
+                        aria-label="Cancel new board"
+                        onClick={() => {
+                          setCreatingAfterId(null);
+                          setNewBoardName("");
+                        }}
+                        className="text-xs text-zinc-400 hover:text-zinc-100"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                    <input
+                      autoFocus
+                      required
+                      maxLength={50}
+                      value={newBoardName}
+                      onChange={(e) => setNewBoardName(e.target.value)}
+                      placeholder="Board name (e.g. Samples sent)"
+                      className={`${compactInputCls} mt-4 w-full`}
+                    />
+                  </div>
+                  <button type="submit" disabled={mutatingStage || !newBoardName.trim()} className={`${btnPrimary} h-9 w-full`}>
+                    {mutatingStage ? "Creating..." : "Create board"}
+                  </button>
+                </form>
+              )}
+            </Fragment>
           );
         })}
       </div>
-      <p className="text-xs text-zinc-500">Drag cards between columns. On phones, use the stage menu on each card. Column totals are payouts.</p>
     </div>
   );
 }

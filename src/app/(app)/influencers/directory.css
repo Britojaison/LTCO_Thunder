@@ -1,16 +1,9 @@
-@font-face {
-  font-family: "Thunder Anton";
-  src: url("/fonts/anton-regular.ttf") format("truetype");
-  font-display: swap;
-  font-weight: 400;
-}
-
 .influencer-directory {
-  --creator-paper: #f9f5ef;
-  --creator-ink: #1c1714;
-  --creator-line: #2b211b;
-  --creator-accent: #ad300a;
-  --creator-display: "Thunder Anton", Impact, "Arial Narrow", sans-serif;
+  --creator-paper: #0B0A0F;
+  --creator-ink: #F4F4F5;
+  --creator-line: rgba(255, 255, 255, 0.14);
+  --creator-accent: #FA7929;
+  --creator-display: var(--font-bebas-neue), var(--font-space-grotesk), sans-serif;
   display: flex;
   flex: 1;
   min-width: 0;
@@ -23,63 +16,6 @@
   min-width: 0;
   flex-direction: column;
   gap: 1.25rem;
-}
-
-body:has(.influencer-directory),
-.app-topbar:has(~ .app-main .influencer-directory),
-.app-topbar:has(~ .app-main .influencer-directory) + .app-main,
-div:has(> .app-main .influencer-directory) {
-  background: #f9f5ef;
-}
-
-.app-topbar:has(~ .app-main .influencer-directory) .app-header-surface {
-  border: 1px solid #ded5c9;
-  border-radius: .875rem;
-  background: #fffaf4;
-  box-shadow: none;
-  backdrop-filter: none;
-}
-
-.app-topbar:has(~ .app-main .influencer-directory) .app-header-surface::before,
-.app-topbar:has(~ .app-main .influencer-directory) .app-header-surface::after,
-.app-topbar:has(~ .app-main .influencer-directory) .app-header-search,
-.app-topbar:has(~ .app-main .influencer-directory) .app-header-notifications,
-.app-topbar:has(~ .app-main .influencer-directory) .app-header-brand-logo,
-.app-topbar:has(~ .app-main .influencer-directory) .app-header-user {
-  display: none;
-}
-
-.app-topbar:has(~ .app-main .influencer-directory) .app-header-thunder-mark {
-  display: grid;
-  width: 2.125rem;
-  height: 2.125rem;
-  place-items: center;
-  border-radius: .5rem;
-  background: linear-gradient(145deg, #f44f20, #ff992d);
-}
-
-@media (min-width: 768px) {
-  .app-topbar:has(~ .app-main .influencer-directory) .app-header-workspace {
-    display: block;
-  }
-}
-
-.app-topbar:has(~ .app-main .influencer-directory) .app-header-wordmark {
-  font-family: "Thunder Anton", Impact, "Arial Narrow", sans-serif;
-  color: #1c1714;
-  text-transform: uppercase;
-  font-weight: 400;
-  letter-spacing: .015em;
-}
-
-.app-topbar:has(~ .app-main .influencer-directory) [aria-current="page"] {
-  color: #21150f;
-}
-
-.app-topbar:has(~ .app-main .influencer-directory) .app-navigation-selection {
-  border-radius: .5rem;
-  background: #ffb67c;
-  box-shadow: none;
 }
 
 .influencer-directory :is(a, input, select, summary, button):focus-visible {
@@ -110,40 +46,49 @@ div:has(> .app-main .influencer-directory) {
 }
 
 .creator-heading {
+  width: 100%;
+  margin-top: -10px;
   gap: 1rem;
-  padding-top: clamp(.5rem, 1.6vw, 1.625rem);
+  padding-top: 0;
 }
 
 .creator-display {
+  margin: 0;
+  flex-shrink: 0;
   overflow-wrap: anywhere;
-  font: 400 clamp(2.8rem, 6.1vw, 5.6rem)/.98 var(--creator-display);
-  letter-spacing: -.012em;
+  font: 400 clamp(2rem, 2.8vw, 2.5rem)/0.88 var(--creator-display);
+  letter-spacing: .01em;
+  text-align: right;
   text-transform: uppercase;
 }
 
 .creator-control {
   display: inline-flex;
-  min-height: 2.65rem;
+  min-height: 2.625rem;
   align-items: center;
   justify-content: center;
   gap: .45rem;
-  border: 1.5px solid var(--creator-line, #2b211b);
-  border-radius: 999px;
-  padding: .45rem .9rem;
-  background: #fffbf6;
-  color: #1c1714;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 15px;
+  padding: .45rem 1.1rem;
+  background: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  color: #F4F4F5;
   cursor: pointer;
   font-size: .875rem;
-  font-weight: 700;
+  font-weight: 400;
   line-height: 1.2;
   text-align: center;
   text-decoration: none;
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease, filter 150ms ease;
 }
 
 .creator-control:hover,
 .creator-control[aria-current="true"],
 .creator-tool[open] > .creator-control {
-  background: #fbd7bc;
+  border-color: rgba(250, 121, 41, 0.45);
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .creator-control:disabled {
@@ -153,13 +98,15 @@ div:has(> .app-main .influencer-directory) {
 
 .creator-primary,
 .creator-primary:hover {
-  border-color: #9a2b0a;
-  background: linear-gradient(150deg, #be3d0f, #9a2809);
+  border: none;
+  background: radial-gradient(142.61% 59.77% at 50% 50%, #FC7312 0%, #F1A522 100%);
+  box-shadow: 0 6px 16px rgba(252, 115, 18, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.4);
   color: #fff;
 }
 
 .creator-primary:hover {
-  background: #8b270b;
+  filter: brightness(1.05);
+  box-shadow: 0 8px 20px rgba(252, 115, 18, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 
 .creator-control .creator-count {
@@ -180,6 +127,7 @@ div:has(> .app-main .influencer-directory) {
   flex-wrap: wrap;
   align-items: center;
   gap: .65rem;
+  margin-bottom: 10px;
 }
 
 .creator-search {
@@ -191,10 +139,12 @@ div:has(> .app-main .influencer-directory) {
 .creator-search input,
 .creator-bulk-select {
   width: 100%;
-  min-height: 2.65rem;
-  border: 1.5px solid var(--creator-line);
-  border-radius: .75rem;
-  background: #fffbf6;
+  min-height: 2.625rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   color: var(--creator-ink);
   font-size: .875rem;
 }
@@ -238,11 +188,12 @@ div:has(> .app-main .influencer-directory) {
   width: min(100%, 28rem);
   max-height: min(65dvh, 36rem);
   overflow: auto;
-  border: 1.5px solid var(--creator-line);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 1rem;
   padding: 1rem;
-  background: #fffbf6;
-  box-shadow: 0 8px 20px #2915031c;
+  background: rgba(22, 21, 28, 0.96);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
 }
 
 .creator-sort-option {
@@ -254,24 +205,24 @@ div:has(> .app-main .influencer-directory) {
 
 .creator-sort-option:hover,
 .creator-sort-option[aria-current="true"] {
-  background: #fce4d3;
+  background: rgba(250, 121, 41, 0.18);
   font-weight: 700;
 }
 
 .creator-chip {
   max-width: 100%;
   overflow-wrap: anywhere;
-  border: 1px solid #d88e66;
+  border: 1px solid rgba(250, 121, 41, 0.35);
   border-radius: 999px;
   padding: .25rem .55rem;
-  background: #fce4d3;
-  color: #70280e;
+  background: rgba(250, 121, 41, 0.14);
+  color: #FDBA74;
   font-size: .75rem;
   font-weight: 700;
 }
 
 .creator-text-link {
-  color: #8f2808;
+  color: #FA7929;
   cursor: pointer;
   font-size: .875rem;
   font-weight: 700;
@@ -295,9 +246,11 @@ div:has(> .app-main .influencer-directory) {
 .creator-empty {
   min-width: 0;
   overflow: hidden;
-  border: 2px solid var(--creator-line);
-  border-radius: 1.125rem;
-  background: #fffaf4;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(12px) saturate(140%);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
 .creator-card {
@@ -314,18 +267,17 @@ div:has(> .app-main .influencer-directory) {
 }
 
 .influencer-directory table thead {
-  background: #eee8df;
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .creator-cover {
   position: relative;
   display: flex;
-  min-height: 15rem;
-  aspect-ratio: 1.05;
+  aspect-ratio: 1.12;
   align-items: end;
   isolation: isolate;
   overflow: hidden;
-  padding: .875rem;
+  padding: .625rem;
   background: linear-gradient(155deg, #fc5927, #ffa254);
 }
 
@@ -346,7 +298,7 @@ div:has(> .app-main .influencer-directory) {
   display: grid;
   place-items: center;
   color: #1c1714;
-  font: 400 clamp(5rem, 9vw, 8rem)/1 "Thunder Anton", Impact, "Arial Narrow", sans-serif;
+  font: 400 clamp(5rem, 9vw, 8rem)/1 var(--creator-display);
   opacity: .22;
 }
 
@@ -366,17 +318,19 @@ div:has(> .app-main .influencer-directory) {
   -webkit-line-clamp: 2;
   font: 400 clamp(1.9rem, 3.1vw, 3.25rem)/1.03 var(--creator-display);
   text-transform: uppercase;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
 }
 
 .creator-cover:has(img) .creator-card-name {
-  border-radius: .3rem;
-  padding: .15rem .3rem;
-  background: #fffaf4;
+  border-radius: .35rem;
+  padding: .2rem .45rem;
+  background: rgba(11, 10, 15, 0.84);
+  color: #F4F4F5;
+  backdrop-filter: blur(8px);
 }
 
 .creator-niche,
-.creator-fit,
-.creator-card-check {
+.creator-fit {
   border: 1.5px solid #241b16;
   background: #fffbf6;
   color: #1c1714;
@@ -404,26 +358,47 @@ div:has(> .app-main .influencer-directory) {
   content: "";
 }
 
+.creator-handle-pill {
+  position: relative;
+  margin-inline-start: auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  padding: .24rem .68rem;
+  background: rgba(11, 10, 15, 0.84);
+  color: #F4F4F5;
+  font-size: .75rem;
+  font-weight: 500;
+  line-height: 1.2;
+  backdrop-filter: blur(8px);
+}
+
 .creator-fit,
 .creator-card-check {
   position: absolute;
-  inset-block-start: .65rem;
+  inset-block-start: .6rem;
   display: grid;
   place-items: center;
 }
 
 .creator-card-check {
-  inset-inline-start: .65rem;
-  width: 2.75rem;
-  height: 2.75rem;
-  border-radius: .625rem;
+  inset-inline-start: .6rem;
+  width: 1.9rem;
+  height: 1.9rem;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: .5rem;
+  background: rgba(11, 10, 15, 0.72);
+  backdrop-filter: blur(8px);
   cursor: pointer;
 }
 
 .creator-card-check input,
 .creator-table input[type="checkbox"] {
-  width: 1.125rem;
-  height: 1.125rem;
+  width: .95rem;
+  height: .95rem;
   cursor: pointer;
 }
 
@@ -451,8 +426,8 @@ div:has(> .app-main .influencer-directory) {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: .8rem;
-  padding: .85rem .8rem .8rem;
+  gap: .65rem;
+  padding: .75rem .8rem .8rem;
 }
 
 .creator-card-identity,
@@ -466,7 +441,7 @@ div:has(> .app-main .influencer-directory) {
 }
 
 .creator-card-identity span {
-  color: #68584b;
+  color: #A1A1AA;
 }
 
 .creator-card-flags span {
@@ -496,19 +471,19 @@ div:has(> .app-main .influencer-directory) {
 }
 
 .creator-card-metrics > div + div {
-  border-inline-start: 1px solid #bfb2a5;
+  border-inline-start: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .creator-card-metrics dd {
   overflow-wrap: anywhere;
-  font: 400 clamp(1.15rem, 2vw, 1.85rem)/1.05 var(--creator-display);
+  font: 400 clamp(1.05rem, 1.5vw, 1.45rem)/1 var(--creator-display);
   font-variant-numeric: tabular-nums;
 }
 
 .creator-card-metrics dt {
-  margin-top: .325rem;
-  color: #68584b;
-  font-size: .6875rem;
+  margin-top: .25rem;
+  color: #8B8794;
+  font-size: .625rem;
   line-height: 1.1;
 }
 
@@ -518,10 +493,10 @@ div:has(> .app-main .influencer-directory) {
 
 .creator-bulk-toolbar {
   margin-bottom: .85rem;
-  border: 1px solid #d88e66;
+  border: 1px solid rgba(250, 121, 41, 0.35);
   border-radius: .875rem;
   padding: .65rem;
-  background: #fce4d3;
+  background: rgba(250, 121, 41, 0.12);
   font-size: .875rem;
 }
 
@@ -558,10 +533,14 @@ div:has(> .app-main .influencer-directory) {
   .creator-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-@media (min-width: 1000px) {
+@media (min-width: 860px) {
   .creator-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
-@media (min-width: 1320px) {
+@media (min-width: 1040px) {
   .creator-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1200px) {
+  .creator-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }

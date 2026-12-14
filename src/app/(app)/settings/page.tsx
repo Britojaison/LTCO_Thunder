@@ -6,6 +6,7 @@ import { getBranding, listMembers, listOpenInvites, teamHistory, PRESET_COLORS }
 import { dateTimeIN } from "@/lib/format";
 import { signedUrls } from "@/lib/services/storage";
 import { Card } from "@/components/ui";
+import { SignOutControl } from "../sign-out-control";
 import { BrandingForm } from "./branding-form";
 import { TeamSection } from "./team-section";
 
@@ -14,9 +15,12 @@ export const metadata = { title: "Settings" };
 export default function SettingsPage() {
   return (
     <section className="w-full space-y-4">
-      <div className="max-w-5xl">
-        <h1 className="text-3xl font-semibold tracking-tight text-[#18191c]">Settings</h1>
-        <p className="mt-1 text-sm text-[#6b7280]">Manage your workspace, team, and client branding.</p>
+      <div className="flex max-w-5xl flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight text-[#18191c]">Settings</h1>
+          <p className="mt-1 text-sm text-[#6b7280]">Manage your workspace, team, and client branding.</p>
+        </div>
+        <SignOutControl variant="button" />
       </div>
       <ThunderLoadingBoundary message="Checking workspace...">
         <SettingsGate />

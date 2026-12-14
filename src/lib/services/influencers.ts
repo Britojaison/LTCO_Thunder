@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { instagramImageUrl, uniqueMediaUrls } from "@/lib/reel-links";
+import { instagramImageUrl, isMetaImageExpired, uniqueMediaUrls } from "@/lib/reel-links";
 import type { Db } from "@/lib/supabase/server";
 import { ServiceError, fromDb, isMissingColumn } from "./errors";
 import { BUCKET, signedUrls, uploadImage } from "./storage";
@@ -130,7 +130,10 @@ export async function loadCreatorCardImages(db: Db, workspaceId: string, ids: st
   const urls = await signedUrls(db, rows.map((row) => creatorPortraitPath(workspaceId, row.id, row.portrait_path)));
   return Object.fromEntries(rows.map((row) => [
     row.id,
-    { portrait: urls[creatorPortraitPath(workspaceId, row.id, row.portrait_path) ?? ""], instagram: instagramImageUrl(row.instagram_cover_url) },
+    {
+      portrait: urls[creatorPortraitPath(workspaceId, row.id, row.portrait_path) ?? ""],
+      instagram: isMetaImageExpired(row.instagram_cover_url) ? undefined : instagramImageUrl(row.instagram_cover_url),
+    },
   ])) as Record<string, CreatorCardImages>;
 }
 
