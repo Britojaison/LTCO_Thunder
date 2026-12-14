@@ -6,33 +6,16 @@ import { getCampaign, campaignOverview, campaignActivity, memberName } from "@/l
 import { listMembers } from "@/lib/services/team";
 import { signedUrls } from "@/lib/services/storage";
 import { ServiceError } from "@/lib/services/errors";
-import { btnPrimary, btnSecondary, Card } from "@/components/ui";
+import { btnPrimary, btnSecondary, Card, pillControlCls, pillSelectCls } from "@/components/ui";
 import { MoneyCards } from "@/components/money";
 import { cap, compact, dateIN, dateTimeIN, inr } from "@/lib/format";
 import { CampaignTabs } from "../campaign-tabs";
 import { brandProducts } from "@/lib/services/deals";
 import { QuickAdd } from "../quick-add";
 import { setPocAction, setStatusAction } from "../actions";
-import { AutoSubmitSelect } from "./auto-submit-select";
+import { AutoSubmitSelect, SelectChevron } from "./auto-submit-select";
 
 export const metadata = { title: "Campaign" };
-
-const pillControl =
-  "h-9 appearance-none rounded-full border border-white/15 bg-white/[0.07] px-4 text-xs sm:text-sm font-normal text-zinc-100 shadow-[0_4px_14px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-md transition hover:border-white/25 hover:bg-white/[0.12]";
-const pillSelect = `${pillControl} cursor-pointer pr-8 outline-none focus:border-[#FA7929] [&>option]:bg-[#16151c] [&>option]:text-zinc-100`;
-
-function SelectChevron() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 16 16"
-      fill="none"
-      className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400"
-    >
-      <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
 
 export default function CampaignPage({ params }: PageProps<"/campaigns/[id]">) {
   return <ThunderLoadingBoundary><Overview params={params} /></ThunderLoadingBoundary>;
@@ -92,7 +75,7 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
           <form action={setPocAction.bind(null, id)} className="flex items-center gap-2.5">
             <label htmlFor="poc" className="text-xs font-normal text-zinc-400">Owner</label>
             <div className="relative">
-              <AutoSubmitSelect key={campaign.poc_id ?? ""} id="poc" name="poc_id" defaultValue={campaign.poc_id ?? ""} className={pillSelect}>
+              <AutoSubmitSelect key={campaign.poc_id ?? ""} id="poc" name="poc_id" defaultValue={campaign.poc_id ?? ""} className={pillSelectCls}>
                 <option value="">Not set</option>
                 {team.map((m) => <option key={m.user_id} value={m.user_id}>{memberName(m)}</option>)}
               </AutoSubmitSelect>
@@ -102,7 +85,7 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
 
           <form action={setStatusAction.bind(null, id)} className="flex items-center">
             <div className="relative">
-              <AutoSubmitSelect key={campaign.status} name="status" aria-label="Campaign status" defaultValue={campaign.status} className={pillSelect}>
+              <AutoSubmitSelect key={campaign.status} name="status" aria-label="Campaign status" defaultValue={campaign.status} className={pillSelectCls}>
                 <option value="planning">Planning</option>
                 <option value="live">Live</option>
                 <option value="completed">Completed</option>
@@ -112,7 +95,7 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
             </div>
           </form>
 
-          <Link href={`/campaigns/${id}/edit`} className={`${pillControl} inline-flex items-center gap-1.5`}>
+          <Link href={`/campaigns/${id}/edit`} className={`${pillControlCls} inline-flex items-center gap-1.5`}>
             <span>Edit</span>
             <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5 text-zinc-300">
               <path
