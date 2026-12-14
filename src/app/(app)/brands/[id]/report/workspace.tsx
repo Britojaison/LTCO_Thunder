@@ -3,9 +3,12 @@
 import { PendingButton } from "@/components/ui/pending-button";
 import { CriteriaDisclosure } from "@/components/ui/criteria-disclosure";
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { useContext, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { btnPrimary, btnSecondary, Field, inputCls } from "@/components/ui";
+import { compact, dateIN, inr } from "@/lib/format";
+import { buildCsvDocument } from "@/lib/import/parser";
 import { BrandReportDocument, reportTitle, type BrandReportData } from "@/components/report/brand-report-document";
 import { buildOverallBrandCampaign, scopeBrandReport } from "@/components/report/report-presentation";
 import type { BrandReportInfluencer } from "@/lib/services/brand-reports";
@@ -247,6 +250,7 @@ export function BrandReportWorkspace({
   initialTemplate: BrandReportTemplate;
   canSaveTemplate: boolean;
 }) {
+  const router = useContext(AppRouterContext);
   const [saved, setSaved] = useState(() => initializeReport(initialTemplate, data, campaignId));
   const [template, setTemplate] = useState(saved);
   const [pending, startTransition] = useTransition();
@@ -417,30 +421,61 @@ export function BrandReportWorkspace({
     setExportStatus("Report text downloaded.");
   }
 
+  function downloadCsv() {
+    if (!canExport) return;
+    const headers = ["Name", "Handle", "Profile Link", "Followers", "Location", "Client Cost", "Deliverables", "Status"];
+    const rows = reportData.influencers.map((inf) => {
+      const deliv = (inf.deliverables ?? []).map((d) => `${d.count} ${d.format}`).join(", ") || "—";
+      const profileLink = inf.handle ? `https://www.instagram.com/${inf.handle.replace(/^@/, "")}/` : "";
+      return [
+        inf.creatorName || "Creator",
+        inf.handle ? `@${inf.handle.replace(/^@/, "")}` : "",
+        profileLink,
+        inf.followers != null ? String(inf.followers) : "",
+        inf.city ?? "",
+        inf.costToClient != null ? String(inf.costToClient) : "",
+        deliv,
+        inf.status ?? "Active",
+      ];
+    });
+    const csv = buildCsvDocument(headers, rows);
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${reportTitle(activeCampaign, content).replace(/[<>:"/\\|?*\x00-\x1f]/g, "-")}.csv`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setExportStatus("Client report CSV downloaded.");
+  }
+
   return (
     <section className="brand-client-report space-y-4 print:space-y-0">
       <div className="no-print flex flex-wrap items-end justify-between gap-3">
         {!campaignId ? (
           <div>
-            <Link href={`/brands/${brandId}`} className="text-sm text-slate-600 hover:underline">← {data.brandName}</Link>
-            <h1 className="mt-1 text-2xl font-semibold text-slate-950">Client report</h1>
+            <Link href={`/brands/${brandId}`} className="text-sm text-zinc-400 hover:underline">← {data.brandName}</Link>
+            <h1 className="mt-1 text-2xl font-semibold text-[#F4F4F5]">Client report</h1>
           </div>
         ) : (
-          <p className="text-sm text-slate-600">
-            Campaign report for <span className="font-semibold text-slate-900">{activeCampaign.name}</span>
+          <p className="text-sm text-zinc-400">
+            Campaign report for <span className="font-semibold text-[#F4F4F5]">{activeCampaign.name}</span>
           </p>
         )}
-        {canExport && (
-          <div className="flex flex-wrap gap-2" aria-label="Export report preview">
-            <button type="button" className={btnSecondary} onClick={copy}>Copy text</button>
-            <button type="button" className={btnSecondary} onClick={download}>Download text</button>
-            <button type="button" className={btnPrimary} onClick={async () => {
-              await document.fonts.ready;
-              window.print();
-            }}>Print / Save PDF</button>
-          </div>
-        )}
-        {exportStatus && <p role="status" className="w-full text-right text-sm text-slate-600">{exportStatus}</p>}
+        <div className="flex flex-wrap gap-2" aria-label="Export report preview">
+          <button type="button" className={btnSecondary} onClick={() => (router ? router.refresh() : window.location.reload())}>Refresh</button>
+          {canExport && (
+            <>
+              <button type="button" className={btnSecondary} onClick={downloadCsv}>Download CSV</button>
+              <button type="button" className={btnSecondary} onClick={copy}>Copy text</button>
+              <button type="button" className={btnSecondary} onClick={download}>Download text</button>
+              <button type="button" className={btnPrimary} onClick={async () => {
+                await document.fonts.ready;
+                window.print();
+              }}>Print / Save PDF</button>
+            </>
+          )}
+        </div>
+        {exportStatus && <p role="status" className="w-full text-right text-sm text-zinc-400">{exportStatus}</p>}
       </div>
       {hasReportTarget ? (
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(290px,360px)_minmax(0,1fr)] print:block">
@@ -493,8 +528,95 @@ export function BrandReportWorkspace({
             </fieldset>
             {saveStatus && <p role={saveStatus.error ? "alert" : "status"} className={`mt-2 text-sm ${saveStatus.error ? "text-red-700" : "text-emerald-700"}`}>{saveStatus.text}</p>}
           </aside>
-          <div className="min-w-0">
-            <div className="no-print mb-2 flex justify-between gap-2 text-xs text-slate-600">
+          <div className="min-w-0 space-y-4">
+            {!previewMessage && (
+              <div className="no-print rounded-2xl border border-[#2A2C33] bg-[#141518] p-5">
+                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#27272A] pb-4">
+                  <div>
+                    <div className="text-xs font-medium text-[#A1A1AA]">{data.brandName}</div>
+                    <h2 className="mt-0.5 text-lg font-semibold text-[#F4F4F5]">{activeCampaign.name}</h2>
+                    <p className="mt-1 text-xs text-[#A1A1AA]">
+                      {activeCampaign.startDate
+                        ? `${dateIN(activeCampaign.startDate)} – ${dateIN(activeCampaign.endDate)}`
+                        : "Dates not set"}
+                      {activeCampaign.poc ? ` · POC: ${activeCampaign.poc}` : ""}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-4 text-right">
+                    <div>
+                      <div className="text-xs text-[#A1A1AA]">Total Influencers</div>
+                      <div className="mt-0.5 text-lg font-bold tabular-nums text-[#F4F4F5]">{reportData.influencers.length}</div>
+                    </div>
+                    <div>
+                      <div className="text-xs text-[#A1A1AA]">Total Client Cost</div>
+                      <div className="mt-0.5 text-lg font-bold tabular-nums text-[#4ADE80]">
+                        {activeCampaign.costToClient != null ? inr(activeCampaign.costToClient) : "—"}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {reportData.influencers.length > 0 ? (
+                  <div className="mt-4 overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-[#27272A] text-[#A1A1AA]">
+                        <tr>
+                          <th className="py-2 pr-3 font-medium">Name</th>
+                          <th className="py-2 pr-3 font-medium">Handle / Profile Link</th>
+                          <th className="py-2 pr-3 text-right font-medium">Followers</th>
+                          <th className="py-2 pr-3 font-medium">Location</th>
+                          <th className="py-2 pr-3 text-right font-medium">Client Cost</th>
+                          <th className="py-2 pr-3 font-medium">Deliverables</th>
+                          <th className="py-2 font-medium">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#27272A]/60 text-[#F4F4F5]">
+                        {reportData.influencers.map((inf) => {
+                          const handle = inf.handle ? inf.handle.replace(/^@/, "") : "";
+                          const deliv = (inf.deliverables ?? []).map((d) => `${d.count} ${d.format}`).join(", ") || "—";
+                          return (
+                            <tr key={`${inf.campaignId}-${inf.creatorId}`}>
+                              <td className="py-2.5 pr-3 font-medium">{inf.creatorName || "Creator"}</td>
+                              <td className="py-2.5 pr-3 text-sky-300">
+                                {handle ? (
+                                  <a
+                                    href={`https://www.instagram.com/${handle}/`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="hover:underline"
+                                  >
+                                    @{handle}
+                                  </a>
+                                ) : (
+                                  <span className="text-[#A1A1AA]">—</span>
+                                )}
+                              </td>
+                              <td className="py-2.5 pr-3 text-right tabular-nums text-[#D4D4D8]">
+                                {inf.followers != null ? compact(inf.followers) : "—"}
+                              </td>
+                              <td className="py-2.5 pr-3 text-[#A1A1AA]">{inf.city || "—"}</td>
+                              <td className="py-2.5 pr-3 text-right tabular-nums font-medium text-[#4ADE80]">
+                                {inf.costToClient != null ? inr(inf.costToClient) : "—"}
+                              </td>
+                              <td className="py-2.5 pr-3 text-[#D4D4D8]">{deliv}</td>
+                              <td className="py-2.5">
+                                <span className="rounded-full border border-[#3F3F46] bg-[#18191D] px-2 py-0.5 text-[11px] text-[#D4D4D8]">
+                                  {inf.status ?? "Active"}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="mt-3 text-xs text-[#A1A1AA]">No influencers linked to this campaign yet.</p>
+                )}
+              </div>
+            )}
+
+            <div className="no-print mb-2 flex justify-between gap-2 text-xs text-zinc-400">
               <span className="font-semibold">Report preview</span>
               {dirty && <span>Unsaved edits</span>}
             </div>

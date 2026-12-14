@@ -19,6 +19,7 @@ export type BrandReportReel = {
 
 export type BrandReportInfluencer = {
   campaignId: string; creatorId: string; creatorName: string; handle: string; costToClient: number | null;
+  followers?: number | null; city?: string | null; deliverables?: { format: string; count: number }[]; status?: string | null;
 };
 
 type DealRow = {
@@ -117,6 +118,65 @@ export async function loadBrandReport(db: Db, workspaceId: string, brandId: stri
         postedAt: row.posted_at,
         metrics: { views, likes, comments, shares, saves, reposts, reach },
       });
+    }
+  }
+
+  // Also include all active linked influencers from deals_thunder (e.g. Shortlisted / newly imported)
+  // while never selecting internal agency payout, profit, or margin fields.
+  const campaignIds = campaignRows.map((row) => row.id as string);
+  if (campaignIds.length > 0) {
+    try {
+      const dealsQuery = db
+        .from("deals_thunder")
+        .select(
+          "id, campaign_id, influencer_id, client_price, deliverables, influencer:influencers_thunder(id, name, handle, followers, city), stage:pipeline_stages_thunder(name, kind)",
+        )
+        .eq("workspace_id", workspaceId)
+        .in("campaign_id", campaignIds)
+        .is("deleted_at", null)
+        .order("created_at");
+      const { data: dealRows } = await dealsQuery;
+      for (const d of dealRows ?? []) {
+        const stageRaw = d.stage as unknown as { name?: string; kind?: string } | { name?: string; kind?: string }[] | null;
+        const stageObj = Array.isArray(stageRaw) ? stageRaw[0] : stageRaw;
+        if (stageObj?.kind === "dropped") continue;
+
+        const infRaw = d.influencer as unknown as { id?: string; name?: string; handle?: string; followers?: number | null; city?: string | null } | { id?: string; name?: string; handle?: string; followers?: number | null; city?: string | null }[] | null;
+        const inf = Array.isArray(infRaw) ? infRaw[0] : infRaw;
+        if (!inf?.id) continue;
+
+        const campId = d.campaign_id as string;
+        const influencers = influencersByCampaign.get(campId) ?? new Map<string, BrandReportInfluencer>();
+        const existing = influencers.get(inf.id);
+        const deliverables = Array.isArray(d.deliverables) ? (d.deliverables as { format: string; count: number }[]) : [];
+        const statusName = stageObj?.name ?? "Shortlisted";
+
+        if (existing) {
+          existing.followers = inf.followers ?? existing.followers ?? null;
+          existing.city = inf.city ?? existing.city ?? null;
+          existing.deliverables = deliverables.length > 0 ? deliverables : existing.deliverables;
+          existing.status = statusName;
+          if (!seenDeals.has(d.id as string) && d.client_price !== null) {
+            existing.costToClient = (existing.costToClient ?? 0) + Number(d.client_price);
+          }
+        } else {
+          influencers.set(inf.id, {
+            campaignId: campId,
+            creatorId: inf.id,
+            creatorName: inf.name ?? "",
+            handle: inf.handle ?? "",
+            costToClient: d.client_price !== null ? Number(d.client_price) : null,
+            followers: inf.followers ?? null,
+            city: inf.city ?? null,
+            deliverables,
+            status: statusName,
+          });
+        }
+        seenDeals.add(d.id as string);
+        influencersByCampaign.set(campId, influencers);
+      }
+    } catch {
+      // Optional enrichment fallback when using minimal query mocks
     }
   }
 

@@ -172,9 +172,9 @@ describe("brand client reports", () => {
       canSaveTemplate: true,
     }));
     expect(scopedHtml).toContain("Scoped to Launch (Milky Mist)");
-    expect(scopedHtml).toMatch(/>Campaigns<span[^>]*aria-label="1 of 2 selected">\(1\/2\)<\/span>/);
+    expect(scopedHtml).not.toMatch(/>Campaigns<span/);
+    expect(scopedHtml).toMatch(/>Influencers<span[^>]*aria-label="1 of 1 selected">\(1\/1\)<\/span>/);
     expect(scopedHtml).toContain("Launch Influencer Campaign");
-    expect(scopedHtml).toMatch(/<input(?=[^>]*type="checkbox")(?![^>]*checked)[^>]*><span[^>]*>Other campaign<\/span>/);
     expect(scopedHtml).not.toMatch(/NUMBERS FROM|COST FIGURES|INFLUENCER DETAILS|Download PDF/);
   });
 
