@@ -147,6 +147,26 @@ export function makeUniqueHeaders(rawHeaders: string[]): string[] {
   });
 }
 
+const IDENTITY_HEADER_RE =
+  /(^|\b)(name|creator|influencer|handle|username|profile|social|instagram|ig|youtube|yt|facebook|fb|tiktok|threads|linkedin|twitter|email|phone|mobile|whatsapp)(\b|$)|^(video|post|reel|profile)\s*link$/i;
+const NON_IDENTITY_HEADER_RE = /(status|invoice|payment|holder|date|month|poc)/i;
+
+function isSummaryOrTotalRow(obj: Record<string, string>, headers: string[]): boolean {
+  const firstNonEmpty = headers.map((h) => obj[h]?.trim()).find(Boolean) ?? "";
+  if (/^(total|totals|grand\s+total|summary):?$/i.test(firstNonEmpty)) {
+    return true;
+  }
+
+  const identityHeaders = headers.filter(
+    (h) => IDENTITY_HEADER_RE.test(h.trim()) && !NON_IDENTITY_HEADER_RE.test(h.trim()),
+  );
+  if (identityHeaders.length > 0 && identityHeaders.every((h) => !(obj[h] ?? "").trim())) {
+    return true;
+  }
+
+  return false;
+}
+
 function matrixToTable(
   matrix: string[][],
   fileType: "csv" | "excel",
@@ -195,7 +215,7 @@ function matrixToTable(
       if (val) hasValue = true;
       obj[header] = val;
     }
-    if (hasValue) rows.push(obj);
+    if (hasValue && !isSummaryOrTotalRow(obj, headers)) rows.push(obj);
   }
 
   return {

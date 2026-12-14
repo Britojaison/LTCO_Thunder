@@ -7,6 +7,9 @@ import {
   listImportJobs,
   listMappingTemplates,
 } from "@/lib/services/imports";
+import { listBrands } from "@/lib/services/brands";
+import { memberName } from "@/lib/services/campaigns";
+import { listMembers } from "@/lib/services/team";
 import { ImportWizard } from "./import-wizard";
 
 export const metadata = { title: "Import Influencers" };
@@ -21,16 +24,20 @@ export default function Page() {
 
 async function ImportPageContent() {
   const { db, workspace, user } = await requireWorkspace();
-  const [templates, jobs, role] = await Promise.all([
+  const [templates, jobs, role, brands, team] = await Promise.all([
     listMappingTemplates(db, workspace.id).catch(() => []),
     listImportJobs(db, workspace.id).catch(() => []),
     getMemberRole(db, workspace.id, user.id).catch(() => "admin" as const),
+    listBrands(db, workspace.id).catch(() => []),
+    listMembers(db, workspace.id).catch(() => []),
   ]);
 
   return (
     <ImportWizard
       initialTemplates={templates}
       initialJobs={jobs}
+      brands={brands.map((b) => ({ id: b.id, name: b.name }))}
+      members={team.map((m) => ({ user_id: m.user_id, name: memberName(m)! }))}
       currentUserId={user.id}
       userRole={role}
       googleApiConfigured={isGoogleSheetsApiConfigured()}

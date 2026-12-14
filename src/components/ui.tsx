@@ -37,12 +37,13 @@ export function Card({ title, actions, children, className = "" }: { title?: str
   );
 }
 
-export function Badge({ children, tone = "zinc" }: { children: ReactNode; tone?: "zinc" | "red" | "green" | "amber" }) {
+export function Badge({ children, tone = "zinc" }: { children: ReactNode; tone?: "zinc" | "red" | "green" | "amber" | "blue" }) {
   const tones = {
     zinc: "bg-white/10 text-zinc-200",
     red: "bg-red-500/15 text-red-300",
-    green: "border border-emerald-500/25 bg-emerald-500/15 text-emerald-300",
+    green: "border border-[#34D399]/30 bg-[#34D399]/15 text-[#34D399]",
     amber: "bg-amber-500/15 text-amber-300",
+    blue: "border border-sky-500/25 bg-sky-500/15 text-sky-300",
   };
   return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs ${tones[tone]}`}>{children}</span>;
 }

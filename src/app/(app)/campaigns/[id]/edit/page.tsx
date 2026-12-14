@@ -6,7 +6,7 @@ import { getCampaign, memberName } from "@/lib/services/campaigns";
 import { listMembers } from "@/lib/services/team";
 import { ServiceError } from "@/lib/services/errors";
 import { CampaignForm } from "../../campaign-form";
-import { updateCampaignAction } from "../../actions";
+import { deleteCampaignAction, updateCampaignAction } from "../../actions";
 
 export const metadata = { title: "Edit campaign" };
 
@@ -30,5 +30,15 @@ async function Edit({ params }: { params: PageProps<"/campaigns/[id]/edit">["par
     listBrands(db, workspace.id),
   ]);
   const members = (await listMembers(db, workspace.id)).map((m) => ({ user_id: m.user_id, name: memberName(m)! }));
-  return <CampaignForm action={updateCampaignAction.bind(null, id)} brands={brands} members={members} initial={campaign} cancelHref={`/campaigns/${id}`} submitLabel="Save changes" />;
+  return (
+    <CampaignForm
+      action={updateCampaignAction.bind(null, id)}
+      deleteAction={deleteCampaignAction.bind(null, id)}
+      brands={brands}
+      members={members}
+      initial={campaign}
+      cancelHref={`/campaigns/${id}`}
+      submitLabel="Save changes"
+    />
+  );
 }

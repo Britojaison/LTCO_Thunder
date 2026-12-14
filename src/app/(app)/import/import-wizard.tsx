@@ -47,9 +47,9 @@ const FIELD_GROUPS: ThunderFieldGroup[] = [
 
 type PreviewStatus = AnalyzedImportRow["classification"] | "warning";
 
-const CLASSIFICATION_BADGE: Record<PreviewStatus, { label: string; tone: "green" | "amber" | "red" | "zinc" }> = {
-  new: { label: "New", tone: "green" },
-  existing: { label: "Existing", tone: "amber" },
+const CLASSIFICATION_BADGE: Record<PreviewStatus, { label: string; tone: "green" | "amber" | "red" | "zinc" | "blue" }> = {
+  new: { label: "New · Will Add", tone: "green" },
+  existing: { label: "Ready · Existing", tone: "blue" },
   duplicate_in_file: { label: "Duplicate in file", tone: "zinc" },
   potential_duplicate: { label: "Potential duplicate", tone: "amber" },
   invalid: { label: "Invalid", tone: "red" },
@@ -62,6 +62,8 @@ const PAGE_SIZE = 25;
 export function ImportWizard({
   initialTemplates,
   initialJobs,
+  brands = [],
+  members = [],
   currentUserId,
   userRole,
   googleApiConfigured,
@@ -70,6 +72,8 @@ export function ImportWizard({
 }: {
   initialTemplates: MappingTemplateItem[];
   initialJobs: ImportJobItem[];
+  brands?: { id: string; name: string }[];
+  members?: { user_id: string; name: string }[];
   currentUserId: string;
   userRole: string;
   googleApiConfigured: boolean;
@@ -117,10 +121,16 @@ export function ImportWizard({
   const [duplicateStrategy, setDuplicateStrategy] = useState<DuplicateStrategy>("merge");
   const [confirmedMatches, setConfirmedMatches] = useState<Record<number, string>>({});
 
-  // Step 5 & 6 state (Execution & History)
+  // Step 5 & 6 state (Execution, Create New Campaign & History)
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() => crypto.randomUUID());
   const [execResult, setExecResult] = useState<ExecuteApiResponse | null>(null);
   const [jobs, setJobs] = useState<ImportJobItem[]>(initialJobs);
+  const [campaignName, setCampaignName] = useState("");
+  const [campaignBrandId, setCampaignBrandId] = useState(brands[0]?.id ?? "");
+  const [campaignStartDate, setCampaignStartDate] = useState("");
+  const [campaignEndDate, setCampaignEndDate] = useState("");
+  const [campaignPocId, setCampaignPocId] = useState(currentUserId);
+  const [campaignObjective, setCampaignObjective] = useState("");
   const [duplicateSkipNotice, setDuplicateSkipNotice] = useState<string | null>(null);
   const duplicateNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -191,6 +201,12 @@ export function ImportWizard({
     setError(null);
     setUploadProgress(0);
     setEnrichmentRequired(false);
+    setCampaignName("");
+    setCampaignBrandId(brands[0]?.id ?? "");
+    setCampaignStartDate("");
+    setCampaignEndDate("");
+    setCampaignPocId(currentUserId);
+    setCampaignObjective("");
     setDuplicateSkipNotice(null);
     if (duplicateNoticeTimerRef.current) {
       clearTimeout(duplicateNoticeTimerRef.current);
@@ -428,10 +444,11 @@ export function ImportWizard({
       else if (r.classification === "requires_review") requiresReviewCount++;
 
       if (!r.excluded &&
+        r.errors.length === 0 &&
         r.classification !== "invalid" &&
-        r.classification !== "existing" &&
         r.classification !== "duplicate_in_file" &&
-        (r.classification !== "potential_duplicate" || confirmedMatches[r.rowNumber] === "")) {
+        (r.classification !== "potential_duplicate" || confirmedMatches[r.rowNumber] === "" ||
+          confirmedMatches[r.rowNumber] === r.matchedInfluencerId)) {
         readyToImportCount++;
       }
     }
@@ -526,14 +543,23 @@ export function ImportWizard({
   }
 
   function handleContinueToConfirm() {
-    if (readyToImportCount === 0) {
+    const existingLinkableCount = analyzedRows.filter(
+      (r) => !r.excluded && r.classification === "existing" && Boolean(r.matchedInfluencerId),
+    ).length;
+
+    if (readyToImportCount === 0 && existingLinkableCount === 0) {
       showDuplicateNotice(
-        "All valid creators in this file already exist in Thunder — no new profiles need to be imported.",
+        "No valid creators were found to import or link — review the highlighted rows first.",
       );
       return;
     }
 
-    const duplicateRowNumbers = remainingDuplicateRows.map((row) => row.rowNumber);
+    // Only auto-exclude in-file duplicates and unconfirmed potential duplicates; keep
+    // exact `existing` rows un-excluded so `duplicateStrategy = "skip"` leaves their master
+    // profile untouched while still linking them to any selected/created campaign.
+    const duplicateRowNumbers = remainingDuplicateRows
+      .filter((row) => row.classification !== "existing")
+      .map((row) => row.rowNumber);
     const nextExcluded = new Set(excludedRows);
     for (const rowNumber of duplicateRowNumbers) {
       nextExcluded.add(rowNumber);
@@ -608,6 +634,14 @@ export function ImportWizard({
 
   async function handleConfirmImport() {
     if (!parseData) return;
+    if (!campaignName.trim()) {
+      setError("Enter a campaign name before confirming the import.");
+      return;
+    }
+    if (!campaignBrandId) {
+      setError("Select a brand for the new campaign.");
+      return;
+    }
     setError(null);
     setBusy(true);
     try {
@@ -631,6 +665,15 @@ export function ImportWizard({
           warningRowNumbers: Object.keys(warningRows).map(Number),
           rowOverrides,
           confirmedDuplicateMatches: confirmedMatches,
+          campaignAssignment: {
+            mode: "new",
+            name: campaignName.trim(),
+            brand_id: campaignBrandId,
+            start_date: campaignStartDate || null,
+            end_date: campaignEndDate || null,
+            poc_id: campaignPocId || currentUserId,
+            objective: campaignObjective.trim() || null,
+          },
         }),
       });
       const data = await res.json();
@@ -684,6 +727,22 @@ export function ImportWizard({
     !row.excluded && row.classification === "duplicate_in_file" && warningRows[row.rowNumber],
   ).length;
   const readyToImportCount = (summary?.readyToImportCount ?? 0) + linkedWarningCount;
+  const readyNewCount = analyzedRows.filter(
+    (r) =>
+      !r.excluded &&
+      r.errors.length === 0 &&
+      (r.classification === "new" ||
+        r.classification === "requires_review" ||
+        (r.classification === "potential_duplicate" && confirmedMatches[r.rowNumber] === "")),
+  ).length;
+  const readyExistingCount = analyzedRows.filter(
+    (r) =>
+      !r.excluded &&
+      r.errors.length === 0 &&
+      (r.classification === "existing" ||
+        (r.classification === "potential_duplicate" &&
+          Boolean(r.matchedInfluencerId && confirmedMatches[r.rowNumber] === r.matchedInfluencerId))),
+  ).length;
   const duplicateRows = analyzedRows.filter((row) =>
     row.classification === "existing" ||
     row.classification === "duplicate_in_file" ||
@@ -770,11 +829,9 @@ export function ImportWizard({
             const badge = (
               <span
                 className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition ${
-                  completed
-                    ? "bg-[#ff5a1f] text-white shadow-xs"
-                    : active
-                      ? "border-2 border-[#ff5a1f] bg-white text-[#ff5a1f] shadow-xs"
-                      : "border border-stone-200 bg-stone-100 text-stone-500"
+                  completed || active
+                    ? "bg-[#F97316] text-white shadow-xs"
+                    : "border border-[#3F3F46] bg-[#18181B] text-[#A1A1AA]"
                 }`}
               >
                 {completed ? (
@@ -793,10 +850,10 @@ export function ImportWizard({
                 <span
                   className={`whitespace-nowrap text-xs ${
                     active
-                      ? "font-bold text-slate-900"
+                      ? "font-bold text-white"
                       : completed
-                        ? "font-semibold text-slate-800"
-                        : "font-medium text-slate-500"
+                        ? "font-semibold text-[#F4F4F5]"
+                        : "font-medium text-[#A1A1AA]"
                   }`}
                 >
                   {s.label}
@@ -806,9 +863,9 @@ export function ImportWizard({
 
             const pillCls = `flex shrink-0 items-center gap-2 rounded-full px-2.5 py-1.5 transition ${
               active
-                ? "border border-orange-200 bg-orange-50/90 shadow-xs"
+                ? "border border-[#F97316] bg-[#1E1B18] shadow-xs"
                 : completed
-                  ? "hover:bg-orange-50/60"
+                  ? "hover:bg-white/[0.06]"
                   : ""
             }`;
 
@@ -834,7 +891,7 @@ export function ImportWizard({
                   <div
                     aria-hidden="true"
                     className={`h-[2px] min-w-4 flex-1 mx-2 rounded-full transition-colors ${
-                      connectorFilled ? "bg-[#ff5a1f]" : "bg-stone-200"
+                      connectorFilled ? "bg-[#F97316]" : "bg-[#27272A]"
                     }`}
                   />
                 )}
@@ -933,15 +990,27 @@ export function ImportWizard({
                   const f = e.dataTransfer.files?.[0];
                   if (f && !isViewer) void handleFileParse(f);
                 }}
-                className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-12 text-center transition ${
-                  dragActive ? "border-[#f97316] bg-orange-50/60" : "border-zinc-200 bg-[#fafbfc]"
+                className={`flex flex-col items-center justify-center rounded-xl border-[1.5px] border-dashed px-6 py-12 text-center transition ${
+                  dragActive
+                    ? "border-[#F97316] bg-[rgba(249,115,22,0.06)]"
+                    : "border-[#3F424E] bg-[#141518] hover:border-[#F97316] hover:bg-[rgba(249,115,22,0.06)]"
                 }`}
               >
-                <p className="text-sm font-semibold text-zinc-800">
+                <div
+                  aria-hidden="true"
+                  className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[#22242A] text-[#F97316]"
+                >
+                  <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                </div>
+                <p className="text-[15px] font-medium text-[#F4F4F5]">
                   Drag and drop your {method === "csv" ? "CSV" : "Excel (.xlsx / .xls)"} file here
                 </p>
-                <p className="mt-1 text-xs text-zinc-500">
-                  Supported formats: .csv, .xlsx, .xls · Max {maxMbLabel} MB · Up to {maxRows.toLocaleString("en-IN")} rows
+                <p className="mt-1.5 text-[13px] text-[#A1A1AA]">
+                  Supported formats: .csv, .xlsx, .xls • Max {maxMbLabel} MB • Up to {maxRows.toLocaleString("en-IN")} rows
                 </p>
                 <input
                   ref={fileInputRef}
@@ -957,25 +1026,44 @@ export function ImportWizard({
                   type="button"
                   disabled={busy || isViewer}
                   onClick={() => fileInputRef.current?.click()}
-                  className={`${btnPrimary} mt-4`}
+                  className="mt-5 rounded-full bg-[#F97316] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#EA580C] disabled:opacity-50"
                 >
                   {busy ? "Parsing file…" : "Browse Files"}
                 </button>
                 {selectedFile && (
-                  <p className="mt-2 text-xs text-zinc-500">
-                    Last selected: <span className="font-medium text-zinc-700">{selectedFile.name}</span>
-                  </p>
+                  <div className="mt-4 inline-flex max-w-full items-center gap-2.5 rounded-full border border-[#2A2C33] bg-[#18191D] px-3.5 py-1.5 text-xs text-[#F4F4F5]">
+                    <svg className="h-3.5 w-3.5 shrink-0 text-[#4ADE80]" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="m3.5 8.2 3 3L12.5 4.8" />
+                    </svg>
+                    <span className="max-w-56 truncate font-medium">{selectedFile.name}</span>
+                    <span className="shrink-0 tabular-nums text-[#A1A1AA]">
+                      {selectedFile.size >= 1024 * 1024
+                        ? `${(selectedFile.size / (1024 * 1024)).toFixed(1)} MB`
+                        : `${Math.max(1, Math.round(selectedFile.size / 1024))} KB`}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Remove selected file"
+                      onClick={() => {
+                        setSelectedFile(null);
+                        if (fileInputRef.current) fileInputRef.current.value = "";
+                      }}
+                      className="ml-0.5 rounded-full px-1.5 py-0.5 text-[#A1A1AA] transition hover:bg-white/10 hover:text-white"
+                    >
+                      Remove
+                    </button>
+                  </div>
                 )}
               </div>
 
               {uploadProgress > 0 && (
                 <div className="space-y-1">
-                  <div className="flex justify-between text-xs text-zinc-500">
+                  <div className="flex justify-between text-xs text-[#A1A1AA]">
                     <span>Uploading & parsing…</span>
                     <span>{uploadProgress}%</span>
                   </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-100">
-                    <div className="h-full bg-[#f97316] transition-all duration-300" style={{ width: `${uploadProgress}%` }} />
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[#27272A]">
+                    <div className="h-full bg-[#F97316] transition-all duration-300" style={{ width: `${uploadProgress}%` }} />
                   </div>
                 </div>
               )}
@@ -1543,24 +1631,33 @@ export function ImportWizard({
                                 </li>
                               )}
                               {!isWarning && row.matchReason && (
-                                <li className={row.classification === "duplicate_in_file" ? "text-zinc-600" : "text-amber-800"}>
+                                <li
+                                  className={
+                                    row.classification === "existing"
+                                      ? "text-sky-300"
+                                      : row.classification === "duplicate_in_file"
+                                        ? "text-zinc-400"
+                                        : "text-amber-300"
+                                  }
+                                >
                                   {friendlyValidationMessage(row.matchReason)}
                                 </li>
                               )}
                               {row.warnings.map((warn, i) => (
-                                <li key={`warn-${i}`} className="text-amber-700">
+                                <li key={`warn-${i}`} className="text-amber-300">
                                   {friendlyValidationMessage(warn)}
                                 </li>
                               ))}
                             </ul>
                           ) : row.excluded ? (
-                            <p className="mt-1.5 text-zinc-500">Excluded from this import</p>
+                            <p className="mt-1.5 text-zinc-400">Excluded from this import</p>
                           ) : row.classification === "new" ? (
-                            <p className="mt-1.5 text-emerald-700/80">Ready to import</p>
-                          ) : row.classification === "existing" ||
-                            row.classification === "duplicate_in_file" ||
+                            <p className="mt-1.5 text-[#34D399]">New creator — will be added to the database and linked to this campaign.</p>
+                          ) : row.classification === "existing" ? (
+                            <p className="mt-1.5 text-sky-300">Already in Thunder — will be linked to this campaign.</p>
+                          ) : row.classification === "duplicate_in_file" ||
                             row.classification === "potential_duplicate" ? (
-                            <p className="mt-1.5 text-amber-800">Matches an existing creator — will be skipped automatically.</p>
+                            <p className="mt-1.5 text-amber-300">Matches an existing creator — will be skipped automatically.</p>
                           ) : null}
                         </td>
                         <td className="p-2 align-top text-right whitespace-nowrap">
@@ -1636,6 +1733,9 @@ export function ImportWizard({
                 <button type="button" onClick={resetWizard} className={btnSecondary}>Cancel</button>
               </div>
               <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-3">
+                <span className="text-xs text-[#A1A1AA] tabular-nums">
+                  {readyToImportCount} Ready · {readyNewCount} New to DB · {readyExistingCount} Existing Linked
+                </span>
                 <button
                   type="button"
                   disabled={busy || !analyzedRows.some((row) => !row.excluded && row.classification !== "invalid")}
@@ -1656,46 +1756,72 @@ export function ImportWizard({
       {step === 4 && summary && (
         <div className="space-y-4">
           <Card title="Step 4 · Duplicate Handling Strategy">
-            <div className="grid gap-3 md:grid-cols-3">
+            <div className="grid gap-4 md:grid-cols-3">
               {(
                 [
-                  [
-                    "merge",
-                    "Merge missing information (Recommended)",
-                    "Populate blank or missing fields on existing influencers while preserving all existing data.",
-                  ],
-                  [
-                    "update",
-                    "Update existing",
-                    "Overwrite existing mapped fields with valid non-empty incoming values.",
-                  ],
-                  [
-                    "skip",
-                    "Skip existing",
-                    "Leave all existing influencers untouched and only insert new records.",
-                  ],
-                ] as const
-              ).map(([value, title, desc]) => (
-                <label
-                  key={value}
-                  className={`cursor-pointer rounded-2xl border p-4 transition ${
-                    duplicateStrategy === value
-                      ? "border-[#f97316] bg-orange-50/50"
-                      : "border-[#eceef2] bg-white hover:bg-zinc-50"
-                  }`}
-                >
-                  <div className="flex items-center gap-2 font-medium text-zinc-900">
-                    <input
-                      type="radio"
-                      name="duplicateStrategy"
-                      checked={duplicateStrategy === value}
-                      onChange={() => setDuplicateStrategy(value)}
-                    />
-                    {title}
-                  </div>
-                  <p className="mt-1 text-xs text-zinc-500">{desc}</p>
-                </label>
-              ))}
+                  {
+                    value: "merge" as const,
+                    title: "Merge missing information",
+                    recommended: true,
+                    desc: "Fill in blank fields on existing influencers while keeping current data safe.",
+                  },
+                  {
+                    value: "update" as const,
+                    title: "Update existing",
+                    recommended: false,
+                    desc: "Replace existing field values with new data from your file when a match is found.",
+                  },
+                  {
+                    value: "skip" as const,
+                    title: "Skip existing",
+                    recommended: false,
+                    desc: "Keep existing influencer profile unchanged, and add them to this campaign.",
+                  },
+                ]
+              ).map((option) => {
+                const selected = duplicateStrategy === option.value;
+                return (
+                  <label
+                    key={option.value}
+                    className={`flex h-full cursor-pointer flex-col rounded-2xl border p-5 transition ${
+                      selected
+                        ? "border-[#F97316] bg-[rgba(249,115,22,0.08)] shadow-[0_0_0_1px_rgba(249,115,22,0.2)]"
+                        : "border-[#2A2C33] bg-[#141518] hover:border-[#3F424E]"
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <input
+                        type="radio"
+                        name="duplicateStrategy"
+                        checked={selected}
+                        onChange={() => setDuplicateStrategy(option.value)}
+                        className="sr-only"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition ${
+                          selected
+                            ? "border-[#F97316] bg-[#F97316]"
+                            : "border-[#3F424E] bg-[#18191D]"
+                        }`}
+                      >
+                        {selected && <span className="h-1.5 w-1.5 rounded-full bg-[#09090B]" />}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold text-[#F4F4F5]">{option.title}</span>
+                          {option.recommended && (
+                            <span className="rounded-full border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-300">
+                              Recommended
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-2.5 text-xs leading-relaxed text-[#A1A1AA]">{option.desc}</p>
+                      </div>
+                    </div>
+                  </label>
+                );
+              })}
             </div>
           </Card>
 
@@ -1830,12 +1956,92 @@ export function ImportWizard({
             Nothing has been added to Thunder yet. Click <strong>Confirm Import</strong> to add these influencers.
           </div>
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <div className="mt-5 rounded-xl border border-[#2A2C33] bg-[#141518] p-5">
+            <div>
+              <h3 className="text-base font-bold text-[#F4F4F5]">Create New Campaign</h3>
+              <p className="mt-0.5 text-xs text-[#A1A1AA]">
+                Enter campaign details to create this campaign and link the imported influencers.
+              </p>
+            </div>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className="text-xs font-medium text-[#D4D4D8]">Campaign Name *</span>
+                <input
+                  value={campaignName}
+                  onChange={(e) => setCampaignName(e.target.value)}
+                  placeholder="e.g. December South Creators"
+                  className="mt-1 w-full rounded-lg border border-[#3F3F46] bg-[#18191D] px-3 py-2 text-sm text-[#F4F4F5] placeholder:text-[#71717A] outline-none focus:border-[#F97316]"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-[#D4D4D8]">Brand *</span>
+                <select
+                  value={campaignBrandId}
+                  onChange={(e) => setCampaignBrandId(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-[#3F3F46] bg-[#18191D] px-3 py-2 text-sm text-[#F4F4F5] outline-none focus:border-[#F97316]"
+                >
+                  <option value="">Choose a brand</option>
+                  {brands.map((b) => (
+                    <option key={b.id} value={b.id}>{b.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-[#D4D4D8]">Start Date</span>
+                <input
+                  type="date"
+                  value={campaignStartDate}
+                  onChange={(e) => setCampaignStartDate(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-[#3F3F46] bg-[#18191D] px-3 py-2 text-sm text-[#F4F4F5] outline-none focus:border-[#F97316]"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-[#D4D4D8]">End Date</span>
+                <input
+                  type="date"
+                  value={campaignEndDate}
+                  onChange={(e) => setCampaignEndDate(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-[#3F3F46] bg-[#18191D] px-3 py-2 text-sm text-[#F4F4F5] outline-none focus:border-[#F97316]"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-[#D4D4D8]">POC</span>
+                <select
+                  value={campaignPocId}
+                  onChange={(e) => setCampaignPocId(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-[#3F3F46] bg-[#18191D] px-3 py-2 text-sm text-[#F4F4F5] outline-none focus:border-[#F97316]"
+                >
+                  {members.map((m) => (
+                    <option key={m.user_id} value={m.user_id}>{m.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-[#D4D4D8]">Notes / Objective</span>
+                <input
+                  value={campaignObjective}
+                  onChange={(e) => setCampaignObjective(e.target.value)}
+                  placeholder="e.g. Regional awareness campaign"
+                  className="mt-1 w-full rounded-lg border border-[#3F3F46] bg-[#18191D] px-3 py-2 text-sm text-[#F4F4F5] placeholder:text-[#71717A] outline-none focus:border-[#F97316]"
+                />
+              </label>
+            </div>
+          </div>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-xl border border-[#27272A] bg-[#141418]/80 p-4">
               <div className="text-xs font-medium text-[#A1A1AA]">File</div>
               <div className="mt-1.5 truncate text-base font-semibold text-[#F4F4F5]" title={parseData.fileName}>
                 {parseData.fileName}
               </div>
+            </div>
+            <div className="rounded-xl border border-[#27272A] bg-[#141418]/80 p-4">
+              <div className="text-xs font-medium text-[#A1A1AA]">Campaign</div>
+              <div className="mt-1.5 truncate text-base font-semibold text-[#F4F4F5]">
+                {campaignName.trim() || "Enter campaign name"}
+              </div>
+              <p className="mt-1 text-xs text-[#A1A1AA]">Will be created & listed on Campaigns</p>
             </div>
             <div className="rounded-xl border border-[#27272A] bg-[#141418]/80 p-4">
               <div className="text-xs font-medium text-[#A1A1AA]">New Influencers to Add</div>
@@ -1853,9 +2059,18 @@ export function ImportWizard({
               </div>
             </div>
             <div className="rounded-xl border border-[#27272A] bg-[#141418]/80 p-4">
-              <div className="text-xs font-medium text-[#A1A1AA]">Duplicates Found</div>
-              <div className="mt-1 text-2xl font-bold tabular-nums text-[#F4F4F5]">{duplicateCount}</div>
-              <p className="mt-1 text-xs text-[#A1A1AA]">Skipped automatically (already in Thunder)</p>
+              <div className="text-xs font-medium text-[#A1A1AA]">Existing Influencers Linked to Campaign</div>
+              <div className="mt-1 text-2xl font-bold tabular-nums text-[#F4F4F5]">
+                {
+                  analyzedRows.filter(
+                    (r) =>
+                      !r.excluded &&
+                      (r.classification === "existing" ||
+                        (r.classification === "potential_duplicate" && Boolean(r.matchedInfluencerId))),
+                  ).length
+                }
+              </div>
+              <p className="mt-1 text-xs text-[#A1A1AA]">Existing profiles preserved & attached to this campaign</p>
             </div>
           </div>
 
@@ -1907,6 +2122,32 @@ export function ImportWizard({
          ───────────────────────────────────────────────────────── */}
       {step === 6 && execResult && (
         <Card title="Step 6 · Import Results">
+          {execResult.campaign && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-[#F4F4F5]">
+              <div>
+                <span className="font-semibold text-[#4ADE80]">
+                  {execResult.campaign.mode === "new" ? "Campaign created:" : "Campaign updated:"}
+                </span>{" "}
+                <strong>{execResult.campaign.name}</strong> ({execResult.campaign.linkedCount}{" "}
+                {execResult.campaign.linkedCount === 1 ? "influencer" : "influencers"} linked)
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href={`/campaigns/${execResult.campaign.id}`}
+                  className="rounded-full bg-[#F97316] px-4 py-1.5 text-xs font-semibold text-[#09090B] transition hover:bg-[#fb8c47]"
+                >
+                  View Campaign →
+                </Link>
+                <Link
+                  href="/campaigns"
+                  className="rounded-full border border-[#3F3F46] bg-[#18191D] px-4 py-1.5 text-xs font-medium text-[#F4F4F5] transition hover:border-[#52525B]"
+                >
+                  All Campaigns
+                </Link>
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
             {[
               ["Processed", execResult.totalProcessed, "text-zinc-900"],
@@ -1925,12 +2166,12 @@ export function ImportWizard({
           </div>
 
           {execResult.failedRows.length > 0 && (
-            <div className="mt-4 rounded-xl border border-red-200 bg-red-50/50 p-3">
-              <div className="mb-2 text-xs font-semibold text-red-800">Failed Records ({execResult.failedRows.length})</div>
-              <ul className="max-h-48 space-y-1 overflow-y-auto text-xs text-red-700">
+            <div role="alert" className="mt-4 rounded-xl border border-[#991B1B] bg-[rgba(239,68,68,0.12)] p-4">
+              <div className="mb-2 text-xs font-semibold text-[#FCA5A5]">Failed Records ({execResult.failedRows.length})</div>
+              <ul className="max-h-48 space-y-1 overflow-y-auto text-xs text-[#FCA5A5]">
                 {execResult.failedRows.map((fr) => (
                   <li key={fr.rowNumber}>
-                    Row #{fr.rowNumber} ({fr.name || fr.handle || "Unnamed"}): {fr.reason}
+                    Row #{fr.rowNumber} ({fr.name || fr.handle || "Unnamed"}): {friendlyValidationMessage(fr.reason)}
                   </li>
                 ))}
               </ul>

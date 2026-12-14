@@ -1,11 +1,11 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { refresh } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { requireWorkspace } from "@/lib/auth";
 import { formToDefaults, formToObject } from "@/lib/form";
 import { ServiceError } from "@/lib/services/errors";
-import { createCampaign, updateCampaign, setCampaignStatus, setCampaignPoc, addInfluencersToCampaign, quickAddToCampaign } from "@/lib/services/campaigns";
+import { createCampaign, updateCampaign, deleteCampaign, setCampaignStatus, setCampaignPoc, addInfluencersToCampaign, quickAddToCampaign } from "@/lib/services/campaigns";
 
 export type FormState = { error?: string; values?: Record<string, string | string[]> };
 const message = (e: unknown) => (e instanceof ServiceError ? e.message : "Something went wrong. Please try again.");
@@ -29,6 +29,18 @@ export async function updateCampaignAction(id: string, _: FormState, form: FormD
     return { error: message(e), values: formToDefaults(form) };
   }
   redirect(`/campaigns/${id}`);
+}
+
+export async function deleteCampaignAction(id: string): Promise<{ error?: string }> {
+  const { db, workspace } = await requireWorkspace();
+  try {
+    await deleteCampaign(db, workspace.id, id);
+    revalidatePath("/campaigns");
+    revalidatePath(`/campaigns/${id}`);
+    return {};
+  } catch (e) {
+    return { error: message(e) };
+  }
 }
 
 export async function setStatusAction(id: string, form: FormData) {

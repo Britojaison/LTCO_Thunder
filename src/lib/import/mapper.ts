@@ -57,12 +57,18 @@ for (const entry of SEARCH_ENTRIES) {
   }
 }
 
-const FUSE = new Fuse(SEARCH_ENTRIES, {
+const FIELD_BY_KEY = new Map(THUNDER_FIELDS.map((field) => [field.key, field]));
+
+// Exclude very short abbreviations (<= 3 chars like "er", "ig", "yt") from fuzzy search
+// so they only match via EXACT_LOOKUP rather than matching substrings of unrelated words.
+const FUZZY_ENTRIES = SEARCH_ENTRIES.filter((entry) => entry.term.length > 3);
+
+const FUSE = new Fuse(FUZZY_ENTRIES, {
   keys: ["term"],
   includeScore: true,
-  threshold: 0.42,
+  threshold: 0.38,
   ignoreLocation: true,
-  minMatchCharLength: 2,
+  minMatchCharLength: 3,
 });
 
 export function suggestColumnMappings(
@@ -164,6 +170,20 @@ export function suggestColumnMappings(
           matchKind: "unmapped" as MappingMatchKind,
           needsReview: true,
           reason: `Low confidence (${Math.round(confidence * 100)}%) — select manually or ignore`,
+        };
+      }
+
+      const targetMeta = FIELD_BY_KEY.get(top.item.fieldKey);
+      if (targetMeta?.isNumeric && sampleValues.length > 0 && sampleValues.every((v) => !/\d/.test(v))) {
+        return {
+          sourceColumn,
+          normalizedHeader: norm,
+          sampleValues,
+          targetField: null,
+          confidence: 0,
+          matchKind: "unmapped" as MappingMatchKind,
+          needsReview: false,
+          reason: `Sample values are text, not numeric ${targetMeta.label} — left unmapped`,
         };
       }
 

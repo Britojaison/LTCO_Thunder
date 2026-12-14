@@ -42,6 +42,12 @@ export interface ExecuteApiResponse {
   failed: number;
   durationMs: number;
   failedRows: { rowNumber: number; handle: string | null; name: string | null; reason: string }[];
+  campaign?: {
+    id: string;
+    name: string;
+    mode: "new" | "existing";
+    linkedCount: number;
+  } | null;
 }
 
 export interface ImportJobItem {

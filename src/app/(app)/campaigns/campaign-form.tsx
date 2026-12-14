@@ -2,7 +2,8 @@
 
 import { PendingButton } from "@/components/ui/pending-button";
 import Link from "next/link";
-import { useActionState } from "react";
+import { useRouter } from "next/navigation";
+import { useActionState, useState } from "react";
 import type { FormState } from "./actions";
 import { btnPrimary, btnSecondary, Card, Field, inputCls } from "@/components/ui";
 
@@ -12,15 +13,38 @@ type Initial = {
   deliverables?: { format: string; count: number }[];
 };
 
-export function CampaignForm({ action, brands, members, initial = {}, cancelHref, submitLabel }: {
-  action: (s: FormState, f: FormData) => Promise<FormState>; brands: { id: string; name: string }[];
+export function CampaignForm({ action, deleteAction, brands, members, initial = {}, cancelHref, submitLabel }: {
+  action: (s: FormState, f: FormData) => Promise<FormState>;
+  deleteAction?: () => Promise<{ error?: string }>;
+  brands: { id: string; name: string }[];
   members: { user_id: string; name: string }[];
   initial?: Initial; cancelHref: string; submitLabel: string;
 }) {
+  const router = useRouter();
   const [state, formAction, pending] = useActionState<FormState, FormData>(action, {});
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletedToast, setDeletedToast] = useState(false);
   const v = state.values;
   const s = (k: keyof Initial) => (v?.[k] as string | undefined) ?? ((initial[k] as string | null | undefined) ?? "");
   const deliv = (f: string) => (v?.[`deliv_${f}`] as string | undefined) ?? String(initial.deliverables?.find((d) => d.format === f)?.count ?? "");
+
+  async function handleConfirmDelete() {
+    if (!deleteAction) return;
+    setDeleting(true);
+    setDeleteError(null);
+    const res = await deleteAction();
+    if (res.error) {
+      setDeleteError(res.error);
+      setDeleting(false);
+      return;
+    }
+    setConfirmOpen(false);
+    setDeletedToast(true);
+    router.push("/campaigns");
+    router.refresh();
+  }
 
   return (
     <form action={formAction} key={JSON.stringify(v ?? "init")} className="max-w-3xl space-y-4">
@@ -62,10 +86,73 @@ export function CampaignForm({ action, brands, members, initial = {}, cancelHref
         </div>
       </Card>
       <p className="text-xs text-zinc-500">Cost to client, cost to agency and profit are calculated from each influencer’s deal in this campaign.</p>
-      <div className="flex gap-2">
-        <PendingButton pending={pending} className={btnPrimary}>{submitLabel}</PendingButton>
-        <Link href={cancelHref} className={btnSecondary}>Cancel</Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <PendingButton pending={pending || deleting} className={btnPrimary}>{submitLabel}</PendingButton>
+          <Link href={cancelHref} className={btnSecondary}>Cancel</Link>
+        </div>
+        {deleteAction && (
+          <button
+            type="button"
+            disabled={pending || deleting}
+            onClick={() => {
+              setDeleteError(null);
+              setConfirmOpen(true);
+            }}
+            className="inline-flex items-center gap-2 rounded-full border border-[#EF4444]/60 bg-[rgba(239,68,68,0.12)] px-4 py-2 text-sm font-medium text-[#F87171] transition hover:bg-[rgba(239,68,68,0.22)] disabled:opacity-50"
+          >
+            <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 6h18" />
+              <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+              <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+            </svg>
+            <span>Delete campaign</span>
+          </button>
+        )}
       </div>
+
+      {deletedToast && (
+        <div role="status" className="fixed bottom-5 right-5 z-50 rounded-2xl border border-emerald-500/30 bg-[#18191D] px-4 py-3 text-sm text-[#4ADE80] shadow-xl">
+          Campaign deleted. Redirecting to Campaigns…
+        </div>
+      )}
+
+      {confirmOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-campaign-title"
+            className="w-full max-w-md rounded-2xl border border-[#2A2C33] bg-[#18191D] p-6 shadow-2xl"
+          >
+            <h2 id="delete-campaign-title" className="text-lg font-semibold text-[#F4F4F5]">
+              Delete {initial.name || "this campaign"}?
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#A1A1AA]">
+              Removing this campaign cannot be undone and will unlink its assigned influencers.
+            </p>
+            {deleteError && <p role="alert" className="mt-3 text-sm text-red-400">{deleteError}</p>}
+            <div className="mt-5 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setConfirmOpen(false)}
+                className="rounded-full border border-[#3F3F46] bg-[#1F2026] px-4 py-2 text-sm font-medium text-[#F4F4F5] transition hover:bg-[#27272F] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void handleConfirmDelete()}
+                className="rounded-full bg-[#DC2626] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#B91C1C] disabled:opacity-50"
+              >
+                {deleting ? "Deleting…" : "Delete campaign"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </form>
   );
 }

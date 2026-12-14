@@ -3,31 +3,31 @@ export function friendlyValidationMessage(message: string): string {
   const quoted = message.match(/"([^"]+)"/)?.[1];
 
   if (message.startsWith("Missing social identifier:")) {
-    return "Add an Instagram handle or link (or a YouTube, Facebook, or other social link) for this creator.";
+    return "Missing required field: Social Profile / Handle. Map or fill an Instagram, YouTube, or social link column to continue.";
   }
   if (message.startsWith("Influencer name is required")) {
-    return "Add the creator's name (or an Instagram/YouTube handle) so we know who this profile belongs to.";
+    return "Missing required field: Name. Map or fill the creator's Name column to continue.";
   }
   if (message.startsWith("Invalid numeric count")) {
-    return `Unusual number format${quoted ? ` ("${quoted}")` : ""} — use a plain number or shorthand like 10K or 1.5L.`;
+    return `Followers / Metric: ${quoted ? `"${quoted}"` : "This value"} isn't a valid number. Enter a whole number or shorthand like 10K or 1.5L.`;
   }
   if (message.startsWith("Count must be a non-negative number")) {
-    return `Numbers like followers or views can't be negative${quoted ? ` ("${quoted}")` : ""}.`;
+    return `Followers / Metric: ${quoted ? `"${quoted}"` : "This value"} can't be negative. Enter 0 or a positive number.`;
   }
   if (message.startsWith("Invalid price")) {
-    return `Unusual price format${quoted ? ` ("${quoted}")` : ""} — enter an amount like ₹15,000 or 15K.`;
+    return `Price / Rate: ${quoted ? `"${quoted}"` : "This value"} isn't a valid amount. Enter a number like ₹15,000 or 15K, or leave it blank.`;
   }
   if (message.startsWith("Engagement rate must be between 0% and 100%")) {
-    return `Engagement rate should be between 0% and 100%${quoted ? ` ("${quoted}")` : ""}.`;
+    return `Engagement Rate: ${quoted ? `"${quoted}"` : "This value"} isn't a valid percentage. Enter a number from 0 to 100 or leave it blank.`;
   }
   if (message.startsWith("Invalid email format")) {
-    return `Check this email address${quoted ? ` ("${quoted}")` : ""} — it doesn't look complete.`;
+    return `Email: ${quoted ? `"${quoted}"` : "This value"} isn't a valid email address. Fix it or leave it blank.`;
   }
   if (message.includes("scientific notation")) {
-    return `This phone number${quoted ? ` ("${quoted}")` : ""} looks cut off by spreadsheet formatting — re-enter the full number.`;
+    return `Phone Number: ${quoted ? `"${quoted}"` : "This value"} looks cut off by spreadsheet formatting — re-enter the full number.`;
   }
   if (message.startsWith("Invalid phone number")) {
-    return `Check this phone number${quoted ? ` ("${quoted}")` : ""} — include a valid 10-digit number or country code.`;
+    return `Phone Number: ${quoted ? `"${quoted}"` : "This value"} isn't a valid phone number. Include a 10-digit number or country code, or leave it blank.`;
   }
   if (message.startsWith("Invalid yes/no value")) {
     return `Enter Yes or No here${quoted ? ` (got "${quoted}")` : ""}.`;
@@ -72,10 +72,10 @@ export function friendlyValidationMessage(message: string): string {
     return "Saved the post link as a sample post — add their @username later to link it to a profile.";
   }
   if (message === "Matched an existing influencer by account or media link.") {
-    return "Matches an existing creator profile already in Thunder.";
+    return "Already in Thunder — will be linked to this campaign.";
   }
   if (message === "Matched an existing influencer through a linked row in the file.") {
-    return "Matches an existing creator profile in Thunder (via another row in this file).";
+    return "Already in Thunder — will be linked to this campaign.";
   }
   if (message.startsWith("Shares an account or media link with row ")) {
     return message.replace("Shares an account or media link with row ", "Matches the same creator as row ");
