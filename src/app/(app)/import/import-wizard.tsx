@@ -3,7 +3,7 @@
 import { PendingButton } from "@/components/ui/pending-button";
 import { ThunderLoader } from "@/components/ui/thunder-loader";
 import Link from "next/link";
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { CountryCode } from "libphonenumber-js";
 import { Badge, btnDanger, btnPrimary, btnSecondary, Card, Field, inputCls } from "@/components/ui";
 import { THUNDER_FIELDS, type ThunderFieldGroup } from "@/lib/import/fields";
@@ -57,6 +57,94 @@ const CLASSIFICATION_BADGE: Record<PreviewStatus, { label: string; tone: "green"
 };
 
 const PAGE_SIZE = 25;
+
+function friendlyValidationMessage(message: string): string {
+  const quoted = message.match(/"([^"]+)"/)?.[1];
+
+  if (message.startsWith("Missing social identifier:")) {
+    return "Add an Instagram handle or link (or a YouTube, Facebook, or other social link) for this creator.";
+  }
+  if (message.startsWith("Influencer name is required")) {
+    return "Add the creator's name (or an Instagram/YouTube handle) so we know who this profile belongs to.";
+  }
+  if (message.startsWith("Invalid numeric count")) {
+    return `Unusual number format${quoted ? ` ("${quoted}")` : ""} — use a plain number or shorthand like 10K or 1.5L.`;
+  }
+  if (message.startsWith("Count must be a non-negative number")) {
+    return `Numbers like followers or views can't be negative${quoted ? ` ("${quoted}")` : ""}.`;
+  }
+  if (message.startsWith("Invalid price")) {
+    return `Unusual price format${quoted ? ` ("${quoted}")` : ""} — enter an amount like ₹15,000 or 15K.`;
+  }
+  if (message.startsWith("Engagement rate must be between 0% and 100%")) {
+    return `Engagement rate should be between 0% and 100%${quoted ? ` ("${quoted}")` : ""}.`;
+  }
+  if (message.startsWith("Invalid email format")) {
+    return `Check this email address${quoted ? ` ("${quoted}")` : ""} — it doesn't look complete.`;
+  }
+  if (message.includes("scientific notation")) {
+    return `This phone number${quoted ? ` ("${quoted}")` : ""} looks cut off by spreadsheet formatting — re-enter the full number.`;
+  }
+  if (message.startsWith("Invalid phone number")) {
+    return `Check this phone number${quoted ? ` ("${quoted}")` : ""} — include a valid 10-digit number or country code.`;
+  }
+  if (message.startsWith("Invalid yes/no value")) {
+    return `Enter Yes or No here${quoted ? ` (got "${quoted}")` : ""}.`;
+  }
+  if (message.startsWith("Unsupported gender value")) {
+    return `Unrecognized gender value${quoted ? ` ("${quoted}")` : ""} — try Male, Female, Non-binary, or leave blank.`;
+  }
+  if (message.startsWith("Skipped unrecognized sample post link")) {
+    return `Unusual sample post link${quoted ? ` ("${quoted}")` : ""} — it couldn't be recognized and was skipped.`;
+  }
+  if (message.startsWith("Skipped unrecognized social profile")) {
+    return `Unusual social link${quoted ? ` ("${quoted}")` : ""} — it couldn't be recognized and was skipped.`;
+  }
+  if (message.includes("Post, reel, or story URLs cannot be used as a profile")) {
+    return "That's a post or reel link rather than a profile link — add it under sample posts or enter their @username.";
+  }
+  if (message.startsWith("Invalid Instagram username")) {
+    return `Check this Instagram username${quoted ? ` ("${quoted}")` : ""} — remove spaces or unsupported characters.`;
+  }
+  if (message.startsWith("Invalid Instagram URL") || message.startsWith("URL is not an Instagram profile") || message.startsWith("Instagram URL is missing")) {
+    return "Check this Instagram link — paste the creator's profile URL or @username.";
+  }
+  if (message.startsWith("Invalid YouTube") || message.startsWith("Not a YouTube") || message.startsWith("Video or Shorts") || message.startsWith("YouTube URL")) {
+    return "Check this YouTube link — paste the creator's channel URL rather than a single video link.";
+  }
+  if (message.startsWith("Invalid Facebook") || message.startsWith("Not a Facebook") || message.startsWith("Post/reel") || message.startsWith("Facebook URL")) {
+    return "Check this Facebook link — paste the creator's profile or page URL.";
+  }
+  if (message.startsWith("No social handle or URL provided")) {
+    return "No social link or @username was found — saved for review so you can add it later.";
+  }
+  if (message.startsWith("Name was blank — defaulted to Instagram handle")) {
+    return "Creator name was blank, so we used their Instagram @username for now.";
+  }
+  if (message.startsWith("Name was blank — defaulted to YouTube handle")) {
+    return "Creator name was blank, so we used their YouTube handle for now.";
+  }
+  if (message.startsWith("Name was blank — defaulted from Reel/Post link")) {
+    return "Creator name was blank, so we labeled it from the post link — update their name & @username later.";
+  }
+  if (message.includes("saved under sample posts — add @username later")) {
+    return "Saved the post link as a sample post — add their @username later to link it to a profile.";
+  }
+  if (message === "Matched an existing influencer by account or media link.") {
+    return "Matches an existing creator profile already in Thunder.";
+  }
+  if (message === "Matched an existing influencer through a linked row in the file.") {
+    return "Matches an existing creator profile in Thunder (via another row in this file).";
+  }
+  if (message.startsWith("Shares an account or media link with row ")) {
+    return message.replace("Shares an account or media link with row ", "Matches the same creator as row ");
+  }
+  if (message.startsWith("These grouped rows match different existing influencers")) {
+    return "This row and a linked row match two different existing creators — check the handles or links.";
+  }
+
+  return message;
+}
 
 export function ImportWizard({
   initialTemplates,
@@ -120,6 +208,16 @@ export function ImportWizard({
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() => crypto.randomUUID());
   const [execResult, setExecResult] = useState<ExecuteApiResponse | null>(null);
   const [jobs, setJobs] = useState<ImportJobItem[]>(initialJobs);
+  const [duplicateSkipNotice, setDuplicateSkipNotice] = useState<string | null>(null);
+  const duplicateNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (duplicateNoticeTimerRef.current) {
+        clearTimeout(duplicateNoticeTimerRef.current);
+      }
+    };
+  }, []);
 
   const isViewer = userRole === "viewer";
   const maxMbLabel = (maxFileBytes / (1024 * 1024)).toFixed(0);
@@ -180,6 +278,11 @@ export function ImportWizard({
     setError(null);
     setUploadProgress(0);
     setEnrichmentRequired(false);
+    setDuplicateSkipNotice(null);
+    if (duplicateNoticeTimerRef.current) {
+      clearTimeout(duplicateNoticeTimerRef.current);
+      duplicateNoticeTimerRef.current = null;
+    }
     setIdempotencyKey(crypto.randomUUID());
   }
 
@@ -333,6 +436,7 @@ export function ImportWizard({
     overridesInput?: Record<number, Record<string, string>>,
     forceEnrichment?: boolean,
     nextStep: 3 | 4 | 5 = 3,
+    excludedRowNumbersOverride?: number[],
   ) {
     const baseRows = rowsInput ?? parseData?.parsed.rows ?? [];
     const activeMap = mappingInput ?? mapping;
@@ -357,7 +461,7 @@ export function ImportWizard({
             defaultCurrency: defaultCurrency || null,
             autoCategorize,
             enrichmentRequired: forceEnrichment ?? enrichmentRequired,
-            excludedRowNumbers: rowsInput ? [] : [...excludedRows],
+            excludedRowNumbers: excludedRowNumbersOverride ?? (rowsInput ? [] : [...excludedRows]),
           },
         }),
       });
@@ -494,6 +598,41 @@ export function ImportWizard({
     setIdempotencyKey(crypto.randomUUID());
   }
 
+  function handleContinueToConfirm() {
+    const duplicateRowNumbers = remainingDuplicateRows.map((row) => row.rowNumber);
+    const nextExcluded = new Set(excludedRows);
+    for (const rowNumber of duplicateRowNumbers) {
+      nextExcluded.add(rowNumber);
+    }
+    if (duplicateRowNumbers.length > 0) {
+      toggleRowExclusion(duplicateRowNumbers, true);
+    }
+    setDuplicateStrategy("skip");
+
+    if (duplicateNoticeTimerRef.current) {
+      clearTimeout(duplicateNoticeTimerRef.current);
+      duplicateNoticeTimerRef.current = null;
+    }
+
+    if (duplicateCount > 0) {
+      setDuplicateSkipNotice(
+        `${duplicateCount} duplicate ${duplicateCount === 1 ? "row was" : "rows were"} skipped to protect existing profiles.`,
+      );
+      duplicateNoticeTimerRef.current = setTimeout(() => {
+        setDuplicateSkipNotice(null);
+        duplicateNoticeTimerRef.current = null;
+      }, 5000);
+    } else {
+      setDuplicateSkipNotice(null);
+    }
+
+    if (nextExcluded.size > 0) {
+      void runServerValidation(undefined, undefined, undefined, undefined, 5, [...nextExcluded]);
+    } else {
+      setStep(5);
+    }
+  }
+
   function toggleRowWarning(row: AnalyzedImportRow) {
     const url = row.duplicatePostMatch?.url;
     if (!url) return;
@@ -626,7 +765,6 @@ export function ImportWizard({
   );
   const duplicateCount = duplicateRows.length;
   const remainingDuplicateRows = duplicateRows.filter((row) => !row.excluded);
-  const remainingDuplicateCount = remainingDuplicateRows.length;
 
   const totalPages = Math.max(1, Math.ceil(filteredPreviewRows.length / PAGE_SIZE));
   const pagedPreviewRows = filteredPreviewRows.slice((previewPage - 1) * PAGE_SIZE, previewPage * PAGE_SIZE);
@@ -664,7 +802,7 @@ export function ImportWizard({
   const activeMappingCount = Object.values(mapping).filter(Boolean).length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 overflow-x-clip">
       {/* Page Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -776,6 +914,31 @@ export function ImportWizard({
           })}
         </ol>
       </nav>
+
+      {duplicateSkipNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 right-5 z-50 flex max-w-sm items-center gap-2.5 rounded-2xl border border-amber-200 bg-white/95 px-4 py-3 text-sm text-amber-950 shadow-lg backdrop-blur-md"
+        >
+          <span className="h-2 w-2 shrink-0 rounded-full bg-[#ff5a1f]" aria-hidden="true" />
+          <span className="flex-1">{duplicateSkipNotice}</span>
+          <button
+            type="button"
+            aria-label="Dismiss notification"
+            onClick={() => {
+              setDuplicateSkipNotice(null);
+              if (duplicateNoticeTimerRef.current) {
+                clearTimeout(duplicateNoticeTimerRef.current);
+                duplicateNoticeTimerRef.current = null;
+              }
+            }}
+            className="text-xs font-medium text-amber-800 hover:text-amber-950"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -1237,6 +1400,30 @@ export function ImportWizard({
             ))}
           </div>
 
+          <div
+            role="alert"
+            className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-950"
+          >
+            <svg
+              className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+              <path d="m9 12 2 2 4-4" />
+            </svg>
+            <div>
+              <span className="font-semibold">Existing profiles are protected:</span>{" "}
+              Rows that match an existing creator or repeat within this file will be skipped rather than creating duplicate profiles.
+              {duplicateCount > 0 && " Duplicate rows will be skipped automatically when you continue."}
+            </div>
+          </div>
+
           <Card
             title="Step 3 · Validation & Preview"
             actions={
@@ -1418,22 +1605,22 @@ export function ImportWizard({
                             <ul className="mt-1.5 space-y-1 leading-snug">
                               {row.errors.map((err, i) => (
                                 <li key={`err-${i}`} className="text-red-600">
-                                  {err}
+                                  {friendlyValidationMessage(err)}
                                 </li>
                               ))}
                               {isWarning && row.duplicatePostMatch && (
-                                <li className="text-amber-800">{row.duplicatePostMatch.reason}
+                                <li className="text-amber-800">{friendlyValidationMessage(row.duplicatePostMatch.reason)}
                                   {row.classification === "duplicate_in_file" && " Sample posts will be grouped if both rows are included."}
                                 </li>
                               )}
                               {!isWarning && row.matchReason && (
                                 <li className={row.classification === "duplicate_in_file" ? "text-zinc-600" : "text-amber-800"}>
-                                  {row.matchReason}
+                                  {friendlyValidationMessage(row.matchReason)}
                                 </li>
                               )}
                               {row.warnings.map((warn, i) => (
                                 <li key={`warn-${i}`} className="text-amber-700">
-                                  {warn}
+                                  {friendlyValidationMessage(warn)}
                                 </li>
                               ))}
                             </ul>
@@ -1516,26 +1703,13 @@ export function ImportWizard({
                 <button type="button" onClick={resetWizard} className={btnSecondary}>Cancel</button>
               </div>
               <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-3">
-                {duplicateCount > 0 && (
-                  <button
-                    type="button"
-                    disabled={remainingDuplicateCount === 0}
-                    onClick={() => toggleRowExclusion(remainingDuplicateRows.map((row) => row.rowNumber), true)}
-                    className={btnSecondary}
-                  >
-                    Skip All Duplicates
-                  </button>
-                )}
                 <button
                   type="button"
                   disabled={busy || !analyzedRows.some((row) => !row.excluded && row.classification !== "invalid")}
-                  onClick={() => {
-                    if (excludedRows.size) void runServerValidation(undefined, undefined, undefined, undefined, 4);
-                    else setStep(4);
-                  }}
+                  onClick={handleContinueToConfirm}
                   className={btnPrimary}
                 >
-                  Continue to Duplicates ({readyToImportCount} ready)
+                  Continue to Confirm ({readyToImportCount} ready)
                 </button>
               </div>
             </div>
