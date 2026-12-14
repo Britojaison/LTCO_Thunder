@@ -1,9 +1,20 @@
 import Link from "next/link";
+import { RimGlassOverlays, rimGlassSurfaceStyle, type RimPalette } from "@/components/rim-glass";
+import TiltCard from "@/components/TiltCard";
 import type { listCampaigns, PipelineMix } from "@/lib/services/campaigns";
-import { isCampaignAwaitingClosure, StatusBadge } from "./status-badge";
+import { isCampaignAwaitingClosure } from "./status-badge";
 import { dateIN, inr } from "@/lib/format";
 
 type Row = Awaited<ReturnType<typeof listCampaigns>>[number];
+
+const STATUS_LABELS = { planning: "Planning", live: "Live", completed: "Completed", archived: "Archived" } as const;
+const CARD_PALETTES: readonly RimPalette[] = [
+  { deep: "#071315", mid: "#0C292C", main: "#B8F6EC", secondary: "#9AC2BE", accent: "#6EE7D8", glow: "#2DD4BF", rim: "#99F6E4" }, // Aqua teal
+  { deep: "#070E18", mid: "#0E223B", main: "#BFDCFF", secondary: "#9CB4CF", accent: "#7DC4FF", glow: "#38BDF8", rim: "#BAE6FD" }, // Sky blue
+  { deep: "#0B0816", mid: "#1C1338", main: "#D4C4FF", secondary: "#ABA0C9", accent: "#B49AFF", glow: "#8B5CF6", rim: "#DDD6FE" }, // Violet purple
+  { deep: "#130A08", mid: "#2C1610", main: "#FFD6C2", secondary: "#C8A79B", accent: "#F59E6C", glow: "#FB7138", rim: "#FED7AA" }, // Coral
+  { deep: "#130F07", mid: "#2B210E", main: "#FDE7B2", secondary: "#C5B692", accent: "#E7BE64", glow: "#F59E0B", rim: "#FEF08A" }, // Amber
+];
 const initials = (name: string | null) => (name ?? "?").split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("");
 const DAY = 864e5;
 
@@ -24,107 +35,128 @@ function timeline(start: string | null, end: string | null, today: string) {
   return { pct: Math.round((day / span) * 100), text: `Day ${day} of ${span}${left ? ` · ${left} left` : " · last day"}` };
 }
 
-function MixBar({ m }: { m: PipelineMix }) {
-  if (!m.total) return <p className="campaigns-pipeline-empty">No influencers yet</p>;
-  const segments = [
-    { count: m.working, className: "campaigns-mix-working", label: "in progress" },
-    { count: m.confirmed, className: "campaigns-mix-confirmed", label: "confirmed" },
-    { count: m.done, className: "campaigns-mix-done", label: "done" },
-    { count: m.dropped, className: "campaigns-mix-dropped", label: "dropped" },
-  ].filter((segment) => segment.count > 0);
+function MixBar({ m, mainColor, secondaryColor }: { m: PipelineMix; mainColor: string; secondaryColor: string }) {
   const active = m.total - m.dropped;
-
-  return (
-    <div className="campaigns-pipeline-mix">
-      <div className="campaigns-pipeline-bar" role="img" aria-label={`${m.working} in progress, ${m.confirmed} confirmed, ${m.done} done, ${m.dropped} dropped`}>
-        {segments.map((segment) => <span key={segment.label} className={segment.className} style={{ width: `${(segment.count / m.total) * 100}%` }} />)}
-      </div>
-      <p className="campaigns-pipeline-caption">
-        <strong>{active} influencer{active === 1 ? "" : "s"}</strong>
-        {segments.map((segment) => <span key={segment.label}><i className={segment.className} />{segment.count} {segment.label}</span>)}
+  if (!m.total) return <p className="text-xs" style={{ color: secondaryColor }}>No influencers yet</p>;
+  if (active > 0 && m.confirmed === active && m.working === 0 && m.done === 0) {
+    return (
+      <p className="text-xs" style={{ color: secondaryColor }}>
+        <span style={{ color: mainColor }}>{active}</span> influencer{active === 1 ? "" : "s"} · all confirmed
       </p>
-    </div>
+    );
+  }
+  const seg = [
+    { n: m.working, label: "in progress" },
+    { n: m.confirmed, label: "confirmed" },
+    { n: m.done, label: "done" },
+    { n: m.dropped, label: "dropped" },
+  ].filter((x) => x.n > 0);
+  return (
+    <p className="text-xs" style={{ color: secondaryColor }}>
+      <span style={{ color: mainColor }}>{active}</span> influencer{active === 1 ? "" : "s"}
+      {seg.map((x) => (
+        <span key={x.label}> · {x.n} {x.label}</span>
+      ))}
+    </p>
   );
 }
 
-export function CampaignCard({ c, mix, due, logo, today }: {
-  c: Row; mix: PipelineMix; due: number; logo?: string; today: string;
+export function CampaignCard({ c, mix, due, today, colorIndex = 0 }: {
+  c: Row; mix: PipelineMix; due: number; today: string; colorIndex?: number;
 }) {
-  const tl = c.end_date && c.end_date < today
-    ? timeline(c.start_date, c.end_date, today)
-    : c.status === "live" || c.status === "planning" ? timeline(c.start_date, c.end_date, today) : null;
+  const palette = CARD_PALETTES[((colorIndex % CARD_PALETTES.length) + CARD_PALETTES.length) % CARD_PALETTES.length]!;
+  const tl = c.status === "live" || c.status === "planning" ? timeline(c.start_date, c.end_date, today) : null;
   const ended = isCampaignAwaitingClosure(c.status, c.end_date, today);
+  const statusText = ended ? "Ended" : STATUS_LABELS[c.status] ?? c.status;
   const f = c.fin;
   const clientBudget = inr(f.cost_to_client);
   const allMissing = f.influencer_count > 0 && f.missing_payout === f.influencer_count;
-  const paidCount = f.influencer_count - f.missing_payout;
-  const payoutSummary = f.influencer_count === 0 ? "No deals yet"
-    : f.missing_payout === 0 ? "Entered"
-      : allMissing ? "Missing"
-        : `${paidCount} of ${f.influencer_count} entered`;
-  const dateRange = c.start_date
-    ? `${dateIN(c.start_date)} – ${c.end_date ? dateIN(c.end_date) : "Open ended"}`
-    : c.end_date ? `Through ${dateIN(c.end_date)}` : "Dates not set";
+  const progressPct = tl?.pct ?? (c.status === "completed" ? 100 : 0);
 
   return (
-    <article className="campaign-card group relative flex h-full min-w-0 flex-col justify-between">
-      <div className="campaign-card-main">
-        <div className="campaign-card-content">
-          <div className="campaign-card-title-row">
-            <h3 className="campaign-no-photo-title">
-              <Link href={`/campaigns/${c.id}`}>{c.name}</Link>
-            </h3>
-            <div className="campaign-card-title-badges">
-              <StatusBadge status={c.status} ended={ended} className="campaign-card-status-badge" />
-              {due > 0 && <span className="campaign-due-pill">{due} snapshots due</span>}
-            </div>
-          </div>
-
-          <div className="campaign-card-heading">
-            {logo
-              // eslint-disable-next-line @next/next/no-img-element
-              ? <img src={logo} alt="" className="campaign-brand-badge object-contain" />
-              : <span className="campaign-brand-badge campaign-brand-monogram">{initials(c.brand)}</span>}
-            <p className="campaign-brand-name truncate">
-              <span className="font-semibold text-slate-900">{c.brand}</span> &middot; {dateRange}
-            </p>
-          </div>
-
-          <div className="campaign-card-progress-slot">
-            {(tl || mix.total > 0) && (
-              <div className="campaign-card-progress">
-                {tl && <>
-                  <div className="campaign-date-line"><span>{tl.text}</span></div>
-                  <div className="campaign-timeline-track"><span className={ended ? "campaign-timeline-ended" : ""} style={{ width: `${tl.pct}%` }} /></div>
-                </>}
-                <MixBar m={mix} />
-              </div>
-            )}
-          </div>
-
-          <p className="campaign-card-influencer-summary">
-            <strong>{f.influencer_count} influencers</strong> &middot; {mix.confirmed} confirmed{mix.done > 0 && <> &middot; {mix.done} done</>}
-          </p>
-
-          <dl className="campaign-card-detail-list">
-            <div><dt>Client cost</dt><dd>{clientBudget}</dd></div>
-            <div><dt>Confirmed</dt><dd>{mix.confirmed}</dd></div>
-            <div><dt>Payout Status</dt><dd><span className={`campaign-payout-pill${f.missing_payout > 0 ? " campaign-payout-attention" : ""}`}>{payoutSummary}</span></dd></div>
-            <div><dt>Profit</dt><dd className={f.profit < 0 ? "campaign-profit-negative" : ""}><span>{f.influencer_count === 0 ? "\u2014" : inr(f.profit)}</span>{f.profit_pct !== null && <span className="campaign-profit-percent-pill">{f.profit_pct}%</span>}</dd></div>
-          </dl>
+    <TiltCard
+      as="article"
+      style={rimGlassSurfaceStyle(palette)}
+      className="group flex h-full min-h-[266px] min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-[22px] p-6 font-normal"
+    >
+      <RimGlassOverlays palette={palette} />
+      <div className="relative z-10 space-y-2.5">
+        <div className="flex items-baseline justify-between gap-3">
+          <h3 className="min-w-0 truncate text-base font-semibold transition-opacity group-hover:opacity-85" style={{ color: palette.main }}>
+            <Link href={`/campaigns/${c.id}`} className="after:absolute after:inset-0">
+              {c.name}
+            </Link>
+          </h3>
+          <p className="shrink-0 truncate text-sm" style={{ color: palette.secondary }}>{c.brand}</p>
         </div>
+
+        <div className="flex items-center justify-between gap-3 text-xs" style={{ color: palette.secondary }}>
+          <span className="truncate">
+            {c.start_date ? `${dateIN(c.start_date)} – ${dateIN(c.end_date)}` : c.end_date ? `End date ${dateIN(c.end_date)}` : "No dates set"}
+          </span>
+          <span className="shrink-0">{statusText}</span>
+        </div>
+
+        <div className="h-[2.5px] w-full overflow-hidden rounded-full bg-white/15">
+          <div className="h-full rounded-full" style={{ width: `${progressPct}%`, backgroundColor: palette.accent }} />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: palette.secondary }}>
+          <span>{tl?.text ?? (c.status === "completed" ? "Completed" : "")}</span>
+          <MixBar m={mix} mainColor={palette.main} secondaryColor={palette.secondary} />
+        </div>
+
+        {due > 0 && (
+          <p className="text-xs text-[#fda4af]">
+            {due} snapshot{due > 1 ? "s" : ""} due
+          </p>
+        )}
       </div>
 
-      <footer className="campaign-card-footer">
-        <div className="campaign-card-footer-actions">
-          <span title={c.poc ? `POC: ${c.poc}` : "No POC"} className={`campaign-poc-chip${c.poc ? "" : " campaign-poc-chip-empty"}`}>
-            <span>{c.poc ? initials(c.poc) : "?"}</span>
-            <span className="campaign-poc-name">{c.poc ?? "No POC"}</span>
-          </span>
-          <Link href={`/campaigns/${c.id}/report`} className="campaign-report-pill">Client report <span aria-hidden="true">&rarr;</span></Link>
+      <footer style={{ borderTopColor: "rgba(255, 255, 255, 0.14)" }} className="relative z-10 flex items-center justify-between gap-3 border-t pt-3 text-xs">
+        <div className="min-w-0 space-y-0.5">
+          {f.influencer_count === 0 ? null : allMissing ? (
+            <p className="text-[#fda4af]">Payouts missing</p>
+          ) : (
+            <p style={{ color: palette.secondary }}>
+              Profit{" "}
+              <span className="tabular-nums" style={{ color: f.profit < 0 ? "#fda4af" : palette.main }}>
+                {inr(f.profit)}
+              </span>
+              {f.profit_pct !== null && <span> · {f.profit_pct}%</span>}
+              {f.missing_payout > 0 && <span className="text-[#fda4af]"> · partial</span>}
+            </p>
+          )}
+          <p className="truncate" style={{ color: palette.secondary }} title={`Client budget ${clientBudget}`}>
+            Client <span className="tabular-nums" style={{ color: palette.main }}>{clientBudget}</span>
+          </p>
         </div>
-        <Link href={`/campaigns/${c.id}`} className="campaign-view-pill">View campaign <span aria-hidden="true">&rarr;</span></Link>
+
+        <div className="relative z-10 flex shrink-0 items-center gap-2.5">
+          <Link
+            href={`/campaigns/${c.id}/report`}
+            style={{ borderColor: `${palette.accent}55`, color: palette.main }}
+            className="whitespace-nowrap rounded-full border bg-white/[0.08] px-3.5 py-1 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] backdrop-blur-md transition hover:bg-white/[0.14]"
+          >
+            Client report
+          </Link>
+          <span
+            title={c.poc ? `POC: ${c.poc}` : "No POC"}
+            className="flex items-center gap-1.5 text-xs"
+            style={{ color: palette.secondary }}
+          >
+            <span
+              style={c.poc ? { backgroundColor: palette.accent, color: "#18181b" } : undefined}
+              className={`flex size-7 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${
+                c.poc ? "" : "bg-amber-200 text-amber-900"
+              }`}
+            >
+              {c.poc ? initials(c.poc) : "?"}
+            </span>
+            <span className="max-w-16 truncate">{c.poc ? c.poc.split(" ")[0] : "No POC"}</span>
+          </span>
+        </div>
       </footer>
-    </article>
+    </TiltCard>
   );
 }

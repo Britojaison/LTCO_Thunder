@@ -3,14 +3,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
 import { getCampaign } from "@/lib/services/campaigns";
-import { listDeals, listStages } from "@/lib/services/deals";
+import { brandProducts, listDeals, listStages } from "@/lib/services/deals";
+import { loadCreatorCardImages } from "@/lib/services/influencers";
 import { ServiceError } from "@/lib/services/errors";
-import { btnPrimary, Card } from "@/components/ui";
+import { btnPrimary } from "@/components/ui";
 import { CampaignTabs } from "../../campaign-tabs";
-import { StatusBadge } from "../../status-badge";
-import { Board } from "./board";
-import { brandProducts } from "@/lib/services/deals";
 import { QuickAdd } from "../../quick-add";
+import { Board } from "./board";
 
 export const metadata = { title: "Pipeline" };
 
@@ -25,25 +24,53 @@ async function Pipeline({ params }: { params: PageProps<"/campaigns/[id]/pipelin
     if (e instanceof ServiceError && e.code === "not_found") notFound();
     throw e;
   });
-  const [stages, deals] = await Promise.all([listStages(db, workspace.id), listDeals(db, workspace.id, id)]);
+  const [stages, deals, products] = await Promise.all([
+    listStages(db, workspace.id),
+    listDeals(db, workspace.id, id),
+    brandProducts(db, workspace.id, campaign.brand_id),
+  ]);
+  const creatorIds = [...new Set(deals.map((d) => d.influencer?.id).filter((x): x is string => Boolean(x)))];
+  const images = await loadCreatorCardImages(db, workspace.id, creatorIds);
+  const avatarUrls: Record<string, string> = {};
+  for (const [cid, img] of Object.entries(images)) {
+    const src = img.portrait || img.instagram;
+    if (src) avatarUrls[cid] = src;
+  }
 
-  const products = await brandProducts(db, workspace.id, campaign.brand_id);
   return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <Link href={`/brands/${campaign.brand_id}`} className="text-sm text-zinc-500 hover:underline">{campaign.brand?.name}</Link>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold">{campaign.name} <StatusBadge status={campaign.status} /></h1>
+    <section className="space-y-3">
+      {/* Row 1: Action pill (left) · Campaign title (center) · Brand (right) */}
+      <div className="grid grid-cols-1 items-center gap-3 md:grid-cols-3">
+        <div className="flex flex-wrap items-center gap-3 md:justify-self-start">
+          <Link href={`/campaigns/${id}/add`} className={btnPrimary}>
+            Add from databank
+          </Link>
         </div>
-        <Link href={`/campaigns/${id}/add`} className={btnPrimary}>Add from databank</Link>
+
+        <h1 className="text-center text-2xl font-medium leading-tight tracking-normal text-zinc-100 sm:text-[32px] md:justify-self-center">
+          {campaign.name}
+        </h1>
+
+        <div className="flex items-center gap-2.5 md:justify-self-end">
+          <Link
+            href={`/brands/${campaign.brand_id}`}
+            className="text-sm font-medium text-zinc-200 transition hover:text-[#FA7929] sm:text-base"
+          >
+            {campaign.brand?.name}
+          </Link>
+        </div>
       </div>
-      <CampaignTabs id={id} active="pipeline" />
-      <QuickAdd products={products} campaignId={id} />
-      {deals.length === 0 ? (
-        <Card><p className="text-sm text-zinc-600">No influencers in this campaign yet. <Link href={`/campaigns/${id}/add`} className="underline">Add some from your databank</Link>.</p></Card>
-      ) : (
-        <Board campaignId={id} stages={stages} deals={deals} />
-      )}
+
+      {/* Row 2: Tabs */}
+      <CampaignTabs id={id} active="pipeline" compact />
+
+      {/* Row 3: Quick add */}
+      <div>
+        <QuickAdd products={products} campaignId={id} />
+      </div>
+
+      {/* Row 4: 8 stage boards */}
+      <Board campaignId={id} stages={stages} deals={deals} avatarUrls={avatarUrls} />
     </section>
   );
 }

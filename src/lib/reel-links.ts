@@ -44,6 +44,30 @@ export function instagramImageUrl(value: unknown): string | undefined {
   if (!port && metaCdn.test(hostname)) return image;
 }
 
+/** True when a Meta CDN signed URL carries an `oe` hex expiry timestamp in the past. */
+export function isMetaImageExpired(value: unknown, nowMs = Date.now()): boolean {
+  const image = instagramImageUrl(value);
+  if (!image) return false;
+  const oe = new URL(image).searchParams.get("oe");
+  if (!oe || !/^[0-9a-f]{6,16}$/i.test(oe)) return false;
+  return parseInt(oe, 16) * 1000 <= nowMs;
+}
+
+/** Extracts an Instagram handle from a search query if it looks like `@handle`, URL, or single handle token. */
+export function extractInstagramSearchHandle(raw: unknown): { handle: string; explicit: boolean } | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || /\s/.test(trimmed)) return null;
+  const explicit = trimmed.startsWith("@") || /instagram\.com\//i.test(trimmed);
+  let h = trimmed;
+  const match = h.match(/instagram\.com\/([^/?#]+)/i);
+  if (match) h = match[1];
+  h = h.replace(/^@/, "").toLowerCase();
+  if (!/^[a-z0-9._]{2,30}$/.test(h)) return null;
+  if (["reel", "reels", "p", "tv", "stories", "explore"].includes(h)) return null;
+  return { handle: h, explicit };
+}
+
 function mediaWebUrl(value: unknown): URL | undefined {
   if (typeof value !== "string") return;
   const trimmed = value.trim();

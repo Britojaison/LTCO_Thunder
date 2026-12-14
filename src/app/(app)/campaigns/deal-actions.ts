@@ -7,7 +7,7 @@ import { formToDefaults, formToObject } from "@/lib/form";
 import { ServiceError } from "@/lib/services/errors";
 import {
   moveDeal, updateDeal, updatePayment, removeDeal, addContact, updateDealProduct,
-  createDealUpload, attachDealFile, detachDealFile,
+  createDealUpload, attachDealFile, detachDealFile, createStage, deleteStage, addDealToStage,
 } from "@/lib/services/deals";
 import { refreshPostsFromInstagram, type RefreshResult } from "@/lib/services/instagram";
 import { addPost, deletePost, saveSnapshot, deleteSnapshot, createScreenshotUpload, updatePostThumbnail } from "@/lib/services/posts";
@@ -24,6 +24,39 @@ export async function moveDealAction(dealId: string, stageId: string): Promise<{
   }
   refresh();
   return {};
+}
+
+export async function createStageAction(name: string, afterStageId?: string): Promise<{ error?: string; stage?: import("@/lib/services/deals").Stage }> {
+  const { db, workspace } = await requireWorkspace();
+  try {
+    const stage = await createStage(db, workspace.id, name, afterStageId);
+    refresh();
+    return { stage };
+  } catch (e) {
+    return { error: message(e) };
+  }
+}
+
+export async function deleteStageAction(stageId: string): Promise<{ error?: string }> {
+  const { db, workspace } = await requireWorkspace();
+  try {
+    await deleteStage(db, workspace.id, stageId);
+  } catch (e) {
+    return { error: message(e) };
+  }
+  refresh();
+  return {};
+}
+
+export async function addCreatorToBoardAction(campaignId: string, influencerId: string, stageId: string): Promise<{ error?: string; dealId?: string }> {
+  const { db, workspace, user } = await requireWorkspace();
+  try {
+    const res = await addDealToStage(db, workspace.id, user.id, campaignId, influencerId, stageId);
+    refresh();
+    return { dealId: res.dealId };
+  } catch (e) {
+    return { error: message(e) };
+  }
 }
 
 export async function updateDealAction(dealId: string, _: FormState, form: FormData): Promise<FormState> {

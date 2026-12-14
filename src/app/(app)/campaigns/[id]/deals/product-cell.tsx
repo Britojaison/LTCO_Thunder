@@ -19,13 +19,18 @@ export function ProductCell({ dealId, value, listId }: { dealId: string; value: 
   };
   return (
     <span className="block">
-      <input value={v} list={listId} placeholder="Add product" aria-label="Product"
+      <input type="text" value={v} list={listId} placeholder="Add product" aria-label="Product"
         onChange={(e) => { setV(e.target.value); setState("idle"); }}
         onBlur={save} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-        className={`w-36 rounded border px-1.5 py-1 text-xs outline-none focus:border-zinc-900 ${state === "error" ? "border-red-300" : "border-transparent bg-zinc-50 hover:border-zinc-200"}`} />
+        style={{ backgroundColor: state === "error" ? "rgba(239, 68, 68, 0.14)" : "#1c1b22", color: "#ffffff", colorScheme: "dark" }}
+        className={`w-36 rounded-lg border px-2.5 py-1.5 text-xs text-white placeholder:text-zinc-400 outline-none transition focus:border-[#FA7929] ${
+          state === "error"
+            ? "border-red-400/70"
+            : "border-white/15 hover:border-white/25"
+        }`} />
       {pending && <ThunderLoader variant="inline" logoSize={16} showProgress={false} showText={false} message="Saving product" className="ml-1" />}
-      {state === "saved" && <span className="ml-1 text-[10px] text-emerald-600">saved</span>}
-      {state === "error" && <span className="block text-[10px] text-red-600">{err}</span>}
+      {state === "saved" && <span className="ml-1.5 text-[10px] text-emerald-400">saved</span>}
+      {state === "error" && <span className="mt-0.5 block text-[10px] text-red-400">{err}</span>}
     </span>
   );
 }

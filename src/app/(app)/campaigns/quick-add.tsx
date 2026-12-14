@@ -17,28 +17,28 @@ export function QuickAdd({ campaignId, defaultOpen = false, defaultHandle = "", 
   if (!open)
     return (
       <button type="button" onClick={() => setOpen(true)} className={btnSecondary}>
-        + Quick add new influencer
+        Quick add new influencer
       </button>
     );
 
   const r = state.result;
   return (
-    <div className="rounded-xl border border-blue-200 bg-blue-50/40 p-4">
+    <div className="glass-card rounded-[20px] p-5">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold">Quick add to this campaign</h2>
-        <button type="button" onClick={() => setOpen(false)} className="text-xs text-zinc-500 hover:underline">Close</button>
+        <h2 className="text-sm font-medium text-zinc-100">Quick add to this campaign</h2>
+        <button type="button" onClick={() => setOpen(false)} className="text-xs text-zinc-400 hover:text-zinc-100 hover:underline">Close</button>
       </div>
       {r && (
-        <p className="mb-3 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+        <p className="mb-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">
           {r.alreadyInCampaign
             ? <>@{r.handle} is already in this campaign. </>
             : <>{r.created ? "Created" : "Found"} @{r.handle} and added to this campaign as Shortlisted. </>}
-          <Link href={`/campaigns/${campaignId}/deals/${r.dealId}`} className="font-medium underline">Open deal</Link>
-          <span className="text-emerald-700"> · or add the next one below</span>
+          <Link href={`/campaigns/${campaignId}/deals/${r.dealId}`} className="font-medium underline text-emerald-200">Open deal</Link>
+          <span className="text-emerald-400"> · or add the next one below</span>
         </p>
       )}
-      {state.error && <p className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>}
-      <form action={action} key={JSON.stringify(state)} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      {state.error && <p className="mb-3 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">{state.error}</p>}
+      <form action={action} key={JSON.stringify(state)} className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
         <input name="handle" required autoFocus placeholder="@handle or profile link *" defaultValue={s("handle")} className={inputCls} />
         <InstagramFill compact />
         <input name="name" placeholder="Name" defaultValue={s("name")} className={inputCls} />
@@ -52,7 +52,7 @@ export function QuickAdd({ campaignId, defaultOpen = false, defaultHandle = "", 
         <input name="payout" inputMode="numeric" placeholder="Payout ₹ (optional)" defaultValue={s("payout")} className={inputCls} />
         <div className="flex items-center gap-3 sm:col-span-2 lg:col-span-3">
           <PendingButton pending={pending} className={btnPrimary}>Add to campaign</PendingButton>
-          <span className="text-xs text-zinc-500">
+          <span className="text-xs text-zinc-400">
             If the handle is already in your databank, the existing profile is used. Fill in the full profile later from the influencer page.
           </span>
         </div>

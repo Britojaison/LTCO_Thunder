@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { lookupProfile, refreshInfluencerFromInstagram } from "@/lib/services/instagram";
+import { cacheInstagramCoverImage, lookupProfile, refreshInfluencerFromInstagram } from "@/lib/services/instagram";
 import { loadCreatorCardImages } from "@/lib/services/influencers";
+import { extractInstagramSearchHandle, isMetaImageExpired } from "@/lib/reel-links";
 import type { Db } from "@/lib/supabase/server";
 
 vi.mock("server-only", () => ({}));
@@ -143,5 +144,54 @@ describe("Influencer card images", () => {
       second: {},
     });
     expect(createSignedUrls).toHaveBeenCalledWith([own], 3600);
+  });
+
+  it("drops expired Meta CDN cover URLs so CreatorImage can refresh from the cover cache route", async () => {
+    const pastOe = Math.floor((Date.now() - 60_000) / 1000).toString(16);
+    const futureOe = Math.floor((Date.now() + 3_600_000) / 1000).toString(16);
+    const expiredUrl = `https://scontent.cdninstagram.com/old.jpg?oe=${pastOe}`;
+    const validUrl = `https://scontent.cdninstagram.com/fresh.jpg?oe=${futureOe}`;
+    expect(isMetaImageExpired(expiredUrl)).toBe(true);
+    expect(isMetaImageExpired(validUrl)).toBe(false);
+
+    const read = query({
+      data: [
+        { id: "expired", portrait_path: null, instagram_cover_url: expiredUrl },
+        { id: "fresh", portrait_path: null, instagram_cover_url: validUrl },
+      ],
+      error: null,
+    });
+    const db = { from: () => read, storage: { from: () => ({ createSignedUrls: vi.fn() }) } } as unknown as Db;
+    expect(await loadCreatorCardImages(db, "workspace", ["expired", "fresh"])).toEqual({
+      expired: {},
+      fresh: { instagram: validUrl },
+    });
+  });
+
+  it("downloads and persists valid Instagram cover images into workspace storage", async () => {
+    const bytes = new Uint8Array([1, 2, 3, 4]).buffer;
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(bytes, {
+      status: 200,
+      headers: { "content-type": "image/jpeg" },
+    })));
+    const upload = vi.fn().mockResolvedValue({ data: { path: "workspace/influencers/creator-1/ig-cover" }, error: null });
+    const db = { storage: { from: vi.fn().mockReturnValue({ upload }) } } as unknown as Db;
+
+    const cached = await cacheInstagramCoverImage(db, "workspace", "creator-1", savedThumbnail);
+    expect(cached?.contentType).toBe("image/jpeg");
+    expect(upload).toHaveBeenCalledWith(
+      "workspace/influencers/creator-1/ig-cover",
+      expect.any(ArrayBuffer),
+      { contentType: "image/jpeg", upsert: true },
+    );
+  });
+
+  it("extracts valid explicit or bare Instagram handles from search queries", () => {
+    expect(extractInstagramSearchHandle("@sadiesink_")).toEqual({ handle: "sadiesink_", explicit: true });
+    expect(extractInstagramSearchHandle("https://www.instagram.com/Virat.Kohli/")).toEqual({ handle: "virat.kohli", explicit: true });
+    expect(extractInstagramSearchHandle("the_coimbatore_finds")).toEqual({ handle: "the_coimbatore_finds", explicit: false });
+    expect(extractInstagramSearchHandle("Sadie Sink")).toBeNull();
+    expect(extractInstagramSearchHandle("a")).toBeNull();
+    expect(extractInstagramSearchHandle("https://instagram.com/reel")).toBeNull();
   });
 });

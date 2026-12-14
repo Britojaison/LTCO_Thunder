@@ -49,7 +49,7 @@ describe("Campaign dashboard cards", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("groups elapsed campaigns for review and gives the single review card the full grid width", async () => {
+  it("groups elapsed campaigns for review inside the two-column grid", async () => {
     const html = await renderDashboard();
     const active = html.match(/<section[^>]*><h2[^>]*>Active &amp; Ongoing[\s\S]*?<\/section>/)?.[0];
     const review = html.match(/<section[^>]*><h2[^>]*>Pending Closure \/ Review[\s\S]*?<\/section>/)?.[0];
@@ -60,8 +60,9 @@ describe("Campaign dashboard cards", () => {
     expect(review).toContain("Skyr 4P UGC");
     expect(review).toContain(">Ended<");
     expect(review).toContain("Ended 27 days ago");
-    expect(review).toContain("col-span-full");
-    expect(html).toMatch(/>Live campaigns<\/dt><dd[^>]*>2<\/dd>/);
+    expect(review).toContain("md:grid-cols-2");
+    expect(html).not.toContain("Campaigns this month");
+    expect(html).not.toContain("Live campaigns");
   });
 
   it("keeps the active and pending-closure filters consistent with the section headings", async () => {

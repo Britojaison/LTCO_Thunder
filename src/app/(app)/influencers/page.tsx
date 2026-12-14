@@ -1,18 +1,31 @@
 import { Suspense, type ReactNode } from "react";
-import Form from "next/form";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { StagePending, ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import { requireWorkspace } from "@/lib/auth";
-import { filterChips, filtersFromParams, filtersToQuery, withoutKeys, SORTS } from "@/lib/services/filters";
-import { searchInfluencers, countPending, loadCreatorCardImages, PAGE_SIZE } from "@/lib/services/influencers";
+import { cap } from "@/lib/format";
+import { extractInstagramSearchHandle } from "@/lib/reel-links";
+import {
+  filterChips,
+  filtersFromParams,
+  filtersToQuery,
+  parseCreatorSearchQuery,
+  parseFollowerRange,
+  withoutKeys,
+  SORTS,
+} from "@/lib/services/filters";
+import { searchInfluencers, countPending, findByHandle, loadCreatorCardImages, PAGE_SIZE } from "@/lib/services/influencers";
+import { instagramEnabled, lookupProfile } from "@/lib/services/instagram";
 import { workspaceVocab } from "@/lib/services/lists";
 import { listSavedSearches } from "@/lib/services/saved-searches";
 import { listOpenCampaigns } from "@/lib/services/campaigns";
 import { briefSearchEnabled } from "@/lib/services/brief-search";
 import { BriefSearchForm } from "./brief-search-form";
+import { CreatorSearchBar } from "./creator-search-bar";
+import { ExternalCategoryCreators } from "./external-category-creators";
 import { FilterPanel } from "./filter-panel";
+import { InstagramDiscoveryCard } from "./instagram-discovery-card";
 import { ResultsTable } from "./results-table";
 import { SaveSearchForm } from "./save-search-form";
 import { deleteSavedSearchAction } from "./actions";
@@ -58,7 +71,64 @@ async function SearchPrimary({
     ? requestedPage : 1;
   const view: View = sp.view === "list" ? "list" : "grid";
   const brief = typeof sp.brief === "string" ? sp.brief.slice(0, 300) : undefined;
-  const results = await searchInfluencers(db, workspace.id, filters, sort, page);
+  const vocab = await workspaceVocab(db, workspace.id);
+  const boxFollowers = parseFollowerRange(filters.followers);
+  const parsedQuery = parseCreatorSearchQuery(filters.q, vocab.niches, vocab.cities);
+  const effectiveMinFollowers = filters.followers_min ?? boxFollowers.min ?? parsedQuery.followersMin;
+  const effectiveMaxFollowers = filters.followers_max ?? boxFollowers.max ?? parsedQuery.followersMax;
+  const effectiveRegion = filters.region?.trim() || parsedQuery.region;
+
+  const baseLocalFilters = withoutKeys(filters, ["region", "followers"]);
+  if (effectiveMinFollowers !== undefined) baseLocalFilters.followers_min = effectiveMinFollowers;
+  if (effectiveMaxFollowers !== undefined) baseLocalFilters.followers_max = effectiveMaxFollowers;
+
+  const cleanRegion = effectiveRegion?.toLowerCase();
+  const isBroadRegion = !cleanRegion || ["india", "indian", "global", "worldwide", "all", "usa", "uk"].includes(cleanRegion);
+  if (cleanRegion && !isBroadRegion && !baseLocalFilters.cities?.length) {
+    baseLocalFilters.cities = [cleanRegion];
+  }
+
+  let results: Awaited<ReturnType<typeof searchInfluencers>>;
+  if (parsedQuery.isStructured && page === 1) {
+    const structuredFilters = withoutKeys(baseLocalFilters, ["q"]);
+    if (parsedQuery.matchedNiches.length && !structuredFilters.niches?.length) {
+      structuredFilters.niches = parsedQuery.matchedNiches;
+    }
+    const [directResults, structuredResults, topicResults] = await Promise.all([
+      searchInfluencers(db, workspace.id, baseLocalFilters, sort, page),
+      structuredFilters.niches?.length || structuredFilters.followers_min !== undefined || structuredFilters.followers_max !== undefined || structuredFilters.cities?.length
+        ? searchInfluencers(db, workspace.id, structuredFilters, sort, 1)
+        : null,
+      parsedQuery.topic && parsedQuery.topic !== filters.q?.trim().toLowerCase()
+        ? searchInfluencers(db, workspace.id, { ...baseLocalFilters, q: parsedQuery.topic }, sort, 1)
+        : null,
+    ]);
+    const merged = [...directResults.rows];
+    const seen = new Set(merged.map((row) => row.id));
+    for (const extra of [structuredResults, topicResults]) {
+      if (!extra) continue;
+      for (const row of extra.rows) {
+        if (!seen.has(row.id)) {
+          seen.add(row.id);
+          merged.push(row);
+        }
+      }
+    }
+    const sliced = merged.slice(0, PAGE_SIZE);
+    results = {
+      rows: sliced,
+      total: merged.length < PAGE_SIZE
+        ? merged.length
+        : Math.max(directResults.total, structuredResults?.total ?? 0, topicResults?.total ?? 0, merged.length),
+    };
+  } else {
+    results = await searchInfluencers(db, workspace.id, baseLocalFilters, sort, page);
+  }
+
+  const discoveryTopic = filters.niches?.length === 1 ? filters.niches[0] : parsedQuery.isStructured ? parsedQuery.topic : undefined;
+  const discovery = discoveryTopic
+    ? { niche: discoveryTopic, region: effectiveRegion, minFollowers: effectiveMinFollowers, maxFollowers: effectiveMaxFollowers }
+    : null;
 
   if (!results.rows.length && page > 1) {
     redirect(`/influencers${filtersToQuery(filters, { sort, brief, view: view === "list" ? view : undefined })}`);
@@ -66,7 +136,7 @@ async function SearchPrimary({
 
   return (
     <Suspense fallback={<StagePending value={80} label="Loading directory..." />}>
-      <SearchView auth={auth} filters={filters} sort={sort} page={page} view={view} brief={brief} results={results} />
+      <SearchView auth={auth} filters={filters} sort={sort} page={page} view={view} brief={brief} results={results} vocab={vocab} discovery={discovery} />
     </Suspense>
   );
 }
@@ -81,7 +151,7 @@ function ToolPanel({ label, children }: { label: ReactNode; children: ReactNode 
 }
 
 async function SearchView({
-  auth, filters, sort, page, view, brief, results: { rows, total },
+  auth, filters, sort, page, view, brief, results: { rows, total }, vocab, discovery,
 }: {
   auth: Awaited<ReturnType<typeof requireWorkspace>>;
   filters: ReturnType<typeof filtersFromParams>;
@@ -90,14 +160,24 @@ async function SearchView({
   view: View;
   brief: string | undefined;
   results: Awaited<ReturnType<typeof searchInfluencers>>;
+  vocab: Awaited<ReturnType<typeof workspaceVocab>>;
+  discovery: { niche: string; region?: string; minFollowers?: number; maxFollowers?: number } | null;
 }) {
   const { db, workspace } = auth;
-  const [vocab, saved, campaigns, pending, images] = await Promise.all([
-    workspaceVocab(db, workspace.id),
+  const igEnabled = instagramEnabled();
+  const igQuery = igEnabled ? extractInstagramSearchHandle(filters.q) : null;
+  const shouldLookupIg = Boolean(igQuery && (igQuery.explicit || rows.length === 0) && !rows.some((r) => r.handle === igQuery.handle));
+
+  const [saved, campaigns, pending, images, igMatch] = await Promise.all([
     listSavedSearches(db, workspace.id).catch(() => []),
     listOpenCampaigns(db, workspace.id).catch(() => []),
     countPending(db, workspace.id).catch(() => 0),
     view === "grid" ? loadCreatorCardImages(db, workspace.id, rows.map((row) => row.id)).catch(() => ({})) : {},
+    shouldLookupIg && igQuery
+      ? findByHandle(db, workspace.id, igQuery.handle)
+        .then((existing) => (existing ? null : lookupProfile(igQuery.handle, [])))
+        .catch(() => null)
+      : null,
   ]);
 
   const viewParam = view === "list" ? view : undefined;
@@ -112,29 +192,23 @@ async function SearchView({
   return (
     <div className="creator-directory-content">
       <div className="creator-heading">
-        <h1 className="creator-display">Influencers</h1>
         <div className="creator-heading-actions">
+          <Link href="/influencers/new" className="creator-control creator-primary">
+            Add influencer <span aria-hidden="true" className="text-lg leading-none">+</span>
+          </Link>
           <Link href="/influencers/pending" className="creator-control">
             Review queue{pending ? <span className="creator-count">{pending}</span> : null}
           </Link>
-          <Link href="/influencers/new" className="creator-control creator-primary">
-            <span aria-hidden="true" className="text-xl leading-none">+</span> Add influencer
-          </Link>
         </div>
+        <h1 className="creator-display">Influencers</h1>
       </div>
 
       <div className="creator-toolbar" key={link()}>
-        <Form action="/influencers" role="search" aria-label="Search influencers" className="creator-search">
-          {Array.from(new URLSearchParams(filtersToQuery(withoutKeys(filters, ["q"]), { sort, view: viewParam })), ([name, value]) => (
-            <input key={name} type="hidden" name={name} value={value} />
-          ))}
-          <input type="search" name="q" aria-label="Name or Instagram handle" placeholder="Search name or @handle" defaultValue={filters.q} maxLength={100} />
-          <button type="submit" aria-label="Search">
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-              <circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 4.5 4.5" />
-            </svg>
-          </button>
-        </Form>
+        <CreatorSearchBar
+          defaultQuery={filters.q}
+          hiddenParams={Array.from(new URLSearchParams(filtersToQuery(withoutKeys(filters, ["q"]), { sort, view: viewParam })))}
+          igEnabled={igEnabled}
+        />
         <ToolPanel label={<>Filters{chips.some((chip) => chip.key !== "q") && <span className="creator-count">{chips.filter((chip) => chip.key !== "q").length}</span>}</>}>
           <FilterPanel filters={filters} vocab={vocab} sort={sort} view={viewParam} />
         </ToolPanel>
@@ -180,19 +254,22 @@ async function SearchView({
         </div>
       )}
 
-      <div className="creator-results-header">
-        <p>{total.toLocaleString("en-IN")} {total === 1 ? "match" : "matches"}</p>
-        <nav aria-label="Results view" className="creator-view-controls">
-          <Link href={link({ view: undefined, page: page > 1 ? String(page) : undefined })} className="creator-control"
-            aria-current={view === "grid" ? "true" : undefined}>Grid</Link>
-          <Link href={link({ view: "list", page: page > 1 ? String(page) : undefined })} className="creator-control"
-            aria-current={view === "list" ? "true" : undefined}>List</Link>
-        </nav>
-      </div>
+      {igMatch && <InstagramDiscoveryCard profile={igMatch} />}
 
       {rows.length === 0 ? (
         <div className="creator-empty">
           <h2>{chips.length ? "No influencers match these filters" : "No influencers yet"}</h2>
+          {filters.niches?.length ? (
+            <p className="text-xs text-zinc-400">
+              No influencers are tagged with {filters.niches.map(cap).join(", ")} yet. Open an influencer profile → Edit to add niche tags{igEnabled ? ", or search an exact @handle to add from Instagram." : "."}
+            </p>
+          ) : igEnabled && filters.q && !igMatch ? (
+            <p className="text-xs text-zinc-400">
+              {igQuery
+                ? `Couldn't find @${igQuery.handle} as a public Instagram Creator or Business account.`
+                : "No local profiles match yet (tag creators under Edit → Niche tags to find them by category, or search an exact @handle to add from Instagram)."}
+            </p>
+          ) : null}
           <Link href={chips.length ? clearLink : "/influencers/new"} className="creator-control creator-primary">
             {chips.length ? "Clear filters" : "Add your first influencer"}
           </Link>
@@ -200,6 +277,13 @@ async function SearchView({
       ) : (
         <ResultsTable key={filtersToQuery(filters, { sort, page: String(page) })} rows={rows} campaigns={campaigns}
           rateFormat={filters.rate_format ?? "reel"} view={view} images={images} />
+      )}
+
+      {discovery && (
+        <ExternalCategoryCreators
+          key={`${discovery.niche}:${discovery.region ?? ""}:${discovery.minFollowers ?? ""}:${discovery.maxFollowers ?? ""}`}
+          {...discovery}
+        />
       )}
 
       {pages > 1 && (

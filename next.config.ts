@@ -2,9 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
-  // "/" has no page of its own; send people to the influencer search.
+  // "/" has no page of its own; send people to the campaigns page.
   async redirects() {
-    return [{ source: "/", destination: "/influencers", permanent: false }];
+    return [{ source: "/", destination: "/campaigns", permanent: false }];
   },
   partialPrefetching: true,
   poweredByHeader: false,
@@ -24,6 +24,7 @@ const nextConfig: NextConfig = {
   turbopack: {
     rules: {
       "*.css": {
+        condition: { not: { path: /\.module\.css$/ } },
         loaders: ["@tailwindcss/turbopack"],
         as: "*.css",
       },

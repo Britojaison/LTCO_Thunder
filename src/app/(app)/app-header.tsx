@@ -1,30 +1,31 @@
 import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import thunderMark from "../../../public/icons8-thunder-50.png";
-import { TopNavigation, TopNavigationFallback } from "./top-navigation";
-import { SignOutControl } from "./sign-out-control";
+import logoV2 from "../../../public/logov2.png";
+import { SettingsNavLink, TopNavigation, TopNavigationFallback } from "./top-navigation";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 import { GlassEntrance } from "./glass-entrance";
+import { LiquidGlassBar } from "./liquid-glass-bar";
 
 export function AppHeader() {
   return (
     <GlassEntrance>
-      <header data-gsap-enter className="relative flex w-full items-center justify-between px-6 py-4">
-        <Link href="/influencers" className="relative z-10 flex shrink-0 items-center gap-2 text-[#111827]">
-          <Image src={thunderMark} alt="" sizes="32px" className="h-8 w-8 shrink-0 object-contain" />
-          <span className="app-header-wordmark text-lg font-bold uppercase tracking-tight">THUNDER</span>
-        </Link>
-        <div className="absolute left-1/2 top-1/2 z-10 max-w-[calc(100%-20rem)] -translate-x-1/2 -translate-y-1/2 overflow-x-clip">
+      <LiquidGlassBar>
+        <div className="relative z-10 order-2 min-w-0 overflow-x-auto lg:order-none lg:justify-self-start lg:overflow-visible">
           <Suspense fallback={<TopNavigationFallback />}><TopNavigation /></Suspense>
         </div>
-        <div className="relative z-10 ml-auto flex shrink-0 items-center gap-2">
-          <Suspense fallback={<div aria-hidden="true" className="h-9 w-9 rounded-full border border-white/70 bg-white/55" />}>
+        <Link href="/campaigns" className="relative z-10 order-1 flex shrink-0 items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FA7929] lg:order-none lg:justify-self-center">
+          <Image src={logoV2} alt="Thunder" sizes="140px" priority className="h-7 w-auto object-contain sm:h-8" />
+        </Link>
+        <div className="relative z-10 order-3 flex shrink-0 items-center gap-2 lg:order-none lg:justify-self-end">
+          <Suspense fallback={<span aria-hidden="true" className="size-9 shrink-0" />}>
             <WorkspaceSwitcher />
           </Suspense>
-          <SignOutControl variant="topbar" />
+          <Suspense fallback={<span aria-hidden="true" className="size-9 shrink-0" />}>
+            <SettingsNavLink />
+          </Suspense>
         </div>
-      </header>
+      </LiquidGlassBar>
     </GlassEntrance>
   );
 }

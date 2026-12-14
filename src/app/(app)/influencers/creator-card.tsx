@@ -10,9 +10,16 @@ export function creatorInitials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0] ?? "").join("").toUpperCase();
 }
 
-export function CreatorImage({ images, name }: { images: CreatorCardImages | undefined; name: string }) {
+export function CreatorImage({
+  id, handle, images, name,
+}: {
+  id?: string; handle?: string | null; images: CreatorCardImages | undefined; name: string;
+}) {
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
-  const source = [images?.portrait, images?.instagram].find((url) => url && !failed.has(url));
+  const coverEndpoint = id && handle
+    ? `/api/influencers/${id}/cover${images?.instagram && failed.has(images.instagram) ? "?stale=1" : ""}`
+    : undefined;
+  const source = [images?.portrait, images?.instagram, coverEndpoint].find((url) => url && !failed.has(url));
   if (!source) return <span className="creator-monogram" aria-hidden="true">{creatorInitials(name)}</span>;
   return (
     <Image
@@ -21,8 +28,9 @@ export function CreatorImage({ images, name }: { images: CreatorCardImages | und
       alt=""
       unoptimized
       fill
-      sizes="(max-width: 559px) 100vw, (max-width: 999px) 50vw, (max-width: 1319px) 33vw, 25vw"
+      sizes="(max-width: 559px) 100vw, (max-width: 859px) 50vw, (max-width: 1199px) 25vw, 20vw"
       className="creator-cover-image"
+      referrerPolicy={source.startsWith("http") ? "no-referrer" : undefined}
       onError={() => setFailed((previous) => new Set(previous).add(source))}
     />
   );
@@ -34,7 +42,6 @@ export function CreatorCard({
   row: SearchRow; images?: CreatorCardImages; index: number; checked: boolean;
   onToggle: () => void; rate: number | null; rateFormat: string;
 }) {
-  const score = row.fit_score === null ? null : Math.round(Number(row.fit_score));
   const location = [row.city, row.state].filter(Boolean).map(cap).join(", ");
   const metrics = [
     { label: "Followers", value: compact(row.followers), full: row.followers?.toLocaleString("en-IN") },
@@ -43,42 +50,50 @@ export function CreatorCard({
   ];
 
   return (
-    <article className="creator-card" data-selected={checked || undefined}>
+    <article
+      className="creator-card group relative transition hover:border-white/25"
+      data-selected={checked || undefined}
+    >
       <div className="creator-cover" data-tone={index % 4}>
-        <CreatorImage images={images} name={row.name} />
-        <label className="creator-card-check">
+        <CreatorImage id={row.id} handle={row.handle} images={images} name={row.name} />
+        <label
+          className={`creator-card-check z-20 transition-opacity ${
+            checked ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+          }`}
+        >
           <input type="checkbox" aria-label={`Select ${row.name}`} checked={checked} onChange={onToggle} />
         </label>
-        {score !== null && (
-          <span className="creator-fit" aria-label={`Fit score: ${score} out of 100`}>
-            <strong>{score}<small>%</small></strong><span aria-hidden="true">Fit</span>
-          </span>
-        )}
-        <div className="creator-cover-caption">
-          <h2 className="creator-card-name">{row.name}</h2>
-          {row.niche_tags[0] && <span className="creator-niche">{cap(row.niche_tags[0])}</span>}
-        </div>
+        <span className="creator-handle-pill">
+          {row.handle ? `@${row.handle}` : "Handle pending"}
+        </span>
       </div>
+
       <div className="creator-card-details">
-        <p className="creator-card-identity">
-          <strong>{row.handle ? `@${row.handle}` : "Handle pending"}</strong>
-          {location && <span>{location}</span>}
-        </p>
-        {(row.is_blacklisted || row.worked_before) && (
-          <div className="creator-card-flags">
-            {row.worked_before && <span>Worked with us</span>}
-            {row.is_blacklisted && <span className="creator-blacklisted">Blacklisted</span>}
-          </div>
-        )}
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="min-w-0 truncate text-sm font-medium text-zinc-100">
+            <Link
+              href={`/influencers/${row.id}`}
+              className="transition-colors after:absolute after:inset-0 after:z-10 group-hover:text-[#FA7929]"
+            >
+              {row.name}
+            </Link>
+          </h2>
+          {row.is_blacklisted ? (
+            <span className="shrink-0 rounded-full bg-[#ffe0d5] px-2 py-0.5 text-[10px] font-semibold text-[#8c2911]">
+              Blacklisted
+            </span>
+          ) : location ? (
+            <span className="shrink-0 truncate max-w-28 text-[11px] text-zinc-400" title={location}>
+              {location}
+            </span>
+          ) : null}
+        </div>
+
         <dl className="creator-card-metrics">
           {metrics.map(({ label, value, full }) => (
             <div key={label}><dd title={full}>{value}</dd><dt>{label}</dt></div>
           ))}
         </dl>
-        <Link href={`/influencers/${row.id}`} className="creator-control creator-profile-link"
-          aria-label={`View profile for ${row.name}`}>
-          View profile <span aria-hidden="true">→</span>
-        </Link>
       </div>
     </article>
   );

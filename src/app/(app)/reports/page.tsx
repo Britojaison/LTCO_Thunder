@@ -39,22 +39,24 @@ async function List({ auth }: { auth: Awaited<ReturnType<typeof requireWorkspace
   }
   if (!reports.length) return <Card><p className="text-sm text-zinc-600">No reports yet.</p></Card>;
   return (
-    <div data-animate="card" className="glass-card overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead className="border-b border-zinc-200 bg-zinc-50 text-left text-xs text-zinc-500">
-          <tr><th className="p-2">Report</th><th className="p-2">Brand · campaign</th><th className="p-2">Created</th><th className="p-2" /></tr>
-        </thead>
-        <tbody>
-          {reports.map((r) => (
-            <tr key={r.id} data-animate="row" className="border-b border-zinc-100">
-              <td className="p-2"><Link href={`/print/reports/${r.id}`} className="font-medium text-blue-700 hover:underline">{r.title || r.campaign}</Link></td>
-              <td className="p-2 text-zinc-600">{r.brand} · <Link href={`/campaigns/${r.campaign_id}/report`} className="hover:underline">{r.campaign}</Link></td>
-              <td className="p-2 text-zinc-600">{dateIN(r.created_at)}</td>
-              <td className="p-2 text-right"><Link href={`/print/reports/${r.id}`} className="text-xs text-zinc-600 underline">Open / download</Link></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div data-animate="card" className="glass-card overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="border-b border-white/15 text-left text-xs text-zinc-400">
+            <tr><th className="px-4 py-3">Report</th><th className="px-4 py-3">Brand · campaign</th><th className="px-4 py-3">Created</th><th className="px-4 py-3" /></tr>
+          </thead>
+          <tbody>
+            {reports.map((r) => (
+              <tr key={r.id} data-animate="row" className="border-b border-white/10 last:border-b-0">
+                <td className="px-4 py-3"><Link href={`/print/reports/${r.id}`} className="font-medium text-blue-700 hover:underline">{r.title || r.campaign}</Link></td>
+                <td className="px-4 py-3 text-zinc-400">{r.brand} · <Link href={`/campaigns/${r.campaign_id}/report`} className="hover:underline">{r.campaign}</Link></td>
+                <td className="px-4 py-3 text-zinc-400">{dateIN(r.created_at)}</td>
+                <td className="px-4 py-3 text-right"><Link href={`/print/reports/${r.id}`} className="text-xs text-zinc-400 underline">Open / download</Link></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

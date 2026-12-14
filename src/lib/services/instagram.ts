@@ -4,6 +4,7 @@ import type { Db } from "@/lib/supabase/server";
 import { ServiceError, fromDb, isMissingColumn } from "./errors";
 import { normalizeHandle } from "./influencers";
 import { METRIC_KEYS } from "./metrics";
+import { BUCKET } from "./storage";
 
 /**
  * Instagram public data through Meta's Business Discovery API (app: Infini8Graph for now).
@@ -131,15 +132,85 @@ function selectInstagramCover(media: GraphMedia[], samplePosts: string[], profil
   return instagramImageUrl(profilePicture) ?? media.map(imageOf).find(Boolean);
 }
 
+const COVER_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+const MAX_COVER_BYTES = 2_500_000;
+
+/** Workspace-scoped storage key for a creator's cached Instagram cover image. */
+export function creatorCoverCachePath(workspaceId: string, influencerId: string) {
+  return `${workspaceId}/influencers/${influencerId}/ig-cover`;
+}
+
+/** Downloads an Instagram CDN cover image and persists it in workspace storage so CDN expiry doesn't drop it. */
+export async function cacheInstagramCoverImage(
+  db: Db,
+  workspaceId: string,
+  influencerId: string,
+  imageUrl: string,
+): Promise<{ buffer: ArrayBuffer; contentType: string } | null> {
+  const safeUrl = instagramImageUrl(imageUrl);
+  if (!safeUrl) return null;
+  let res: Response;
+  try {
+    res = await fetch(safeUrl, { redirect: "error", cache: "no-store", signal: AbortSignal.timeout(8000) });
+  } catch {
+    return null;
+  }
+  const contentType = res.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (!res.ok || !COVER_MIME_TYPES.has(contentType)) {
+    await res.body?.cancel();
+    return null;
+  }
+  const declared = Number(res.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > MAX_COVER_BYTES) {
+    await res.body?.cancel();
+    return null;
+  }
+  const buffer = await res.arrayBuffer();
+  if (!buffer.byteLength || buffer.byteLength > MAX_COVER_BYTES) return null;
+  if (typeof db.storage?.from === "function") {
+    await db.storage.from(BUCKET).upload(creatorCoverCachePath(workspaceId, influencerId), buffer, {
+      contentType,
+      upsert: true,
+    }).catch(() => {});
+  }
+  return { buffer, contentType };
+}
+
+const BIO_NICHE_KEYWORDS: ReadonlyArray<[string, RegExp]> = [
+  ["food", /\b(food|foodie|foodies|recipe|recipes|chef|cooking|culinary|baker|baking|cafe|restaurant|eats|streetfood)\b/i],
+  ["fashion", /\b(fashion|style|stylist|outfit|outfits|ootd|apparel|wardrobe|menswear|womenswear)\b/i],
+  ["beauty", /\b(beauty|makeup|skincare|cosmetics|mua|glam|haircare)\b/i],
+  ["tech", /\b(tech|technology|gadget|gadgets|unboxing|software|coding|developer|ai)\b/i],
+  ["fitness", /\b(fitness|gym|workout|workouts|yoga|athlete|bodybuilding|health|nutrition)\b/i],
+  ["travel", /\b(travel|traveler|traveller|wanderlust|backpacking|trips)\b/i],
+  ["comedy", /\b(comedy|comedian|humor|humour|skit|skits|meme|memes|satire)\b/i],
+  ["parenting", /\b(mom|mama|motherhood|dad|parenting|family|toddler|baby)\b/i],
+  ["finance", /\b(finance|fintech|investing|stocks|crypto|personalfinance|money)\b/i],
+  ["gaming", /\b(gaming|gamer|esports|streamer|twitch)\b/i],
+  ["education", /\b(education|educator|teacher|tutor|study|mentor|learning)\b/i],
+  ["lifestyle", /\b(lifestyle|vlog|vlogger|grwm)\b/i],
+];
+
+/** Infers starter category tags from an Instagram bio so newly added/refreshed creators can be filtered by niche. */
+export function inferNichesFromBio(bio: string | null | undefined): string[] {
+  if (!bio) return [];
+  return BIO_NICHE_KEYWORDS.filter(([, pattern]) => pattern.test(bio)).map(([niche]) => niche);
+}
+
 /** Updates profile metrics and the card cover together for the current handle. */
 export async function refreshInfluencerFromInstagram(db: Db, workspaceId: string, influencerId: string) {
   const load = (fields: string) => db.from("influencers_thunder").select(fields)
     .eq("workspace_id", workspaceId).eq("id", influencerId).is("deleted_at", null).maybeSingle();
-  const current = await load("handle, sample_posts, instagram_cover_url");
+  const current = await load("handle, sample_posts, instagram_cover_url, niche_tags");
   const missingImageColumn = isMissingColumn(current.error, "instagram_cover_url");
   const { data, error } = missingImageColumn ? await load("handle, sample_posts") : current;
   fromDb(error, "Loading influencer");
-  const inf = data as { handle: string | null; sample_posts: string[] | null; instagram_cover_url?: string | null } | null;
+  const inf = data as {
+    handle: string | null;
+    sample_posts: string[] | null;
+    instagram_cover_url?: string | null;
+    niche_tags?: string[] | null;
+  } | null;
   if (!inf) throw new ServiceError("Influencer not found", "not_found");
   if (!inf.handle) throw new ServiceError("This influencer has no Instagram handle.", "validation");
   const p = await lookupProfile(inf.handle, missingImageColumn ? undefined : inf.sample_posts ?? []);
@@ -147,6 +218,10 @@ export async function refreshInfluencerFromInstagram(db: Db, workspaceId: string
   if (p.followers !== null) patch.followers = p.followers;
   if (p.engagement_rate !== null) patch.engagement_rate = p.engagement_rate;
   if (p.avg_reel_views !== null) patch.avg_reel_views = p.avg_reel_views;
+  if ((!inf.niche_tags || inf.niche_tags.length === 0) && p.bio) {
+    const inferred = inferNichesFromBio(p.bio);
+    if (inferred.length > 0) patch.niche_tags = inferred;
+  }
   const save = (values: Record<string, unknown>) => db.from("influencers_thunder").update(values)
     .eq("workspace_id", workspaceId).eq("id", influencerId).eq("handle", inf.handle)
     .is("deleted_at", null).select("id").maybeSingle();
@@ -155,6 +230,9 @@ export async function refreshInfluencerFromInstagram(db: Db, workspaceId: string
   if (missingOnSave) saved = await save(patch);
   fromDb(saved.error, "Saving Instagram profile");
   if (!saved.data) throw new ServiceError("The Instagram handle changed during refresh. Try again.", "validation");
+  if (p.instagram_cover_url && !missingImageColumn && !missingOnSave && typeof db.storage?.from === "function") {
+    await cacheInstagramCoverImage(db, workspaceId, influencerId, p.instagram_cover_url).catch(() => null);
+  }
   const imageStatus = missingImageColumn || missingOnSave ? "migration_required"
     : p.instagram_cover_url ? "updated"
       : instagramImageUrl(inf.instagram_cover_url) ? "kept" : "unavailable";

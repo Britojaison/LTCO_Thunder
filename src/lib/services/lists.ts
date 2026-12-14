@@ -3,6 +3,10 @@ import { fromDb } from "./errors";
 
 export type ListType = "niche" | "content_style" | "city" | "language" | "format";
 
+export const DEFAULT_NICHES = [
+  "beauty", "comedy", "education", "fashion", "finance", "fitness", "food", "gaming", "lifestyle", "parenting", "tech", "travel",
+] as const;
+
 /** Workspace vocabulary: editable lists merged with values already used on profiles. */
 export async function workspaceVocab(db: Db, workspaceId: string) {
   const [lists, used, brands] = await Promise.all([
@@ -19,7 +23,7 @@ export async function workspaceVocab(db: Db, workspaceId: string) {
   const rows = used.data ?? [];
 
   return {
-    niches: uniq([...fromList("niche"), ...rows.flatMap((r) => r.niche_tags ?? [])]),
+    niches: uniq([...DEFAULT_NICHES, ...fromList("niche"), ...rows.flatMap((r) => r.niche_tags ?? [])]),
     cities: uniq([...fromList("city"), ...rows.map((r) => r.city)]),
     languages: uniq([...fromList("language"), ...rows.flatMap((r) => r.languages ?? [])]),
     contentStyles: uniq([...fromList("content_style"), ...rows.flatMap((r) => r.content_styles ?? [])]),

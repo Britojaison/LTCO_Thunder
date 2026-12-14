@@ -1,12 +1,20 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Thunder Anton";
+  src: url("/fonts/anton-regular.ttf") format("truetype");
+  font-display: swap;
+  font-weight: 400;
+}
+
 @theme inline {
-  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-space-grotesk), Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bebas-neue), var(--font-space-grotesk), sans-serif;
   --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 }
 
 @theme {
-  --color-thunder-primary: #ff5a1f;
+  --color-thunder-primary: #FA7929;
 }
 
 @layer components {
@@ -62,25 +70,51 @@
 }
 
 body {
-  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
-  background-color: #ffffff;
+  font-family: var(--font-space-grotesk), Inter, ui-sans-serif, system-ui, sans-serif;
+  background-color: #0B0A0F;
+  color: #F4F4F5;
+  color-scheme: dark;
+}
+
+.app-header-wordmark {
+  font-family: "Thunder Anton", Impact, "Arial Narrow", sans-serif;
+}
+
+.kpi-number {
+  font-family: var(--font-bebas-neue), var(--font-space-grotesk), sans-serif;
+  font-style: normal;
+  font-weight: 400;
+  font-size: 36px;
+  line-height: 43px;
+  letter-spacing: 0;
+  color: #F4F4F5;
 }
 
 .bg-thunder-mesh {
-  background-color: #ffffff;
+  background-color: #0B0A0F;
+  color: #F4F4F5;
 }
 
 @utility glass-card {
-  border: 1px solid rgb(226 232 240 / 0.8);
-  border-radius: 24px;
-  background-color: #ffffff;
-  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 20px;
+  background-color: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(12px) saturate(140%);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+@utility glass-card-translucent {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 20px;
+  background-color: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(12px) saturate(140%);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 @utility glass-interactive {
   @media (hover: hover) {
     &:hover {
-      box-shadow: 0 16px 40px rgb(79 70 229 / 0.11);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
     }
 
     @media (prefers-reduced-motion: no-preference) {
@@ -110,19 +144,59 @@ input[type="checkbox"] {
 }
 
 ::selection {
-  background: rgba(108, 92, 231, 0.18);
+  background: rgba(250, 121, 41, 0.2);
+}
+
+.pipeline-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+
+.pipeline-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.pipeline-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.pipeline-scroll::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.2);
+}
+
+.pipeline-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.35);
 }
 
 .app-main :is(.rounded-lg, .rounded-xl).border.border-zinc-200.bg-white:not(.paper-preview) {
   @apply glass-card;
 }
 
+/* Keep dark/black text legible on #0B0A0F outside light report paper previews. */
+:is(.app-main, .bg-thunder-mesh) :is(.text-\[\#111827\], .text-\[\#18191c\], .text-\[\#1c1714\], .text-slate-950, .text-slate-900, .text-slate-800, .text-zinc-900, .text-zinc-800):not(.paper-preview, .paper-preview *, .brand-report-sheet, .brand-report-sheet *, .report-doc, .report-doc *, .bg-white, .bg-white *) {
+  color: #F4F4F5;
+}
+
+:is(.app-main, .bg-thunder-mesh) :is(.text-slate-700, .text-slate-600, .text-zinc-700, .text-zinc-600, .text-\[\#6b7280\], .text-zinc-500):not(.paper-preview, .paper-preview *, .brand-report-sheet, .brand-report-sheet *, .report-doc, .report-doc *, .bg-white, .bg-white *) {
+  color: #A1A1AA;
+}
+
+.paper-preview,
+.brand-report-sheet,
+.report-doc {
+  color-scheme: light;
+}
+
 .app-main :where(table thead) {
-  background-color: rgb(255 255 255 / 0.4);
+  background-color: rgb(255 255 255 / 0.04);
 }
 
 .app-main .bg-zinc-900.text-white {
+  border: none;
   background-color: var(--color-thunder-primary);
+  background-image: radial-gradient(142.61% 59.77% at 50% 50%, #FC7312 0%, #F1A522 100%);
+  box-shadow: 0 6px 16px rgba(252, 115, 18, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
 .app-main .border-zinc-900.bg-zinc-900 {
@@ -217,7 +291,7 @@ input[type="checkbox"] {
   .brand-report-sheet { break-after: page; }
   .brand-report-sheet:last-child { break-after: auto; }
   .print-keep-together { break-inside: avoid; page-break-inside: avoid; }
-  html, body { background: #fff !important; }
+  html, body { background: #fff !important; background-image: none !important; }
   .no-print { display: none !important; }
   .report-page { break-after: page; }
   .report-page:last-child { break-after: auto; }

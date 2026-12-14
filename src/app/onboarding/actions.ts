@@ -19,5 +19,5 @@ export async function createWorkspaceAction(_: OnboardingState, form: FormData):
     return { error: e instanceof ServiceError ? e.message : "Could not create the workspace." };
   }
   (await cookies()).set(ACTIVE_WS_COOKIE, id, { path: "/", sameSite: "lax", httpOnly: true, maxAge: 60 * 60 * 24 * 365 });
-  return { redirectTo: "/influencers" }; // full page load in OnboardingForm
+  return { redirectTo: "/campaigns" }; // full page load in OnboardingForm
 }
