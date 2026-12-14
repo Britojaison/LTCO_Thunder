@@ -11,7 +11,6 @@ export function MoneyCards({ fin }: { fin: Financials }) {
     { label: fin.missing_payout && !noPayouts ? "Profit (partial)" : "Profit", value: noPayouts ? "Payouts missing" : inr(fin.profit), cls: tone },
     { label: fin.missing_payout && !noPayouts ? "Profit % (partial)" : "Profit %", value: noPayouts ? "—" : fin.profit_pct === null ? "—" : `${fin.profit_pct}%`, cls: tone },
   ];
-
   return (
     <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
       {items.map((i) => (
