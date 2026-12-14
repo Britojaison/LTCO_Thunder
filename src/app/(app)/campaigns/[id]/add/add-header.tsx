@@ -36,7 +36,7 @@ export function AddHeader({
         <div className="flex items-center md:justify-self-end">
           <Link
             href={`/campaigns/${campaignId}`}
-            className="text-sm font-normal text-zinc-400 transition hover:text-zinc-100 sm:text-base"
+            className="inline-flex items-center rounded-full px-3 py-1.5 text-sm font-normal text-zinc-300 transition hover:bg-white/[0.08] hover:text-white sm:text-base"
           >
             Close
           </Link>

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import type { SearchRow } from "@/lib/services/influencers";
 import { addToThisCampaignAction } from "../../actions";
-import { Badge, btnPrimary, FitScore } from "@/components/ui";
+import { Badge, btnPrimary, Checkbox, FitScore } from "@/components/ui";
 import { cap, compact, inr, pct } from "@/lib/format";
 
 export function CampaignPicker({ campaignId, rows, inCampaign }: { campaignId: string; rows: SearchRow[]; inCampaign: string[] }) {
@@ -47,9 +47,13 @@ export function CampaignPicker({ campaignId, rows, inCampaign }: { campaignId: s
         <table className="w-full text-sm text-zinc-200">
           <thead className="border-b border-white/10 bg-white/[0.04] text-left text-xs text-zinc-400">
             <tr>
-              <th className="w-8 p-3">
-                <input type="checkbox" aria-label="Select all" checked={allOn} disabled={!selectable.length}
-                  onChange={() => setSelected(allOn ? new Set() : new Set(selectable.map((r) => r.id)))} />
+              <th className="w-10 p-3">
+                <Checkbox
+                  aria-label="Select all"
+                  checked={allOn}
+                  disabled={!selectable.length}
+                  onChange={() => setSelected(allOn ? new Set() : new Set(selectable.map((r) => r.id)))}
+                />
               </th>
               <th className="p-3">Fit</th><th className="p-3">Influencer</th><th className="p-3">Location</th><th className="p-3">Niches</th>
               <th className="p-3 text-right">Followers</th><th className="p-3 text-right">ER</th><th className="p-3 text-right" title="Latest amount paid, or quoted rate if no deals yet">Reel rate</th><th className="p-3" />
@@ -59,9 +63,25 @@ export function CampaignPicker({ campaignId, rows, inCampaign }: { campaignId: s
             {rows.map((r) => {
               const inIt = already.has(r.id) || added.has(r.id);
               return (
-                <tr key={r.id} className={`border-b border-white/10 last:border-0 ${inIt ? "bg-emerald-500/10" : selected.has(r.id) ? "bg-white/[0.06]" : ""}`}>
+                <tr
+                  key={r.id}
+                  onClick={(e) => {
+                    if (!inIt && !(e.target as HTMLElement).closest("a,button,input,label")) {
+                      toggle(r.id);
+                    }
+                  }}
+                  className={`border-b border-white/10 last:border-0 transition-colors ${
+                    !inIt ? "cursor-pointer hover:bg-white/[0.04]" : ""
+                  } ${!inIt && selected.has(r.id) ? "bg-white/[0.06]" : ""}`}
+                >
                   <td className="p-3">
-                    <input type="checkbox" aria-label={`Select ${r.name}`} disabled={inIt} checked={inIt || selected.has(r.id)} onChange={() => toggle(r.id)} />
+                    <Checkbox
+                      aria-label={`Select ${r.name}`}
+                      tone={inIt ? "emerald" : "orange"}
+                      disabled={inIt}
+                      checked={inIt || selected.has(r.id)}
+                      onChange={() => toggle(r.id)}
+                    />
                   </td>
                   <td className="p-3"><FitScore score={r.fit_score} /></td>
                   <td className="p-3">

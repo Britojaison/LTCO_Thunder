@@ -138,37 +138,46 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
               No influencers yet. <Link href={`/campaigns/${id}/add`} className="text-[#FA7929] underline">Add influencers from your databank</Link>, or use the full <Link href={findHref} className="text-[#FA7929] underline">influencer search</Link>.
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="text-left text-xs text-zinc-400">
-                  <tr><th className="py-1.5">Influencer</th><th>Stage</th><th className="text-right">Cost to client</th><th className="text-right">Cost to agency</th><th className="text-right">Profit</th><th className="text-right">Profit %</th></tr>
-                </thead>
-                <tbody>
-                  {ov.deals.map((d) => (
-                    <tr key={d.id} className={`border-t border-white/10 ${d.dropped ? "text-zinc-500 line-through" : "text-zinc-200"}`}>
-                      <td className="py-2">
-                        <Link href={`/campaigns/${id}/deals/${d.id}`} className="font-medium text-[#FA7929] underline decoration-[#FA7929]/40 underline-offset-2 hover:decoration-[#FA7929]">{d.influencer?.name ?? "–"}</Link>
-                        <span className="ml-1.5 text-xs text-zinc-400">{d.influencer ? `@${d.influencer.handle} · ${compact(d.influencer.followers)}` : ""}</span>
-                        {d.product && <span className="ml-1.5 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[11px] text-zinc-200">{d.product}</span>}
-                      </td>
-                      <td className="text-zinc-300">{d.stage}</td>
-                      {d.client_price === null && d.payout === null ? (
-                        <td colSpan={2} className="text-right">
-                          <Link href={`/campaigns/${id}/deals/${d.id}`} className="text-xs font-medium text-[#FA7929] hover:underline">Set price →</Link>
-                        </td>
-                      ) : (
-                        <>
-                          <td className="text-right tabular-nums">{inr(d.client_price)}</td>
-                          <td className="text-right tabular-nums">{inr(d.payout)}</td>
-                        </>
-                      )}
-                      <td className="text-right tabular-nums">{inr(d.margin)}</td>
-                      <td className="text-right tabular-nums">{d.margin_pct === null ? "–" : `${d.margin_pct}%`}</td>
+            <div className="space-y-3">
+              <div className="overflow-x-auto rounded-xl border border-white/10">
+                <table className="w-full text-sm">
+                  <thead className="border-b border-white/10 bg-white/[0.04] text-left text-xs text-zinc-400">
+                    <tr>
+                      <th className="px-4 py-2.5 font-medium">Influencer</th>
+                      <th className="px-3 py-2.5 font-medium">Stage</th>
+                      <th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">Cost to client</th>
+                      <th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">Cost to agency</th>
+                      <th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">Profit</th>
+                      <th className="whitespace-nowrap px-4 py-2.5 text-right font-medium">Profit %</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p className="mt-2.5 text-xs text-zinc-500">Click an influencer’s name to open their deal: price, payout, contract, contact log and payment. Use the Pipeline tab to move them through stages.</p>
+                  </thead>
+                  <tbody>
+                    {ov.deals.map((d) => (
+                      <tr key={d.id} className={`border-t border-white/10 first:border-t-0 ${d.dropped ? "text-zinc-500 line-through" : "text-zinc-200"}`}>
+                        <td className="px-4 py-2.5">
+                          <Link href={`/campaigns/${id}/deals/${d.id}`} className="font-medium text-[#FA7929] underline decoration-[#FA7929]/40 underline-offset-2 hover:decoration-[#FA7929]">{d.influencer?.name ?? "–"}</Link>
+                          <span className="ml-1.5 text-xs text-zinc-400">{d.influencer ? `@${d.influencer.handle} · ${compact(d.influencer.followers)}` : ""}</span>
+                          {d.product && <span className="ml-1.5 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[11px] text-zinc-200">{d.product}</span>}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-zinc-300">{d.stage}</td>
+                        {d.client_price === null && d.payout === null ? (
+                          <td colSpan={2} className="whitespace-nowrap px-3 py-2.5 text-right">
+                            <Link href={`/campaigns/${id}/deals/${d.id}`} className="text-xs font-medium text-[#FA7929] hover:underline">Set price →</Link>
+                          </td>
+                        ) : (
+                          <>
+                            <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{inr(d.client_price)}</td>
+                            <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{inr(d.payout)}</td>
+                          </>
+                        )}
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{inr(d.margin)}</td>
+                        <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums">{d.margin_pct === null ? "–" : `${d.margin_pct}%`}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-xs text-zinc-500">Click an influencer’s name to open their deal: price, payout, contract, contact log and payment. Use the Pipeline tab to move them through stages.</p>
             </div>
           )}
         </Card>

@@ -55,6 +55,35 @@ export function Input(props: ComponentProps<"input">) {
   return <input {...props} className={`${inputCls} ${props.className ?? ""}`} />;
 }
 
+export function Checkbox({
+  className = "",
+  tone = "orange",
+  ...props
+}: Omit<ComponentProps<"input">, "type"> & { tone?: "orange" | "emerald" }) {
+  const checkedCls =
+    tone === "emerald"
+      ? "peer-checked:border-emerald-500/45 peer-checked:bg-emerald-500/20 peer-checked:text-emerald-300"
+      : "peer-checked:border-[#FA7929] peer-checked:bg-[#FA7929] peer-checked:text-white peer-checked:shadow-[0_0_10px_rgba(250,121,41,0.35)]";
+
+  return (
+    <span className={`relative inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center ${className}`}>
+      <input
+        type="checkbox"
+        {...props}
+        className="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+      />
+      <span
+        aria-hidden="true"
+        className={`flex h-[18px] w-[18px] items-center justify-center rounded-[5px] border border-white/25 bg-white/[0.06] text-transparent transition peer-hover:border-[#FA7929]/75 peer-hover:bg-white/[0.1] peer-focus-visible:ring-2 peer-focus-visible:ring-[#FA7929]/50 peer-disabled:opacity-75 peer-disabled:peer-hover:border-white/25 ${checkedCls}`}
+      >
+        <svg viewBox="0 0 12 12" fill="none" className="h-3 w-3">
+          <path d="M2.5 6.2 4.8 8.5 9.5 3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </span>
+    </span>
+  );
+}
+
 export function FitScore({ score }: { score: number | string | null }) {
   if (score === null || score === undefined) return <span className="text-xs text-zinc-500">–</span>;
   const n = Number(score);

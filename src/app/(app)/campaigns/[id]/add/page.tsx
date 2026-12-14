@@ -9,7 +9,7 @@ import { searchInfluencers, normalizeHandle, PAGE_SIZE } from "@/lib/services/in
 import { filtersFromParams, filtersToQuery, type Filters } from "@/lib/services/filters";
 import { workspaceVocab } from "@/lib/services/lists";
 import { ServiceError } from "@/lib/services/errors";
-import { btnPrimary, btnSecondary, Card, Field, filterSelectCls, inputCls } from "@/components/ui";
+import { btnPrimary, btnSecondary, Card, Checkbox, Field, filterSelectCls, inputCls } from "@/components/ui";
 import { CampaignPicker } from "./picker";
 import { PreviousPicker } from "./previous-picker";
 import { brandProducts } from "@/lib/services/deals";
@@ -112,8 +112,8 @@ async function Picker({ params, searchParams }: { params: PageProps<"/campaigns/
             <div className="w-44">
               <Field label="Max reel rate ₹"><input name="rate_max" type="number" min={0} defaultValue={base.rate_max ?? ""} className={inputCls} /></Field>
             </div>
-            <label className="flex items-center gap-2 pb-2 text-xs text-zinc-300">
-              <input type="checkbox" name="competitors" value="show" defaultChecked={!hideCompetitors} />
+            <label className="flex cursor-pointer items-center gap-2 pb-2 text-xs text-zinc-300">
+              <Checkbox name="competitors" value="show" defaultChecked={!hideCompetitors} />
               Include influencers who promoted {campaign.brand?.name}’s competitors in the last 90 days
             </label>
           </div>

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import type { PreviousRow } from "@/lib/services/campaigns";
 import { addFromPreviousAction } from "../../actions";
-import { Badge, btnPrimary } from "@/components/ui";
+import { Badge, btnPrimary, Checkbox } from "@/components/ui";
 import { compact, inr } from "@/lib/format";
 
 /** Pick influencers from a previous campaign. Dropped ones are hidden unless asked for. */
@@ -44,13 +44,13 @@ export function PreviousPicker({ campaignId, sourceId, sourceName, rows, inCampa
         <PendingButton pending={pending && !pendingRow} disabled={pending || !selected.size} onClick={() => add([...selected])} className={btnPrimary}>
           {`Add ${selected.size || ""} to campaign`}
         </PendingButton>
-        <label className="flex items-center gap-1.5 text-zinc-300" title="Copies cost to client, payout, product and deliverables. You can edit them on each deal.">
-          <input type="checkbox" checked={copy} onChange={(e) => setCopy(e.target.checked)} />
+        <label className="flex cursor-pointer items-center gap-2 text-zinc-300" title="Copies cost to client, payout, product and deliverables. You can edit them on each deal.">
+          <Checkbox checked={copy} onChange={(e) => setCopy(e.target.checked)} />
           Copy price, payout and product from {sourceName}
         </label>
         {hiddenDropped > 0 && (
-          <label className="flex items-center gap-1.5 text-zinc-400">
-            <input type="checkbox" checked={showDropped} onChange={(e) => setShowDropped(e.target.checked)} /> Show {hiddenDropped} dropped
+          <label className="flex cursor-pointer items-center gap-2 text-zinc-400">
+            <Checkbox checked={showDropped} onChange={(e) => setShowDropped(e.target.checked)} /> Show {hiddenDropped} dropped
           </label>
         )}
         <Link href={`/campaigns/${campaignId}`} className="text-zinc-300 underline hover:text-zinc-100">Back to campaign</Link>
@@ -62,9 +62,13 @@ export function PreviousPicker({ campaignId, sourceId, sourceName, rows, inCampa
         <table className="w-full text-sm text-zinc-200">
           <thead className="border-b border-white/10 bg-white/[0.04] text-left text-xs text-zinc-400">
             <tr>
-              <th className="w-8 p-3">
-                <input type="checkbox" aria-label="Select all" checked={allOn} disabled={!selectable.length}
-                  onChange={() => setSelected(allOn ? new Set() : new Set(selectable.map((r) => r.influencer.id)))} />
+              <th className="w-10 p-3">
+                <Checkbox
+                  aria-label="Select all"
+                  checked={allOn}
+                  disabled={!selectable.length}
+                  onChange={() => setSelected(allOn ? new Set() : new Set(selectable.map((r) => r.influencer.id)))}
+                />
               </th>
               <th className="p-3">Influencer</th>
               <th className="p-3 text-right">Followers</th>
@@ -84,9 +88,25 @@ export function PreviousPicker({ campaignId, sourceId, sourceName, rows, inCampa
               const blocked = r.influencer.is_blacklisted;
               const cpv = r.client_price && r.views ? Math.round((Number(r.client_price) / r.views) * 100) / 100 : null;
               return (
-                <tr key={id} className={`border-b border-white/10 last:border-0 ${inIt ? "bg-emerald-500/10" : selected.has(id) ? "bg-white/[0.06]" : ""} ${r.dropped ? "text-zinc-500" : ""}`}>
+                <tr
+                  key={id}
+                  onClick={(e) => {
+                    if (!inIt && !blocked && !(e.target as HTMLElement).closest("a,button,input,label")) {
+                      toggle(id);
+                    }
+                  }}
+                  className={`border-b border-white/10 last:border-0 transition-colors ${
+                    !inIt && !blocked ? "cursor-pointer hover:bg-white/[0.04]" : ""
+                  } ${!inIt && selected.has(id) ? "bg-white/[0.06]" : ""} ${r.dropped ? "text-zinc-500" : ""}`}
+                >
                   <td className="p-3">
-                    <input type="checkbox" aria-label={`Select ${r.influencer.name}`} disabled={inIt || blocked} checked={inIt || selected.has(id)} onChange={() => toggle(id)} />
+                    <Checkbox
+                      aria-label={`Select ${r.influencer.name}`}
+                      tone={inIt ? "emerald" : "orange"}
+                      disabled={inIt || blocked}
+                      checked={inIt || selected.has(id)}
+                      onChange={() => toggle(id)}
+                    />
                   </td>
                   <td className="p-3">
                     <Link href={`/influencers/${id}`} target="_blank" className="font-medium text-zinc-100 hover:text-[#FA7929] hover:underline">{r.influencer.name}</Link>
