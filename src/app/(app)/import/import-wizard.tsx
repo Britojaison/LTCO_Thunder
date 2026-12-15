@@ -30,12 +30,11 @@ import type {
 
 const STEPS = [
   { num: 1, label: "Upload" },
-  { num: 2, label: "Map Columns" },
-  { num: 3, label: "Validate Data" },
-  { num: 4, label: "Resolve Duplicates" },
-  { num: 5, label: "Confirm Import" },
-  { num: 6, label: "Results" },
+  { num: 2, label: "Review & Map" },
+  { num: 3, label: "Confirm & Link" },
 ] as const;
+
+const DEAL_COLUMN_PATTERN = /^(client[_\s]?price|cost[_\s]?to[_\s]?client|client[_\s]?fee|client[_\s]?budget|budget|payout|creator[_\s]?fee|creator[_\s]?payout|reel[_\s]?rate|cost|fee|payment[_\s]?status|product)$/i;
 
 const FIELD_GROUPS: ThunderFieldGroup[] = [
   "Identity & Social",
@@ -1337,6 +1336,8 @@ export function ImportWizard({
                         <td className="p-2 text-xs">
                           {sug?.targetField ? (
                             <span className="text-zinc-700">{THUNDER_FIELDS.find((f) => f.key === sug.targetField)?.label}</span>
+                          ) : DEAL_COLUMN_PATTERN.test(header.trim()) ? (
+                            <Badge tone="blue">Used for Campaign Deal</Badge>
                           ) : (
                             <span className="text-zinc-400">Unmapped</span>
                           )}
@@ -1356,10 +1357,11 @@ export function ImportWizard({
                         <td className="p-2">
                           <select
                             value={currentTarget ?? ""}
-                            onChange={(e) => updateColumnMapping(header, (e.target.value || null) as ThunderFieldKey | null)}
+                            onChange={(e) => updateColumnMapping(header, (e.target.value || null) as ThunderFieldKey | "__custom__" | null)}
                             className={inputCls}
                           >
                             <option value="">Ignore column</option>
+                            <option value="__custom__">Save as Custom Field</option>
                             {FIELD_GROUPS.map((group) => (
                               <optgroup key={group} label={group}>
                                 {THUNDER_FIELDS.filter((f) => f.group === group).map((f) => {

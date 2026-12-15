@@ -310,7 +310,7 @@ function diceCoefficient(a: string, b: string): number {
 function collectMappedValues(raw: Record<string, string>, mapping: ColumnMappingRecord): Partial<Record<ThunderFieldKey, string>> {
   const out: Partial<Record<ThunderFieldKey, string>> = {};
   for (const [col, target] of Object.entries(mapping)) {
-    if (!target) continue;
+    if (!target || target === "__custom__") continue;
     const val = raw[col];
     if (val !== undefined && val !== "") {
       out[target] = val;
@@ -637,6 +637,11 @@ export function normalizeAndValidateRow(
   if (avgSharesRes.value !== null) customFields.avg_shares = avgSharesRes.value;
   if (avgSavesRes.value !== null) customFields.avg_saves = avgSavesRes.value;
   if (avgRepostsRes.value !== null) customFields.avg_reposts = avgRepostsRes.value;
+  for (const [col, target] of Object.entries(mapping)) {
+    if (target !== "__custom__") continue;
+    const val = cleanText(raw[col]);
+    if (val) customFields[col.trim()] = val;
+  }
 
   const normalized: NormalizedInfluencerRecord = {
     name,

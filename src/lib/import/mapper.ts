@@ -27,7 +27,9 @@ export interface ColumnMappingSuggestion {
   reason: string;
 }
 
-export type ColumnMappingRecord = Record<string, ThunderFieldKey | null>;
+export const CUSTOM_FIELD_TARGET = "__custom__" as const;
+export type ColumnMappingTarget = ThunderFieldKey | typeof CUSTOM_FIELD_TARGET | null;
+export type ColumnMappingRecord = Record<string, ColumnMappingTarget>;
 
 function normalizeHeader(header: string): string {
   return header

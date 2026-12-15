@@ -141,18 +141,23 @@ export async function POST(request: NextRequest) {
       const activeRows = (jobRows ?? []).filter(
         (r) => r.action !== "failed" && r.action !== "excluded" && typeof r.influencer_id === "string",
       );
-      const uniqueIds = [...new Set(activeRows.map((r) => r.influencer_id as string))].slice(0, 200);
+      const uniqueIds = [...new Set(activeRows.map((r) => r.influencer_id as string))];
 
       let linkedCount = 0;
       if (uniqueIds.length > 0) {
-        const { data: existingDeals, error: existingDealsErr } = await db
-          .from("deals_thunder")
-          .select("influencer_id")
-          .eq("workspace_id", workspace.id)
-          .eq("campaign_id", targetCampaignId)
-          .is("deleted_at", null)
-          .in("influencer_id", uniqueIds);
-        fromDb(existingDealsErr, "Checking campaign");
+        const existingDeals: { influencer_id: string }[] = [];
+        for (let i = 0; i < uniqueIds.length; i += 200) {
+          const chunk = uniqueIds.slice(i, i + 200);
+          const { data, error: existingDealsErr } = await db
+            .from("deals_thunder")
+            .select("influencer_id")
+            .eq("workspace_id", workspace.id)
+            .eq("campaign_id", targetCampaignId)
+            .is("deleted_at", null)
+            .in("influencer_id", chunk);
+          fromDb(existingDealsErr, "Checking campaign");
+          if (data) existingDeals.push(...(data as { influencer_id: string }[]));
+        }
 
         const alreadyInCampaign = new Set((existingDeals ?? []).map((d) => d.influencer_id as string));
         const rowByInfluencer = new Map<string, (typeof activeRows)[number]>();
@@ -196,8 +201,10 @@ export async function POST(request: NextRequest) {
             };
           });
 
-          const { error: dealInsertErr } = await db.from("deals_thunder").insert(dealRows);
-          fromDb(dealInsertErr, "Linking creators to campaign");
+          for (let i = 0; i < dealRows.length; i += 200) {
+            const { error: dealInsertErr } = await db.from("deals_thunder").insert(dealRows.slice(i, i + 200));
+            fromDb(dealInsertErr, "Linking creators to campaign");
+          }
           linkedCount = dealRows.length;
         }
       }
