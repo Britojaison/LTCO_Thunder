@@ -49,13 +49,13 @@ function NavItems({ path }: { path?: string }) {
             aria-current={active ? "page" : undefined}
             className={`group/item flex h-10 w-10 shrink-0 items-center justify-start overflow-hidden whitespace-nowrap rounded-xl p-0 text-sm transition-colors md:w-full ${
               active
-                ? "font-medium text-[#111827] md:group-hover/sidebar:bg-[#f97316] md:group-hover/sidebar:text-white md:group-hover/sidebar:shadow-[0_4px_12px_rgba(249,115,22,0.24)]"
+                ? "font-medium text-[#111827] md:group-hover/sidebar:bg-[#f97316] md:group-hover/sidebar:text-white"
                 : "text-slate-600 md:hover:group-hover/sidebar:bg-[#ffe7d5]"
             }`}>
             <span className="flex h-10 w-10 shrink-0 items-center justify-center md:w-16">
               <span className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${
                 active
-                  ? "bg-[#f97316] text-white shadow-[0_4px_12px_rgba(249,115,22,0.24)] md:group-hover/sidebar:shadow-none"
+                  ? "bg-[#f97316] text-white"
                   : "group-hover/item:bg-[#ffe7d5] md:group-hover/sidebar:bg-transparent"
               }`}><NavIcon name={item.icon} /></span>
             </span>

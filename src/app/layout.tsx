@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { Bebas_Neue, Space_Grotesk } from "next/font/google";
+import { Space_Grotesk } from "next/font/google";
+import localFont from "next/font/local";
 import { MotionShell } from "@/components/motion-shell";
 import { NavigationLoader } from "@/components/navigation-loader";
 import "./globals.css";
@@ -10,10 +11,11 @@ const spaceGrotesk = Space_Grotesk({
   variable: "--font-space-grotesk",
 });
 
-const bebasNeue = Bebas_Neue({
-  weight: "400",
-  subsets: ["latin"],
-  variable: "--font-bebas-neue",
+const oswald = localFont({
+  src: "../../public/fonts/Oswald/Oswald-VariableFont_wght.ttf",
+  weight: "200 700",
+  variable: "--font-oswald",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -23,7 +25,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${spaceGrotesk.variable} ${bebasNeue.variable} h-full overflow-x-clip antialiased`}>
+    <html lang="en" className={`${spaceGrotesk.variable} ${oswald.variable} h-full overflow-x-clip antialiased`}>
       <body className="min-h-full flex flex-col overflow-x-clip font-sans text-zinc-100 antialiased">
         <Suspense fallback={null}>
           <NavigationLoader />

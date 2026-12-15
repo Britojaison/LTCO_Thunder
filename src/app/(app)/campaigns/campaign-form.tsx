@@ -47,10 +47,10 @@ export function CampaignForm({ action, deleteAction, brands, members, initial = 
   }
 
   return (
-    <form action={formAction} key={JSON.stringify(v ?? "init")} className="max-w-3xl space-y-4">
+    <form action={formAction} key={JSON.stringify(v ?? "init")} className="w-full space-y-5">
       {state.error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>}
-      <Card title="Campaign">
-        <div className="grid gap-3 sm:grid-cols-2">
+      <Card>
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Brand *">
             <select name="brand_id" required defaultValue={s("brand_id")} className={inputCls}>
               <option value="">Choose a brand</option>
@@ -72,19 +72,24 @@ export function CampaignForm({ action, deleteAction, brands, members, initial = 
               {members.map((m) => <option key={m.user_id} value={m.user_id}>{m.name}</option>)}
             </select>
           </Field>
-          <Field label="Objective"><input name="objective" placeholder="e.g. Launch awareness in Tamil Nadu" defaultValue={s("objective")} className={inputCls} /></Field>
-        </div>
-        <div className="mt-3">
-          <Field label="Brief" hint="Optional"><textarea name="brief" rows={5} defaultValue={s("brief")} className={inputCls} /></Field>
-        </div>
-      </Card>
-      <Card title="Deliverables required">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {[["reel", "Reels"], ["story", "Stories"], ["carousel", "Carousels"], ["collab", "Collab posts"]].map(([f, label]) => (
-            <Field key={f} label={label}><input name={`deliv_${f}`} type="number" min={0} defaultValue={deliv(f)} className={inputCls} /></Field>
-          ))}
+          <div className="sm:col-span-2">
+            <Field label="Objective"><input name="objective" placeholder="e.g. Launch awareness in Tamil Nadu" defaultValue={s("objective")} className={inputCls} /></Field>
+          </div>
+          <div className="sm:col-span-2">
+            <Field label="Brief" hint="Optional"><textarea name="brief" rows={5} defaultValue={s("brief")} className={inputCls} /></Field>
+          </div>
         </div>
       </Card>
+      <div className="space-y-3 pt-1">
+        <h2 className="text-2xl font-semibold text-zinc-100">Deliverables required</h2>
+        <Card>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {[["reel", "Reels"], ["story", "Stories"], ["carousel", "Carousels"], ["collab", "Collab posts"]].map(([f, label]) => (
+              <Field key={f} label={label}><input name={`deliv_${f}`} type="number" min={0} defaultValue={deliv(f)} className={inputCls} /></Field>
+            ))}
+          </div>
+        </Card>
+      </div>
       <p className="text-xs text-zinc-500">Cost to client, cost to agency and profit are calculated from each influencer’s deal in this campaign.</p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">

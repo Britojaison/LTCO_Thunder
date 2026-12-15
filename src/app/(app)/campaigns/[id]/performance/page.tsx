@@ -94,7 +94,7 @@ async function Perf({ params, searchParams }: { params: PageProps<"/campaigns/[i
             href={`/campaigns/${id}/performance`}
             className={`rounded-[10px] px-3.5 py-1.5 text-xs transition ${
               basis === "client"
-                ? "bg-[radial-gradient(142.61%_59.77%_at_50%_50%,#FC7312_0%,#F1A522_100%)] font-medium text-white shadow-[0_4px_12px_rgba(252,115,18,0.28),inset_0_1px_0_rgba(255,255,255,0.35)]"
+                ? "bg-[radial-gradient(142.61%_59.77%_at_50%_50%,#FC7312_0%,#F1A522_100%)] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]"
                 : "text-zinc-300 hover:text-white"
             }`}
           >
@@ -104,7 +104,7 @@ async function Perf({ params, searchParams }: { params: PageProps<"/campaigns/[i
             href={`/campaigns/${id}/performance?basis=payout`}
             className={`rounded-[10px] px-3.5 py-1.5 text-xs transition ${
               basis === "payout"
-                ? "bg-[radial-gradient(142.61%_59.77%_at_50%_50%,#FC7312_0%,#F1A522_100%)] font-medium text-white shadow-[0_4px_12px_rgba(252,115,18,0.28),inset_0_1px_0_rgba(255,255,255,0.35)]"
+                ? "bg-[radial-gradient(142.61%_59.77%_at_50%_50%,#FC7312_0%,#F1A522_100%)] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]"
                 : "text-zinc-300 hover:text-white"
             }`}
           >

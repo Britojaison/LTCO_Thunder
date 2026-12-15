@@ -11,7 +11,7 @@ export const pillControlCls =
 export const pillSelectCls =
   `${pillControlCls} cursor-pointer pr-8 outline-none focus:border-[#FA7929] [&>option]:bg-[#16151c] [&>option]:text-zinc-100`;
 export const btnPrimary =
-  "inline-flex h-[42px] items-center justify-center rounded-[15px] bg-[radial-gradient(142.61%_59.77%_at_50%_50%,#FC7312_0%,#F1A522_100%)] px-5 text-sm font-normal text-white shadow-[0_6px_16px_rgba(252,115,18,0.26),inset_0_1px_0_rgba(255,255,255,0.4)] transition hover:brightness-105 hover:shadow-[0_8px_20px_rgba(252,115,18,0.34),inset_0_1px_0_rgba(255,255,255,0.45)] disabled:opacity-50";
+  "inline-flex h-[42px] items-center justify-center rounded-[15px] bg-[radial-gradient(142.61%_59.77%_at_50%_50%,#FC7312_0%,#F1A522_100%)] px-5 text-sm font-normal text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] transition hover:brightness-105 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] disabled:opacity-50";
 export const btnSecondary =
   "inline-flex h-[42px] items-center justify-center rounded-[15px] border border-white/15 bg-white/[0.07] px-5 text-sm font-normal text-zinc-100 shadow-[0_4px_14px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-md transition hover:bg-white/[0.13] disabled:opacity-50";
 export const btnDanger =

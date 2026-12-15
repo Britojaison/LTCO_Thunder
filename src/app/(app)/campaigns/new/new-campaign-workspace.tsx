@@ -218,30 +218,30 @@ export function NewCampaignWorkspace({
 
   return (
     <div className="space-y-5 overflow-x-clip">
-      <div className="inline-flex flex-wrap gap-1 rounded-full border border-slate-200/90 bg-white/90 p-1 shadow-xs">
+      <div className="inline-flex flex-wrap items-center rounded-lg bg-white/[0.08] backdrop-blur-md">
         <button
           type="button"
           onClick={() => setMode("manual")}
           aria-pressed={mode === "manual"}
-          className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${
+          className={`rounded-lg px-4 py-1.5 text-sm transition ${
             mode === "manual"
-              ? "bg-[#ff5a1f] text-white shadow-xs"
-              : "text-slate-700 hover:bg-slate-100"
+              ? "bg-[radial-gradient(142.61%_59.77%_at_50%_50%,#FC7312_0%,#F1A522_100%)] font-normal text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]"
+              : "text-zinc-200 hover:text-white"
           }`}
         >
-          Manual Setup
+          Add manually
         </button>
         <button
           type="button"
           onClick={() => setMode("import")}
           aria-pressed={mode === "import"}
-          className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${
+          className={`rounded-lg px-4 py-1.5 text-sm transition ${
             mode === "import"
-              ? "bg-[#ff5a1f] text-white shadow-xs"
-              : "text-slate-700 hover:bg-slate-100"
+              ? "bg-[radial-gradient(142.61%_59.77%_at_50%_50%,#FC7312_0%,#F1A522_100%)] font-normal text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]"
+              : "text-zinc-200 hover:text-white"
           }`}
         >
-          Import Influencers (Excel / CSV)
+          Import file
         </button>
       </div>
 
@@ -257,11 +257,11 @@ export function NewCampaignWorkspace({
       ) : result ? (
         <Card title="Campaign created & creators linked">
           <div className="space-y-4">
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-sm text-emerald-950">
+            <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
               <p className="font-semibold">
                 {name.trim()} is ready with {result.linkedTotal} {result.linkedTotal === 1 ? "creator" : "creators"} attached.
               </p>
-              <p className="mt-1 text-emerald-900">
+              <p className="mt-1 text-emerald-300">
                 Added <strong>{result.createdInfluencers}</strong> new {result.createdInfluencers === 1 ? "creator" : "creators"} to Thunder
                 and linked <strong>{result.linkedExisting}</strong> existing {result.linkedExisting === 1 ? "creator" : "creators"} without creating duplicates
                 {(result.skippedInFile > 0 || result.skippedInvalid > 0) && (
@@ -274,7 +274,7 @@ export function NewCampaignWorkspace({
               </p>
             </div>
             {Boolean(result.failedInfluencers) && (
-              <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+              <div role="alert" className="rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
                 <p className="font-semibold">
                   {result.failedInfluencers} {result.failedInfluencers === 1 ? "row" : "rows"} failed to save to the database:
                 </p>
@@ -308,15 +308,15 @@ export function NewCampaignWorkspace({
           </div>
         </Card>
       ) : (
-        <form onSubmit={handleImportCreate} className="max-w-5xl space-y-4">
+        <form onSubmit={handleImportCreate} className="w-full space-y-5">
           {error && (
-            <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
               {error}
             </p>
           )}
 
-          <Card title="Campaign">
-            <div className="grid gap-3 sm:grid-cols-2">
+          <Card>
+            <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Brand *">
                 <select value={brandId} onChange={(e) => setBrandId(e.target.value)} required className={inputCls}>
                   <option value="">Choose a brand</option>
@@ -354,42 +354,47 @@ export function NewCampaignWorkspace({
                   ))}
                 </select>
               </Field>
-              <Field label="Objective">
-                <input
-                  value={objective}
-                  onChange={(e) => setObjective(e.target.value)}
-                  placeholder="e.g. Launch awareness in Tamil Nadu"
-                  className={inputCls}
-                />
-              </Field>
-            </div>
-            <div className="mt-3">
-              <Field label="Brief" hint="Optional">
-                <textarea rows={4} value={brief} onChange={(e) => setBrief(e.target.value)} className={inputCls} />
-              </Field>
-            </div>
-          </Card>
-
-          <Card title="Deliverables required">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {[
-                ["reel", "Reels"],
-                ["story", "Stories"],
-                ["carousel", "Carousels"],
-                ["collab", "Collab posts"],
-              ].map(([key, label]) => (
-                <Field key={key} label={label}>
+              <div className="sm:col-span-2">
+                <Field label="Objective">
                   <input
-                    type="number"
-                    min={0}
-                    value={deliverables[key]}
-                    onChange={(e) => setDeliverables((prev) => ({ ...prev, [key]: e.target.value }))}
+                    value={objective}
+                    onChange={(e) => setObjective(e.target.value)}
+                    placeholder="e.g. Launch awareness in Tamil Nadu"
                     className={inputCls}
                   />
                 </Field>
-              ))}
+              </div>
+              <div className="sm:col-span-2">
+                <Field label="Brief" hint="Optional">
+                  <textarea rows={4} value={brief} onChange={(e) => setBrief(e.target.value)} className={inputCls} />
+                </Field>
+              </div>
             </div>
           </Card>
+
+          <div className="space-y-3 pt-1">
+            <h2 className="text-2xl font-semibold text-zinc-100">Deliverables required</h2>
+            <Card>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {[
+                  ["reel", "Reels"],
+                  ["story", "Stories"],
+                  ["carousel", "Carousels"],
+                  ["collab", "Collab posts"],
+                ].map(([key, label]) => (
+                  <Field key={key} label={label}>
+                    <input
+                      type="number"
+                      min={0}
+                      value={deliverables[key]}
+                      onChange={(e) => setDeliverables((prev) => ({ ...prev, [key]: e.target.value }))}
+                      className={inputCls}
+                    />
+                  </Field>
+                ))}
+              </div>
+            </Card>
+          </div>
 
           <Card
             title="Influencer Sheet (Excel / CSV)"
@@ -403,7 +408,7 @@ export function NewCampaignWorkspace({
           >
             {!previewRows ? (
               <div className="space-y-3">
-                <p className="text-sm text-zinc-600">
+                <p className="text-sm text-zinc-300">
                   Upload an <strong>.xlsx</strong>, <strong>.xls</strong>, or <strong>.csv</strong> file of creators.
                   Existing profiles in Thunder are linked automatically without creating duplicates, and new creators are added to the database.
                 </p>
@@ -413,36 +418,36 @@ export function NewCampaignWorkspace({
                   accept=".xlsx,.xls,.csv"
                   disabled={parsing}
                   onChange={(e) => void handleFileSelect(e.target.files?.[0])}
-                  className="block w-full cursor-pointer rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-6 text-sm text-slate-700 file:mr-4 file:rounded-full file:border-0 file:bg-[#ff5a1f] file:px-4 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-[#e54e17]"
+                  className="block w-full cursor-pointer rounded-xl border border-dashed border-white/20 bg-white/[0.04] px-4 py-6 text-sm text-zinc-300 transition hover:border-[#FA7929]/50 hover:bg-white/[0.07] file:mr-4 file:cursor-pointer file:rounded-full file:border-0 file:bg-[radial-gradient(142.61%_59.77%_at_50%_50%,#FC7312_0%,#F1A522_100%)] file:px-4 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:brightness-105"
                 />
-                {parsing && <p className="text-xs font-medium text-[#ff5a1f]">Reading and checking creator rows…</p>}
+                {parsing && <p className="text-xs font-medium text-[#FA7929]">Reading and checking creator rows…</p>}
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-600">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
                   <span>
-                    File: <strong className="text-zinc-900">{fileName}</strong> ({previewRows.length} rows)
+                    File: <strong className="text-zinc-100">{fileName}</strong> ({previewRows.length} rows)
                   </span>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
                   {[
-                    ["Total rows", previewRows.length, "text-zinc-900"],
-                    ["New to add", newRowsCount, "text-emerald-700"],
-                    ["Existing (will link)", existingLinkCount, "text-amber-700"],
-                    ["In-file dupes (skipped)", inFileDupCount, "text-zinc-600"],
-                    ["Invalid (skipped)", invalidCount, "text-red-600"],
+                    ["Total rows", previewRows.length, "text-zinc-100"],
+                    ["New to add", newRowsCount, "text-emerald-400"],
+                    ["Existing (will link)", existingLinkCount, "text-amber-300"],
+                    ["In-file dupes (skipped)", inFileDupCount, "text-zinc-300"],
+                    ["Invalid (skipped)", invalidCount, "text-red-400"],
                   ].map(([label, val, cls]) => (
-                    <div key={String(label)} className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3">
-                      <div className="text-xs text-zinc-500">{label}</div>
+                    <div key={String(label)} className="rounded-xl border border-white/15 bg-white/[0.05] p-3">
+                      <div className="text-xs text-zinc-400">{label}</div>
                       <div className={`mt-1 text-lg font-semibold tabular-nums ${cls}`}>{val}</div>
                     </div>
                   ))}
                 </div>
 
-                <div className="overflow-x-auto rounded-xl border border-slate-200/80">
+                <div className="overflow-x-auto rounded-xl border border-white/15">
                   <table className="w-full text-sm">
-                    <thead className="border-b border-slate-200 bg-slate-50/70 text-left text-xs font-medium text-slate-500">
+                    <thead className="border-b border-white/10 bg-white/[0.04] text-left text-xs font-medium text-zinc-400">
                       <tr>
                         <th className="p-2.5">Row</th>
                         <th className="p-2.5">Creator</th>
@@ -460,41 +465,41 @@ export function NewCampaignWorkspace({
                           ...row.warnings.map(friendlyValidationMessage),
                         ];
                         return (
-                          <tr key={row.rowNumber} className="border-b border-zinc-100 last:border-0">
-                            <td className="p-2.5 align-top text-xs tabular-nums text-zinc-500">#{row.rowNumber}</td>
+                          <tr key={row.rowNumber} className="border-b border-white/10 last:border-0">
+                            <td className="p-2.5 align-top text-xs tabular-nums text-zinc-400">#{row.rowNumber}</td>
                             <td className="p-2.5 align-top">
-                              <div className="font-medium text-zinc-900">{row.normalized.name || "–"}</div>
-                              <div className="text-xs text-zinc-500">
+                              <div className="font-medium text-zinc-100">{row.normalized.name || "–"}</div>
+                              <div className="text-xs text-zinc-400">
                                 {[row.normalized.email, row.normalized.city].filter(Boolean).join(" · ") || "—"}
                               </div>
                             </td>
-                            <td className="p-2.5 align-top text-xs text-zinc-600">
+                            <td className="p-2.5 align-top text-xs text-zinc-300">
                               {row.normalized.handle ? <div>IG: @{row.normalized.handle}</div> : null}
                               {row.normalized.youtube_channel_url ? (
                                 <div className="max-w-44 truncate">{row.normalized.youtube_channel_url}</div>
                               ) : null}
                               {!row.normalized.handle && !row.normalized.youtube_channel_url && "–"}
                             </td>
-                            <td className="p-2.5 align-top text-right text-xs tabular-nums">
+                            <td className="p-2.5 align-top text-right text-xs tabular-nums text-zinc-200">
                               {row.normalized.followers !== null ? compact(row.normalized.followers) : "–"}
                             </td>
                             <td className="min-w-[220px] p-2.5 align-top text-xs">
                               <Badge tone={badge.tone}>{badge.label}</Badge>
                               {messages.length > 0 ? (
-                                <ul className="mt-1 space-y-0.5 leading-snug text-zinc-600">
+                                <ul className="mt-1 space-y-0.5 leading-snug text-zinc-300">
                                   {messages.map((msg, idx) => (
                                     <li
                                       key={idx}
-                                      className={row.errors.length > 0 ? "text-red-600" : "text-amber-800"}
+                                      className={row.errors.length > 0 ? "text-red-400" : "text-amber-300"}
                                     >
                                       {msg}
                                     </li>
                                   ))}
                                 </ul>
                               ) : row.classification === "new" ? (
-                                <p className="mt-1 text-emerald-700">New creator — will be added and linked.</p>
+                                <p className="mt-1 text-emerald-400">New creator — will be added and linked.</p>
                               ) : (
-                                <p className="mt-1 text-amber-800">Existing creator — will be linked to this campaign.</p>
+                                <p className="mt-1 text-amber-300">Existing creator — will be linked to this campaign.</p>
                               )}
                             </td>
                           </tr>
@@ -504,7 +509,7 @@ export function NewCampaignWorkspace({
                   </table>
                 </div>
                 {previewRows.length > 50 && (
-                  <p className="text-xs text-zinc-500">Showing first 50 of {previewRows.length} rows in preview; all valid rows will be processed.</p>
+                  <p className="text-xs text-zinc-400">Showing first 50 of {previewRows.length} rows in preview; all valid rows will be processed.</p>
                 )}
               </div>
             )}
