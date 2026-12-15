@@ -1,0 +1,259 @@
+--- Craft Anything 0.7.0: a run started 2026-12-11 05:40:03 UTC ---
+05:40:03 stage Getting the builder ready…
+05:40:03 stage Building the first version…
+05:40:06 note  Asking Gemini CLI…
+05:40:10 out   Warning: 256-color support not detected. Using a terminal with at least 256-color support is recommended for a better visual experience.
+05:40:10 out   Ripgrep is not available. Falling back to GrepTool.
+05:40:10 out   MCP issues detected. Run /mcp list for status.
+05:40:11 out   Attempt 1 failed with status 503. Retrying with backoff... _ApiError: {"error":{"code":503,"message":"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.","status":"UNAVAILABLE"}}
+05:40:11 out   at throwErrorIfNotOK (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:280664:24)
+05:40:11 out   at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+05:40:11 out   at async file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:280415:7
+05:40:11 out   at async Models.generateContent (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:281474:16)
+05:40:11 out   at async file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:334684:26
+05:40:11 out   at async file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:302393:22
+05:40:11 out   at async retryWithBackoff (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:330964:22)
+05:40:11 out   at async BaseLlmClient._generateWithRetry (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:331283:14)
+05:40:11 out   at async BaseLlmClient.generateJson (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:331161:20)
+05:40:11 out   at async NumericalClassifierStrategy.route (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:381708:28) {
+05:40:11 out   status: 503
+05:40:11 out   }
+05:40:26 out   Attempt 1 failed with status 503. Retrying with backoff... _ApiError: {"error":{"message":"{\n \"error\": {\n \"code\": 503,\n \"message\": \"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.\",\n \"status\": \"UNAVAILABLE\"\n }\n}\n","code":503,"status":"Service Unavailable"}}
+05:40:26 out   at throwErrorIfNotOK (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:280664:24)
+05:40:26 out   at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+05:40:26 out   at async file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:280427:7
+05:40:26 out   at async Models.generateContentStream (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:281523:16)
+05:40:26 out   at async file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:334729:18
+05:40:26 out   at async file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:302393:22
+05:40:26 out   at async retryWithBackoff (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:330964:22)
+05:40:26 out   at async GeminiChat.makeApiCallAndProcessStream (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:353287:28)
+05:40:26 out   at async GeminiChat.streamWithRetries (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:352947:28)
+05:40:26 out   at async Turn.run (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:354098:24) {
+05:40:26 out   status: 503
+05:40:26 out   }
+05:40:54 start update topic
+05:40:54 start read file: README.md
+05:40:54 start read file: package.json
+05:40:54 done  update topic: ## 📂 Topic: **Project Architecture & Security Checkup** **Summary:** Initiating a comprehensive checkup of the project architecture, security posture, database design, API authentication, and code qu
+05:40:54 done  read file: README.md
+05:40:54 done  read file: package.json
+05:40:55 out   Attempt 1 failed with status 503. Retrying with backoff... _ApiError: {"error":{"message":"{\n \"error\": {\n \"code\": 503,\n \"message\": \"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.\",\n \"status\": \"UNAVAILABLE\"\n }\n}\n","code":503,"status":"Service Unavailable"}}
+05:40:55 out   at throwErrorIfNotOK (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:280664:24)
+05:40:55 out   at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+05:40:55 out   at async file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:280427:7
+05:40:55 out   at async Models.generateContentStream (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:281523:16)
+05:40:55 out   at async file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:334729:18
+05:40:55 out   at async file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:302393:22
+05:40:55 out   at async retryWithBackoff (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:330964:22)
+05:40:55 out   at async GeminiChat.makeApiCallAndProcessStream (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:353287:28)
+05:40:55 out   at async GeminiChat.streamWithRetries (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:352947:28)
+05:40:55 out   at async Turn.run (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:354098:24) {
+05:40:55 out   status: 503
+05:40:55 out   }
+05:41:02 out   Attempt 2 failed with status 503. Retrying with backoff... _ApiError: {"error":{"message":"{\n \"error\": {\n \"code\": 503,\n \"message\": \"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.\",\n \"status\": \"UNAVAILABLE\"\n }\n}\n","code":503,"status":"Service Unavailable"}}
+05:41:02 out   at throwErrorIfNotOK (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:280664:24)
+05:41:02 out   at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+05:41:02 out   at async file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:280427:7
+05:41:02 out   at async Models.generateContentStream (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:281523:16)
+05:41:02 out   at async file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:334729:18
+05:41:02 out   at async file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:302393:22
+05:41:02 out   at async retryWithBackoff (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:330964:22)
+05:41:02 out   at async GeminiChat.makeApiCallAndProcessStream (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:353287:28)
+05:41:02 out   at async GeminiChat.streamWithRetries (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:352947:28)
+05:41:02 out   at async Turn.run (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:354098:24) {
+05:41:02 out   status: 503
+05:41:02 out   }
+05:41:49 start glob
+05:41:49 start read file: src/proxy.ts
+05:41:49 start read file: src/lib/auth.ts
+05:41:49 done  glob: Found 3 matching file(s)
+05:41:49 done  read file: src/proxy.ts
+05:41:49 done  read file: src/lib/auth.ts
+05:42:50 out   Attempt 1 failed. Retrying with backoff... Error: exception TypeError: fetch failed sending request
+05:42:50 out   at file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:280502:13
+05:42:50 out   at async Models.generateContentStream (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:281523:16)
+05:42:50 out   at async file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:334729:18
+05:42:50 out   at async file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:302393:22
+05:42:50 out   at async retryWithBackoff (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:330964:22)
+05:42:50 out   at async GeminiChat.makeApiCallAndProcessStream (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:353287:28)
+05:42:50 out   at async GeminiChat.streamWithRetries (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:352947:28)
+05:42:50 out   at async Turn.run (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:354098:24)
+05:42:50 out   at async GeminiClient.processTurn (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:368856:22)
+05:42:50 out   at async GeminiClient.sendMessageStream (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:368953:14)
+05:43:30 start read file: src/lib/supabase/proxy.ts
+05:43:31 start read file: src/lib/supabase/server.ts
+05:43:31 start read file: src/lib/env.ts
+05:43:31 done  read file: src/lib/supabase/proxy.ts
+05:43:31 done  read file: src/lib/supabase/server.ts
+05:43:31 done  read file: src/lib/env.ts
+05:43:45 start read file: supabase/migrations/20261118000001_foundation.sql
+05:43:46 start read file: supabase/migrations/20261118000002_core_tables.sql
+05:43:46 done  read file: supabase/migrations/20261118000001_foundation.sql: Read lines 1-120 of 184 from supabase/migrations/20261118000001_foundation.sql
+05:43:46 done  read file: supabase/migrations/20261118000002_core_tables.sql: Read lines 1-120 of 476 from supabase/migrations/20261118000002_core_tables.sql
+05:43:49 start read file: supabase/migrations/20261118000001_foundation.sql
+05:43:50 start read file: supabase/migrations/20261118000002_core_tables.sql
+05:43:50 done  read file: supabase/migrations/20261118000001_foundation.sql: Read lines 121-184 of 184 from supabase/migrations/20261118000001_foundation.sql
+05:43:50 done  read file: supabase/migrations/20261118000002_core_tables.sql: Read lines 400-476 of 476 from supabase/migrations/20261118000002_core_tables.sql
+05:44:02 start read file: supabase/migrations/20261118000003_rpc_and_views.sql
+05:44:02 start read file: supabase/migrations/20261118000004_storage_and_cron.sql
+05:44:02 start read file: supabase/migrations/20261130000020_brand_client_reports.sql
+05:44:02 done  read file: supabase/migrations/20261118000003_rpc_and_views.sql: Read lines 1-120 of 194 from supabase/migrations/20261118000003_rpc_and_views.sql
+05:44:02 done  read file: supabase/migrations/20261118000004_storage_and_cron.sql
+05:44:02 done  read file: supabase/migrations/20261130000020_brand_client_reports.sql
+05:44:21 start read file: supabase/migrations/20261118000003_rpc_and_views.sql
+05:44:21 done  read file: supabase/migrations/20261118000003_rpc_and_views.sql: Read lines 121-194 of 194 from supabase/migrations/20261118000003_rpc_and_views.sql
+05:44:26 start read file: supabase/migrations/20261127000019_repair_workspace_member_role.sql
+05:44:27 start read file: supabase/migrations/20261130000021_invite_acceptance.sql
+05:44:27 start read file: supabase/migrations/20261119000011_invites.sql
+05:44:27 done  read file: supabase/migrations/20261127000019_repair_workspace_member_role.sql
+05:44:27 done  read file: supabase/migrations/20261130000021_invite_acceptance.sql: Read lines 1-100 of 105 from supabase/migrations/20261130000021_invite_acceptance.sql
+05:44:27 done  read file: supabase/migrations/20261119000011_invites.sql
+05:44:31 start read file: supabase/migrations/20261126000018_smart_import.sql
+05:44:32 start read file: supabase/migrations/20261204000023_influencer_card_images.sql
+05:44:32 done  read file: supabase/migrations/20261126000018_smart_import.sql: Read lines 1-100 of 210 from supabase/migrations/20261126000018_smart_import.sql
+05:44:32 done  read file: supabase/migrations/20261204000023_influencer_card_images.sql
+05:44:34 start glob
+05:44:35 done  glob: Found 10 matching file(s)
+05:44:39 start glob
+05:44:40 done  glob: Found 9 matching file(s)
+05:44:54 start read file: src/app/api/reels/thumbnail/route.ts
+05:44:55 start read file: src/app/api/imports/execute/route.ts
+05:44:55 done  read file: src/app/api/reels/thumbnail/route.ts
+05:44:55 done  read file: src/app/api/imports/execute/route.ts
+05:45:00 start read file: src/app/api/imports/jobs/[jobId]/rollback/route.ts
+05:45:01 done  read file: src/app/api/imports/jobs/[jobId]/rollback/route.ts
+05:45:08 start grep search
+05:45:09 out   (node:67785) [DEP0190] DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
+05:45:09 out   (Use `node --trace-deprecation ...` to show where the warning was created)
+05:45:09 done  grep search
+05:45:22 start grep search
+05:45:22 done  grep search
+05:45:37 start read file: src/lib/services/imports.ts
+05:45:37 done  read file: src/lib/services/imports.ts: Read lines 124-155 of 1141 from src/lib/services/imports.ts
+05:45:50 start read file: src/app/invite/[token]/page.tsx
+05:45:51 done  read file: src/app/invite/[token]/page.tsx
+05:45:51 out   Attempt 1 failed: You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit.
+05:45:51 out   * Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 250000, model: gemini-3.8-flash, description: Generate content input tokens per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.
+05:45:51 out   Please retry in 9.030889314s.
+05:45:51 out   Suggested retry after 9s.. Retrying after 10108ms...
+05:46:29 start read file: src/app/register/[token]/page.tsx
+05:46:29 done  read file: src/app/register/[token]/page.tsx
+05:46:40 start read file: src/app/register/[token]/actions.ts
+05:46:40 done  read file: src/app/register/[token]/actions.ts
+05:46:40 out   Error when talking to Gemini API Full report available at: /var/folders/dy/r60t26151vb01p1hfxkc905m0000gn/T/gemini-client-error-Turn.run-sendMessageStream-2026-12-11T05-46-40-280Z.json TerminalQuotaError: You have exhausted your daily quota on this model.
+05:46:40 out   at classifyGoogleError (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:330229:16)
+05:46:40 out   at retryWithBackoff (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:330987:29)
+05:46:40 out   at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+05:46:40 out   at async GeminiChat.makeApiCallAndProcessStream (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:353287:28)
+05:46:40 out   at async GeminiChat.streamWithRetries (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:352947:28)
+05:46:40 out   at async Turn.run (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:354098:24)
+05:46:40 out   at async GeminiClient.processTurn (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:368856:22)
+05:46:40 out   at async GeminiClient.sendMessageStream (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:368953:14)
+05:46:40 out   at async file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/gemini-RCN4S65C.js:14396:26
+05:46:40 out   at async main (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/gemini-RCN4S65C.js:19941:5) {
+05:46:40 out   cause: {
+05:46:40 out   code: 429,
+05:46:40 out   message: 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n' +
+05:46:40 out   '* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.8-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n' +
+05:46:40 out   'Please retry in 2h13m19.652901364s.',
+05:46:40 out   details: [ [Object], [Object], [Object] ]
+05:46:40 out   },
+05:46:40 out   retryDelayMs: undefined,
+05:46:40 out   reason: undefined,
+05:46:40 out   status: 429
+05:46:40 out   }
+05:46:40 ERROR Gemini CLI: error
+05:46:40 note  The details are in /Users/brito.jaison88gb.in/Library/Application Support/craft-anything/logs/agent-2026-12-11-054640-67746-0.log
+05:46:40 note  The builder's turn ended (677803 tokens in, 1583 out)
+05:46:40 stage Waiting 30 seconds before retrying the builder (retry 1 of 3).
+05:47:10 note  Asking Gemini CLI…
+05:47:13 out   Warning: 256-color support not detected. Using a terminal with at least 256-color support is recommended for a better visual experience.
+05:47:13 out   Ripgrep is not available. Falling back to GrepTool.
+05:47:13 out   MCP issues detected. Run /mcp list for status.
+05:47:16 out   Error when talking to Gemini API Full report available at: /var/folders/dy/r60t26151vb01p1hfxkc905m0000gn/T/gemini-client-error-Turn.run-sendMessageStream-2026-12-11T05-47-16-569Z.json TerminalQuotaError: You have exhausted your daily quota on this model.
+05:47:16 out   at classifyGoogleError (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:330229:16)
+05:47:16 out   at retryWithBackoff (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:330987:29)
+05:47:16 out   at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+05:47:16 out   at async GeminiChat.makeApiCallAndProcessStream (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:353287:28)
+05:47:16 out   at async GeminiChat.streamWithRetries (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:352947:28)
+05:47:16 out   at async Turn.run (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:354098:24)
+05:47:16 out   at async GeminiClient.processTurn (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:368856:22)
+05:47:16 out   at async GeminiClient.sendMessageStream (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:368953:14)
+05:47:16 out   at async file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/gemini-RCN4S65C.js:14396:26
+05:47:16 out   at async main (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/gemini-RCN4S65C.js:19941:5) {
+05:47:16 out   cause: {
+05:47:16 out   code: 429,
+05:47:16 out   message: 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n' +
+05:47:16 out   '* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.8-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n' +
+05:47:16 out   'Please retry in 2h12m43.361506193s.',
+05:47:16 out   details: [ [Object], [Object], [Object] ]
+05:47:16 out   },
+05:47:16 out   retryDelayMs: undefined,
+05:47:16 out   reason: undefined,
+05:47:16 out   status: 429
+05:47:16 out   }
+05:47:16 ERROR Gemini CLI: error
+05:47:16 note  The details are in /Users/brito.jaison88gb.in/Library/Application Support/craft-anything/logs/agent-2026-12-11-054716-67746-1.log
+05:47:16 note  The builder's turn ended (4439 tokens in, 56 out)
+05:47:16 stage Waiting 60 seconds before retrying the builder (retry 2 of 3).
+05:48:17 note  Asking Gemini CLI…
+05:48:19 out   Warning: 256-color support not detected. Using a terminal with at least 256-color support is recommended for a better visual experience.
+05:48:19 out   Ripgrep is not available. Falling back to GrepTool.
+05:48:19 out   MCP issues detected. Run /mcp list for status.
+05:48:23 out   Error when talking to Gemini API Full report available at: /var/folders/dy/r60t26151vb01p1hfxkc905m0000gn/T/gemini-client-error-Turn.run-sendMessageStream-2026-12-11T05-48-23-402Z.json TerminalQuotaError: You have exhausted your daily quota on this model.
+05:48:23 out   at classifyGoogleError (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:330229:16)
+05:48:23 out   at retryWithBackoff (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:330987:29)
+05:48:23 out   at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+05:48:23 out   at async GeminiChat.makeApiCallAndProcessStream (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:353287:28)
+05:48:23 out   at async GeminiChat.streamWithRetries (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:352947:28)
+05:48:23 out   at async Turn.run (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:354098:24)
+05:48:23 out   at async GeminiClient.processTurn (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:368856:22)
+05:48:23 out   at async GeminiClient.sendMessageStream (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:368953:14)
+05:48:23 out   at async file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/gemini-RCN4S65C.js:14396:26
+05:48:23 out   at async main (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/gemini-RCN4S65C.js:19941:5) {
+05:48:23 out   cause: {
+05:48:23 out   code: 429,
+05:48:23 out   message: 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n' +
+05:48:23 out   '* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.8-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n' +
+05:48:23 out   'Please retry in 2h11m36.548841324s.',
+05:48:23 out   details: [ [Object], [Object], [Object] ]
+05:48:23 out   },
+05:48:23 out   retryDelayMs: undefined,
+05:48:23 out   reason: undefined,
+05:48:23 out   status: 429
+05:48:23 out   }
+05:48:23 ERROR Gemini CLI: error
+05:48:23 note  The details are in /Users/brito.jaison88gb.in/Library/Application Support/craft-anything/logs/agent-2026-12-11-054823-67746-2.log
+05:48:23 note  The builder's turn ended (4439 tokens in, 60 out)
+05:48:23 stage Waiting 90 seconds before retrying the builder (retry 3 of 3).
+05:49:55 note  Asking Gemini CLI…
+05:49:58 out   Warning: 256-color support not detected. Using a terminal with at least 256-color support is recommended for a better visual experience.
+05:49:58 out   Ripgrep is not available. Falling back to GrepTool.
+05:49:58 out   MCP issues detected. Run /mcp list for status.
+05:50:01 out   Error when talking to Gemini API Full report available at: /var/folders/dy/r60t26151vb01p1hfxkc905m0000gn/T/gemini-client-error-Turn.run-sendMessageStream-2026-12-11T05-50-00-268Z.json TerminalQuotaError: You have exhausted your daily quota on this model.
+05:50:01 out   at classifyGoogleError (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:330229:16)
+05:50:01 out   at retryWithBackoff (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:330987:29)
+05:50:01 out   at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+05:50:01 out   at async GeminiChat.makeApiCallAndProcessStream (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:353287:28)
+05:50:01 out   at async GeminiChat.streamWithRetries (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:352947:28)
+05:50:01 out   at async Turn.run (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:354098:24)
+05:50:01 out   at async GeminiClient.processTurn (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:368856:22)
+05:50:01 out   at async GeminiClient.sendMessageStream (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:368953:14)
+05:50:01 out   at async file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/gemini-RCN4S65C.js:14396:26
+05:50:01 out   at async main (file:///Users/brito.jaison88gb.in/.npm-global/lib/node_modules/@google/gemini-cli/bundle/gemini-RCN4S65C.js:19941:5) {
+05:50:01 out   cause: {
+05:50:01 out   code: 429,
+05:50:01 out   message: 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n' +
+05:50:01 out   '* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.8-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n' +
+05:50:01 out   'Please retry in 2h9m59.659086203s.',
+05:50:01 out   details: [ [Object], [Object], [Object] ]
+05:50:01 out   },
+05:50:01 out   retryDelayMs: undefined,
+05:50:01 out   reason: undefined,
+05:50:01 out   status: 429
+05:50:01 out   }
+05:50:01 ERROR Gemini CLI: error
+05:50:01 ERROR The build stopped after 3 retries. Your progress is saved. Try again to continue this project.
+05:50:01 note  The details are in /Users/brito.jaison88gb.in/Library/Application Support/craft-anything/logs/agent-2026-12-11-055001-67746-3.log
+05:50:01 note  The builder's turn ended (4439 tokens in, 46 out)
+05:50:02 ERROR Gemini CLI: error. The build stopped after 3 retries. Your progress is saved. Try again to continue this project.
