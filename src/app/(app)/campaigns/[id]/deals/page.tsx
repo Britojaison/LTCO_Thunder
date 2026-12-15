@@ -38,21 +38,21 @@ async function Table({ params, searchParams }: { params: PageProps<"/campaigns/[
   return (
     <section className="space-y-6">
       {/* Row 1: Export CSV (left) · Campaign title (center) · Brand (right) */}
-      <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-3 md:items-end">
         <div className="flex flex-wrap items-center gap-3 md:justify-self-start">
           <a href={`/campaigns/${id}/deals/export${query ? `?${query}` : ""}`} className={btnPrimary}>
             Export CSV
           </a>
         </div>
 
-        <h1 className="text-center text-3xl font-medium leading-tight tracking-normal text-zinc-100 sm:text-[36px] md:justify-self-center">
+        <h1 className="text-center text-3xl font-medium leading-none tracking-normal text-zinc-100 sm:text-[36px] md:justify-self-center">
           {campaign.name}
         </h1>
 
         <div className="flex items-center gap-2.5 md:justify-self-end">
           <Link
             href={`/brands/${campaign.brand_id}`}
-            className="text-sm font-medium text-zinc-200 transition hover:text-[#FA7929] sm:text-base"
+            className="text-sm font-medium leading-none text-zinc-200 transition hover:text-[#FA7929] sm:text-base"
           >
             {campaign.brand?.name}
           </Link>

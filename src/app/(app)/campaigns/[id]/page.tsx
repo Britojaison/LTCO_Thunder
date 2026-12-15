@@ -39,7 +39,7 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
   return (
     <section className="space-y-6">
       {/* Row 1: Action pills (left) · Campaign title (center) · Brand (right) */}
-      <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-3 md:items-end">
         <div className="flex flex-wrap items-center gap-3 md:justify-self-start">
           <Link href={`/campaigns/${id}/add`} className={btnPrimary}>
             Add influencer
@@ -49,7 +49,7 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
           </Link>
         </div>
 
-        <h1 className="text-center text-3xl font-medium leading-tight tracking-normal text-zinc-100 sm:text-[36px] md:justify-self-center">
+        <h1 className="text-center text-3xl font-medium leading-none tracking-normal text-zinc-100 sm:text-[36px] md:justify-self-center">
           {campaign.name}
         </h1>
 
@@ -60,7 +60,7 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
           )}
           <Link
             href={`/brands/${campaign.brand_id}`}
-            className="text-sm font-medium text-zinc-200 transition hover:text-[#FA7929] sm:text-base"
+            className="text-sm font-medium leading-none text-zinc-200 transition hover:text-[#FA7929] sm:text-base"
           >
             {campaign.brand?.name}
           </Link>
