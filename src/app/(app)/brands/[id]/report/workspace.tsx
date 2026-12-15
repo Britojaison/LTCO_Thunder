@@ -79,22 +79,22 @@ function ListEditor({ label, items, onChange }: { label: string; items: string[]
   );
 }
 
-function TemplateSection({ title, open, children }: { title: string; open?: boolean; children: ReactNode }) {
+function TemplateSection({ title, open, dark = false, children }: { title: string; open?: boolean; dark?: boolean; children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(Boolean(open));
   return (
     <details
       open={open}
-      className="rounded-lg border border-slate-200"
+      className={dark ? "min-w-0 w-full rounded-lg border border-white/20 bg-white/[0.02]" : "rounded-lg border border-slate-200"}
       onToggle={(e) => setIsOpen(e.currentTarget.open)}
     >
-      <summary className="cursor-pointer rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-thunder-primary">
+      <summary className={`cursor-pointer rounded-lg px-3 py-2.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-thunder-primary ${dark ? "font-medium text-zinc-100" : "font-semibold text-slate-900"}`}>
         {title}
       </summary>
       <motion.div
         initial={false}
         animate={isOpen ? { opacity: 1, y: 0 } : { opacity: 0, y: -4 }}
         transition={{ duration: 0.18, ease: "easeOut" }}
-        className="space-y-3 border-t border-slate-200 p-3"
+        className={`space-y-3 border-t p-3 ${dark ? "border-white/10" : "border-slate-200"}`}
       >
         {children}
       </motion.div>
@@ -151,24 +151,25 @@ function influencerLabel({ creatorName, handle }: BrandReportInfluencer) {
   return creatorName && handle ? `${creatorName} (@${handle})` : creatorName || `@${handle}`;
 }
 
-function ReportDetails({ filters, content, onChange }: {
+function ReportDetails({ filters, content, onChange, dark = false }: {
   filters: ReactNode; content: CampaignReportContent;
   onChange: (change: ReportContentChange) => void;
+  dark?: boolean;
 }) {
   return (
     <>
-      <TemplateSection title="Campaign report">
+      <TemplateSection title="Campaign report" dark={dark}>
         <Text label="Event label" maxLength={80} value={content.eventLabel} onChange={(eventLabel) => onChange({ eventLabel })} />
         <Text label="Report title" maxLength={120} value={content.reportTitle} onChange={(reportTitle) => onChange({ reportTitle })} />
         <Text label="Subtitle" maxLength={240} value={content.subtitle} onChange={(subtitle) => onChange({ subtitle })} />
         <Text label="Campaign summary text" maxLength={2000} value={content.summaryText} onChange={(summaryText) => onChange({ summaryText })} multiline />
         {filters}
       </TemplateSection>
-      <TemplateSection title="Matrix section">
+      <TemplateSection title="Matrix section" dark={dark}>
         <fieldset className="space-y-1.5">
           <legend className="mb-1 text-sm font-semibold">Sections</legend>
           {(Object.keys(REPORT_SECTIONS) as (keyof typeof REPORT_SECTIONS)[]).map((key) => (
-            <label key={key} className="flex items-center gap-2 text-sm text-slate-700">
+            <label key={key} className={`flex items-center gap-2 text-sm ${dark ? "text-zinc-300" : "text-slate-700"}`}>
               <input type="checkbox" checked={content.sections[key]}
                 onChange={(e) => {
                   const { checked } = e.target;
@@ -240,12 +241,14 @@ function clearLocalTemplate(brandId: string) {
 export function BrandReportWorkspace({
   brandId,
   campaignId,
+  campaignHeader,
   data,
   initialTemplate,
   canSaveTemplate,
 }: {
   brandId: string;
   campaignId?: string;
+  campaignHeader?: { name: string; brandId: string; brandName: string };
   data: BrandReportData;
   initialTemplate: BrandReportTemplate;
   canSaveTemplate: boolean;
@@ -421,31 +424,153 @@ export function BrandReportWorkspace({
     setExportStatus("Report text downloaded.");
   }
 
-  function downloadCsv() {
-    if (!canExport) return;
-    const headers = ["Name", "Handle", "Profile Link", "Followers", "Location", "Client Cost", "Deliverables", "Status"];
-    const rows = reportData.influencers.map((inf) => {
-      const deliv = (inf.deliverables ?? []).map((d) => `${d.count} ${d.format}`).join(", ") || "—";
-      const profileLink = inf.handle ? `https://www.instagram.com/${inf.handle.replace(/^@/, "")}/` : "";
-      return [
-        inf.creatorName || "Creator",
-        inf.handle ? `@${inf.handle.replace(/^@/, "")}` : "",
-        profileLink,
-        inf.followers != null ? String(inf.followers) : "",
-        inf.city ?? "",
-        inf.costToClient != null ? String(inf.costToClient) : "",
-        deliv,
-        inf.status ?? "Active",
-      ];
-    });
-    const csv = buildCsvDocument(headers, rows);
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${reportTitle(activeCampaign, content).replace(/[<>:"/\\|?*\x00-\x1f]/g, "-")}.csv`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setExportStatus("Client report CSV downloaded.");
+  const printReport = async () => {
+    await document.fonts.ready;
+    window.print();
+  };
+
+  if (campaignHeader) {
+    return (
+      <section className="brand-client-report brand-campaign-report-wide space-y-6 print:space-y-0">
+        {/* Row 1: Print / Save PDF + Download text + Copy text (left) · Campaign title (center) · Brand (right) */}
+        <div className="no-print space-y-2">
+          <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-3 md:items-end">
+            <div className="flex flex-wrap items-center gap-2.5 md:justify-self-start" aria-label="Export report preview">
+              {canExport && (
+                <>
+                  <button type="button" className={btnPrimary} onClick={printReport}>
+                    Print / Save PDF
+                  </button>
+                  <button type="button" className={btnSecondary} onClick={download}>
+                    Download text
+                  </button>
+                  <button type="button" className={btnSecondary} onClick={copy}>
+                    Copy text
+                  </button>
+                </>
+              )}
+            </div>
+
+            <h1 className="text-center text-3xl font-medium leading-none tracking-normal text-zinc-100 sm:text-[36px] md:justify-self-center">
+              <Link href={`/campaigns/${campaignId ?? campaignHeader.brandId}`} className="transition hover:text-[#FA7929]">
+                {campaignHeader.name}
+              </Link>
+            </h1>
+
+            <div className="flex items-center gap-2.5 md:justify-self-end">
+              <Link
+                href={`/brands/${campaignHeader.brandId}`}
+                className="text-sm font-medium leading-none text-zinc-200 transition hover:text-[#FA7929] sm:text-base"
+              >
+                {campaignHeader.brandName}
+              </Link>
+            </div>
+          </div>
+          {exportStatus && <p role="status" className="text-xs text-zinc-400">{exportStatus}</p>}
+        </div>
+
+        {/* Row 2: Left controls sidebar · Right preview */}
+        {hasReportTarget ? (
+          <div className="grid items-start gap-6 lg:grid-cols-[278px_minmax(0,1fr)] lg:gap-x-[34px] print:block">
+            <div className="no-print min-w-0">
+              <p className="mb-[30px] text-sm leading-none text-zinc-200">
+                Campaign report for <span className="font-medium text-zinc-100">{activeCampaign.name}</span>
+              </p>
+              <aside className="glass-card min-w-0 w-full rounded-[20px] p-4" aria-label="Template settings">
+                <div className="mb-4 space-y-1">
+                  <div className="flex items-baseline gap-2.5">
+                    <h2 className="text-sm font-medium text-zinc-100">Template</h2>
+                    <h3 className="text-sm font-normal text-zinc-200">Performance deck</h3>
+                  </div>
+                  <p className="text-xs text-zinc-400">
+                    Campaign report for {activeCampaign.name}
+                  </p>
+                </div>
+
+                <fieldset className="min-w-0 w-full space-y-2.5" disabled={pending}>
+                  <TemplateSection title="Report layout" dark>
+                    <ColorControl
+                      label="Primary color"
+                      value={template.primaryColor}
+                      onChange={(primaryColor) => setTemplate((current) => ({ ...current, primaryColor }))}
+                    />
+                    <ColorControl
+                      label="Secondary color"
+                      value={template.secondaryColor}
+                      onChange={(secondaryColor) => setTemplate((current) => ({ ...current, secondaryColor }))}
+                    />
+                    <ColorControl
+                      label="Font color"
+                      value={template.fontColor}
+                      onChange={(fontColor) => setTemplate((current) => ({ ...current, fontColor }))}
+                    />
+                  </TemplateSection>
+                  <ReportDetails
+                    dark
+                    filters={(
+                      <Checklist title="Influencers" empty="No influencers in the selected campaigns."
+                        options={availableInfluencers.map((creator) => ({ id: creator.creatorId, label: influencerLabel(creator) }))}
+                        selected={influencerIds} onChange={selectInfluencers} />
+                    )}
+                    content={content}
+                    onChange={updateReportContent}
+                  />
+                  <div className="flex items-center gap-2 pt-3">
+                    <PendingButton
+                      pending={pending}
+                      type="button"
+                      className={`${btnPrimary} h-9 min-w-0 flex-1 whitespace-nowrap rounded-xl px-2 text-xs`}
+                      disabled={!hasReportTarget}
+                      onClick={() => save()}
+                    >
+                      Save template
+                    </PendingButton>
+                    <button
+                      type="button"
+                      className={`${btnSecondary} h-9 min-w-0 flex-1 whitespace-nowrap rounded-xl px-2 text-xs`}
+                      onClick={() => save(true)}
+                    >
+                      Reset to default
+                    </button>
+                  </div>
+                </fieldset>
+                {saveStatus && (
+                  <p role={saveStatus.error ? "alert" : "status"} className={`mt-2.5 text-xs ${saveStatus.error ? "text-red-400" : "text-emerald-400"}`}>
+                    {saveStatus.text}
+                  </p>
+                )}
+              </aside>
+            </div>
+
+            <div className="min-w-0">
+              <div className="no-print mb-[30px] flex items-center justify-between gap-2 text-xs leading-none text-zinc-400">
+                <span>Report preview</span>
+                {dirty && <span>Unsaved edits</span>}
+              </div>
+              {previewMessage ? (
+                <p role="status" className="glass-card p-5 text-sm text-zinc-400">{previewMessage}</p>
+              ) : (
+                <article ref={preview} aria-label="Client report preview">
+                  <BrandReportDocument
+                    data={reportData}
+                    campaign={activeCampaign}
+                    content={content}
+                    layout={template.layout}
+                    colors={{
+                      primaryColor: template.primaryColor,
+                      secondaryColor: template.secondaryColor,
+                      fontColor: template.fontColor,
+                    }}
+                  />
+                </article>
+              )}
+            </div>
+          </div>
+        ) : (
+          <p className="glass-card p-5 text-sm text-zinc-400">Add a campaign for this brand to generate a client report.</p>
+        )}
+      </section>
+    );
   }
 
   return (
