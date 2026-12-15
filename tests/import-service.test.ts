@@ -21,6 +21,7 @@ function createMockDb(role: "owner" | "admin" | "member" | "viewer" = "admin") {
   const tables: Record<string, Record<string, unknown>[]> = {
     workspace_members_thunder: [{ workspace_id: "ws-1", user_id: "user-1", role }],
     influencers_thunder: [],
+    campaigns_thunder: [],
     deals_thunder: [],
     posts_thunder: [],
     import_jobs_thunder: [],
