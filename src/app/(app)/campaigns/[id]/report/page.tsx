@@ -6,8 +6,6 @@ import { loadBrandReport } from "@/lib/services/brand-reports";
 import { getCampaign } from "@/lib/services/campaigns";
 import { ServiceError } from "@/lib/services/errors";
 import { BrandReportWorkspace } from "@/app/(app)/brands/[id]/report/workspace";
-import { CampaignTabs } from "../../campaign-tabs";
-import { StatusBadge } from "../../status-badge";
 
 export const metadata = { title: "Client report" };
 
@@ -48,22 +46,18 @@ async function Report({ params }: { params: PageProps<"/campaigns/[id]/report">[
   const brandData = await loadBrandReport(db, workspace.id, brand.id, brand.logo_path);
 
   return (
-    <section className="space-y-4 print:space-y-0">
-      <div className="no-print space-y-4">
-        <div>
-          <Link href={`/brands/${campaign.brand_id}`} className="text-sm text-zinc-500 hover:underline">{campaign.brand?.name}</Link>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold">{campaign.name} <StatusBadge status={campaign.status} /></h1>
-        </div>
-        <CampaignTabs id={id} active="report" />
-      </div>
-      <BrandReportWorkspace
-        key={id}
-        brandId={brand.id}
-        campaignId={id}
-        data={{ ...brandData, brandName: brand.name }}
-        initialTemplate={brand.reportTemplate}
-        canSaveTemplate={brand.canSaveReportTemplate}
-      />
-    </section>
+    <BrandReportWorkspace
+      key={id}
+      brandId={brand.id}
+      campaignId={id}
+      campaignHeader={{
+        name: campaign.name,
+        brandId: campaign.brand_id,
+        brandName: campaign.brand?.name ?? brand.name,
+      }}
+      data={{ ...brandData, brandName: brand.name }}
+      initialTemplate={brand.reportTemplate}
+      canSaveTemplate={brand.canSaveReportTemplate}
+    />
   );
 }

@@ -1,5 +1,4 @@
 import Form from "next/form";
-import { SubmitButton } from "@/components/ui/submit-button";
 import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -8,10 +7,10 @@ import { getCampaign } from "@/lib/services/campaigns";
 import { listDeals, listStages, listMembers, brandProducts } from "@/lib/services/deals";
 import { ProductCell } from "./product-cell";
 import { ServiceError } from "@/lib/services/errors";
-import { Badge, btnPrimary, btnSecondary, Card, filterSelectCls } from "@/components/ui";
+import { Badge, btnPrimary, Card, pillSelectCls } from "@/components/ui";
 import { compact, dateIN, inr } from "@/lib/format";
 import { CampaignTabs } from "../../campaign-tabs";
-import { StatusBadge } from "../../status-badge";
+import { AutoSubmitSelect, SelectChevron } from "../auto-submit-select";
 
 export const metadata = { title: "Campaign table" };
 
@@ -37,29 +36,85 @@ async function Table({ params, searchParams }: { params: PageProps<"/campaigns/[
   const totals = deals.reduce((t, d) => ({ c: t.c + (d.client_price ?? 0), p: t.p + (d.payout ?? 0) }), { c: 0, p: 0 });
 
   return (
-    <section className="space-y-4">
-      <div>
-        <Link href={`/brands/${campaign.brand_id}`} className="text-sm text-zinc-500 hover:underline">{campaign.brand?.name}</Link>
-        <h1 className="flex items-center gap-2 text-2xl font-semibold">{campaign.name} <StatusBadge status={campaign.status} /></h1>
-      </div>
-      <CampaignTabs id={id} active="table" />
+    <section className="space-y-6">
+      {/* Row 1: Export CSV (left) · Campaign title (center) · Brand (right) */}
+      <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-3 md:items-end">
+        <div className="flex flex-wrap items-center gap-3 md:justify-self-start">
+          <a href={`/campaigns/${id}/deals/export${query ? `?${query}` : ""}`} className={btnPrimary}>
+            Export CSV
+          </a>
+        </div>
 
-      <Form action="" className="flex flex-wrap items-end gap-2">
-        <select name="stage" defaultValue={f.stage ?? ""} className={`${filterSelectCls} w-auto`}>
-          <option value="">All stages</option>
-          {stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
-        <select name="owner" defaultValue={f.owner ?? ""} className={`${filterSelectCls} w-auto`}>
-          <option value="">All owners</option>
-          {members.map((m) => <option key={m.user_id} value={m.user_id}>{m.full_name || m.email}</option>)}
-        </select>
-        <select name="payment" defaultValue={f.payment ?? ""} className={`${filterSelectCls} w-auto`}>
-          <option value="">Any payment status</option>
-          <option value="pending">Pending</option><option value="partly_paid">Partly paid</option><option value="paid">Paid</option>
-        </select>
-        <SubmitButton className={btnSecondary}>Filter</SubmitButton>
-        <a href={`/campaigns/${id}/deals/export${query ? `?${query}` : ""}`} className={btnPrimary}>Export CSV</a>
-      </Form>
+        <h1 className="text-center text-3xl font-medium leading-none tracking-normal text-zinc-100 sm:text-[36px] md:justify-self-center">
+          {campaign.name}
+        </h1>
+
+        <div className="flex items-center gap-2.5 md:justify-self-end">
+          <Link
+            href={`/brands/${campaign.brand_id}`}
+            className="text-sm font-medium leading-none text-zinc-200 transition hover:text-[#FA7929] sm:text-base"
+          >
+            {campaign.brand?.name}
+          </Link>
+        </div>
+      </div>
+
+      {/* Row 2: Tabs (left) · Inline Owner / Stage / Payments filter pills (right) */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <CampaignTabs id={id} active="table" compact />
+
+        <Form action="" className="flex flex-wrap items-center gap-2.5 whitespace-nowrap">
+          <div className="flex items-center gap-2.5">
+            <label htmlFor="table-owner" className="text-xs font-normal text-zinc-400">Owner</label>
+            <div className="relative">
+              <AutoSubmitSelect
+                key={f.owner ?? ""}
+                id="table-owner"
+                name="owner"
+                pendingMessage="Filtering"
+                defaultValue={f.owner ?? ""}
+                className={pillSelectCls}
+              >
+                <option value="">All owners</option>
+                {members.map((m) => <option key={m.user_id} value={m.user_id}>{m.full_name || m.email}</option>)}
+              </AutoSubmitSelect>
+              <SelectChevron />
+            </div>
+          </div>
+
+          <div className="relative">
+            <AutoSubmitSelect
+              key={f.stage ?? ""}
+              name="stage"
+              aria-label="Filter by stage"
+              pendingMessage="Filtering"
+              defaultValue={f.stage ?? ""}
+              className={pillSelectCls}
+            >
+              <option value="">All stages</option>
+              {stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </AutoSubmitSelect>
+            <SelectChevron />
+          </div>
+
+          <div className="relative">
+            <AutoSubmitSelect
+              key={f.payment ?? ""}
+              name="payment"
+              aria-label="Filter by payment status"
+              pendingMessage="Filtering"
+              defaultValue={f.payment ?? ""}
+              className={pillSelectCls}
+            >
+              <option value="">All payments</option>
+              <option value="pending">Pending</option>
+              <option value="partly_paid">Partly paid</option>
+              <option value="paid">Paid</option>
+            </AutoSubmitSelect>
+            <SelectChevron />
+          </div>
+        </Form>
+      </div>
 
       <datalist id="table-products">{products.map((p) => <option key={p} value={p} />)}</datalist>
       {deals.length === 0 ? <Card><p className="text-sm text-zinc-400">No influencers match.</p></Card> : (

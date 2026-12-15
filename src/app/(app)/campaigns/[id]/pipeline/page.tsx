@@ -40,21 +40,21 @@ async function Pipeline({ params }: { params: PageProps<"/campaigns/[id]/pipelin
   return (
     <section className="space-y-3">
       {/* Row 1: Action pill (left) · Campaign title (center) · Brand (right) */}
-      <div className="grid grid-cols-1 items-center gap-3 md:grid-cols-3">
+      <div className="grid grid-cols-1 items-center gap-3 md:grid-cols-3 md:items-end">
         <div className="flex flex-wrap items-center gap-3 md:justify-self-start">
           <Link href={`/campaigns/${id}/add`} className={btnPrimary}>
             Add from databank
           </Link>
         </div>
 
-        <h1 className="text-center text-2xl font-medium leading-tight tracking-normal text-zinc-100 sm:text-[32px] md:justify-self-center">
+        <h1 className="text-center text-2xl font-medium leading-none tracking-normal text-zinc-100 sm:text-[32px] md:justify-self-center">
           {campaign.name}
         </h1>
 
         <div className="flex items-center gap-2.5 md:justify-self-end">
           <Link
             href={`/brands/${campaign.brand_id}`}
-            className="text-sm font-medium text-zinc-200 transition hover:text-[#FA7929] sm:text-base"
+            className="text-sm font-medium leading-none text-zinc-200 transition hover:text-[#FA7929] sm:text-base"
           >
             {campaign.brand?.name}
           </Link>

@@ -9,12 +9,13 @@ import { searchInfluencers, normalizeHandle, PAGE_SIZE } from "@/lib/services/in
 import { filtersFromParams, filtersToQuery, type Filters } from "@/lib/services/filters";
 import { workspaceVocab } from "@/lib/services/lists";
 import { ServiceError } from "@/lib/services/errors";
-import { btnPrimary, btnSecondary, Card, Field, inputCls } from "@/components/ui";
+import { btnPrimary, btnSecondary, Card, Checkbox, Field, filterSelectCls, inputCls } from "@/components/ui";
 import { CampaignPicker } from "./picker";
 import { PreviousPicker } from "./previous-picker";
 import { brandProducts } from "@/lib/services/deals";
 import { dateIN } from "@/lib/format";
-import { QuickAdd } from "../../quick-add";
+import { AddHeader } from "./add-header";
+import { SelectChevron } from "../auto-submit-select";
 
 export const metadata = { title: "Add influencers" };
 
@@ -71,23 +72,26 @@ async function Picker({ params, searchParams }: { params: PageProps<"/campaigns/
   const same = options.filter((o) => o.sameBrand), other = options.filter((o) => !o.sameBrand);
 
   return (
-    <>
-      <div>
-        <Link href={`/campaigns/${id}`} className="text-sm text-zinc-500 hover:underline">← {campaign.brand?.name} · {campaign.name}</Link>
-        <h1 className="text-2xl font-semibold">Add influencers</h1>
-        <p className="text-sm text-zinc-500">{inCampaign.size} already in this campaign. New additions start as Shortlisted.</p>
-      </div>
+    <div className="space-y-6">
+      <AddHeader
+        campaignId={id}
+        campaignName={campaign.name}
+        products={products}
+        defaultOpen={!source && rows.length === 0 && Boolean(base.q)}
+        defaultHandle={!source && rows.length === 0 && base.q ? base.q : ""}
+      />
 
-      <QuickAdd products={products} campaignId={id} defaultOpen={!source && rows.length === 0} defaultHandle={!source && rows.length === 0 && base.q ? base.q : ""} />
-
-      <Card>
-        <Form action={here} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-6">
-          <Field label="From a previous campaign" hint="Lists who worked on it, with results">
-            <select name="from" defaultValue={source?.id ?? ""} className={inputCls}>
-              <option value="">All influencers (databank)</option>
-              {same.length > 0 && <optgroup label={campaign.brand?.name ?? "This brand"}>{same.map((o) => <option key={o.id} value={o.id}>{label(o)}</option>)}</optgroup>}
-              {other.length > 0 && <optgroup label="Other brands">{other.map((o) => <option key={o.id} value={o.id}>{o.brand} · {label(o)}</option>)}</optgroup>}
-            </select>
+      <Form action={here} className="space-y-4">
+        <div className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-7">
+          <Field label="Import from past campaign">
+            <div className="relative">
+              <select name="from" defaultValue={source?.id ?? ""} className={`${filterSelectCls} appearance-none pr-9`}>
+                <option value="">All creators</option>
+                {same.length > 0 && <optgroup label={campaign.brand?.name ?? "This brand"}>{same.map((o) => <option key={o.id} value={o.id}>{label(o)}</option>)}</optgroup>}
+                {other.length > 0 && <optgroup label="Other brands">{other.map((o) => <option key={o.id} value={o.id}>{o.brand} · {label(o)}</option>)}</optgroup>}
+              </select>
+              <SelectChevron />
+            </div>
           </Field>
           <Field label="Name or handle"><input name="q" defaultValue={base.q ?? ""} className={inputCls} /></Field>
           <Field label="Niches">
@@ -99,51 +103,56 @@ async function Picker({ params, searchParams }: { params: PageProps<"/campaigns/
             <datalist id="pick-cities">{vocab.cities.map((n) => <option key={n} value={n} />)}</datalist>
           </Field>
           <Field label="Languages"><input name="languages" defaultValue={join(base.languages)} className={inputCls} /></Field>
-          <div className="grid grid-cols-2 gap-2">
-            <Field label="Min followers"><input name="followers_min" type="number" min={0} defaultValue={base.followers_min ?? ""} className={inputCls} /></Field>
-            <Field label="Max followers"><input name="followers_max" type="number" min={0} defaultValue={base.followers_max ?? ""} className={inputCls} /></Field>
+          <Field label="Min followers"><input name="followers_min" type="number" min={0} defaultValue={base.followers_min ?? ""} className={inputCls} /></Field>
+          <Field label="Max followers"><input name="followers_max" type="number" min={0} defaultValue={base.followers_max ?? ""} className={inputCls} /></Field>
+        </div>
+
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="flex flex-wrap items-end gap-5">
+            <div className="w-44">
+              <Field label="Max reel rate ₹"><input name="rate_max" type="number" min={0} defaultValue={base.rate_max ?? ""} className={inputCls} /></Field>
+            </div>
+            <label className="flex cursor-pointer items-center gap-2 pb-2 text-xs text-zinc-300">
+              <Checkbox name="competitors" value="show" defaultChecked={!hideCompetitors} />
+              Include influencers who promoted {campaign.brand?.name}’s competitors in the last 90 days
+            </label>
           </div>
-          <Field label="Max reel rate ₹"><input name="rate_max" type="number" min={0} defaultValue={base.rate_max ?? ""} className={inputCls} /></Field>
-          <label className="flex items-center gap-2 text-sm lg:col-span-3">
-            <input type="checkbox" name="competitors" value="show" defaultChecked={!hideCompetitors} />
-            Include influencers who promoted {campaign.brand?.name}’s competitors in the last 90 days
-          </label>
-          <div className="flex gap-2 lg:col-span-2 lg:justify-end">
+          <div className="flex items-center gap-2.5">
             <SubmitButton className={btnPrimary}>Search</SubmitButton>
             <Link href={here} className={btnSecondary}>Clear</Link>
           </div>
-        </Form>
-      </Card>
+        </div>
+      </Form>
 
       {source ? (
         <>
-          <p className="text-sm text-zinc-600">
-            {prevRows.length} from <span className="font-medium">{source.brand} · {source.name}</span>
+          <p className="text-sm text-zinc-400">
+            {prevRows.length} from <span className="font-medium text-zinc-200">{source.brand} · {source.name}</span>
             {q && <> matching “{base.q}”</>}. Only name or handle applies here; other filters apply to the databank.
           </p>
           {prevRows.length === 0
-            ? <Card><p className="text-sm text-zinc-600">No influencers match in that campaign.</p></Card>
+            ? <Card><p className="text-sm text-zinc-400">No influencers match in that campaign.</p></Card>
             : <PreviousPicker key={source.id} campaignId={id} sourceId={source.id} sourceName={source.name} rows={prevRows} inCampaign={[...inCampaign]} />}
         </>
       ) : (
         <>
-          <p className="text-sm text-zinc-600">
+          <p className="text-sm text-zinc-400">
             {total.toLocaleString("en-IN")} {total === 1 ? "match" : "matches"}, best fit first. Not in the databank? Use Quick add above.
           </p>
           {rows.length === 0 ? (
-            <Card><p className="text-sm text-zinc-600">No influencers match. Add them with Quick add above, clear a filter, or include competitor promoters.</p></Card>
+            <Card><p className="text-sm text-zinc-400">No influencers match. Add them with Quick add above, clear a filter, or include competitor promoters.</p></Card>
           ) : (
             <CampaignPicker campaignId={id} rows={rows} inCampaign={[...inCampaign]} />
           )}
           {pages > 1 && (
             <div className="flex items-center justify-between text-sm">
               {page > 1 ? <Link href={keep({ page: String(page - 1) })} className={btnSecondary}>Previous</Link> : <span />}
-              <span className="text-zinc-500">Page {page} of {pages}</span>
+              <span className="text-zinc-400">Page {page} of {pages}</span>
               {page < pages ? <Link href={keep({ page: String(page + 1) })} className={btnSecondary}>Next</Link> : <span />}
             </div>
           )}
         </>
       )}
-    </>
+    </div>
   );
 }

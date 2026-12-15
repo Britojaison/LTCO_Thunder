@@ -79,22 +79,22 @@ function ListEditor({ label, items, onChange }: { label: string; items: string[]
   );
 }
 
-function TemplateSection({ title, open, children }: { title: string; open?: boolean; children: ReactNode }) {
+function TemplateSection({ title, open, dark = false, children }: { title: string; open?: boolean; dark?: boolean; children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(Boolean(open));
   return (
     <details
       open={open}
-      className="rounded-lg border border-slate-200"
+      className={dark ? "min-w-0 w-full rounded-lg border border-white/20 bg-white/[0.02]" : "rounded-lg border border-slate-200"}
       onToggle={(e) => setIsOpen(e.currentTarget.open)}
     >
-      <summary className="cursor-pointer rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-thunder-primary">
+      <summary className={`cursor-pointer rounded-lg px-3 py-2.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-thunder-primary ${dark ? "font-medium text-zinc-100" : "font-semibold text-slate-900"}`}>
         {title}
       </summary>
       <motion.div
         initial={false}
         animate={isOpen ? { opacity: 1, y: 0 } : { opacity: 0, y: -4 }}
         transition={{ duration: 0.18, ease: "easeOut" }}
-        className="space-y-3 border-t border-slate-200 p-3"
+        className={`space-y-3 border-t p-3 ${dark ? "border-white/10" : "border-slate-200"}`}
       >
         {children}
       </motion.div>
@@ -151,24 +151,25 @@ function influencerLabel({ creatorName, handle }: BrandReportInfluencer) {
   return creatorName && handle ? `${creatorName} (@${handle})` : creatorName || `@${handle}`;
 }
 
-function ReportDetails({ filters, content, onChange }: {
+function ReportDetails({ filters, content, onChange, dark = false }: {
   filters: ReactNode; content: CampaignReportContent;
   onChange: (change: ReportContentChange) => void;
+  dark?: boolean;
 }) {
   return (
     <>
-      <TemplateSection title="Campaign report">
+      <TemplateSection title="Campaign report" dark={dark}>
         <Text label="Event label" maxLength={80} value={content.eventLabel} onChange={(eventLabel) => onChange({ eventLabel })} />
         <Text label="Report title" maxLength={120} value={content.reportTitle} onChange={(reportTitle) => onChange({ reportTitle })} />
         <Text label="Subtitle" maxLength={240} value={content.subtitle} onChange={(subtitle) => onChange({ subtitle })} />
         <Text label="Campaign summary text" maxLength={2000} value={content.summaryText} onChange={(summaryText) => onChange({ summaryText })} multiline />
         {filters}
       </TemplateSection>
-      <TemplateSection title="Matrix section">
+      <TemplateSection title="Matrix section" dark={dark}>
         <fieldset className="space-y-1.5">
           <legend className="mb-1 text-sm font-semibold">Sections</legend>
           {(Object.keys(REPORT_SECTIONS) as (keyof typeof REPORT_SECTIONS)[]).map((key) => (
-            <label key={key} className="flex items-center gap-2 text-sm text-slate-700">
+            <label key={key} className={`flex items-center gap-2 text-sm ${dark ? "text-zinc-300" : "text-slate-700"}`}>
               <input type="checkbox" checked={content.sections[key]}
                 onChange={(e) => {
                   const { checked } = e.target;
@@ -240,12 +241,14 @@ function clearLocalTemplate(brandId: string) {
 export function BrandReportWorkspace({
   brandId,
   campaignId,
+  campaignHeader,
   data,
   initialTemplate,
   canSaveTemplate,
 }: {
   brandId: string;
   campaignId?: string;
+  campaignHeader?: { name: string; brandId: string; brandName: string };
   data: BrandReportData;
   initialTemplate: BrandReportTemplate;
   canSaveTemplate: boolean;

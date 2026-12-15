@@ -6,33 +6,16 @@ import { getCampaign, campaignOverview, campaignActivity, memberName } from "@/l
 import { listMembers } from "@/lib/services/team";
 import { signedUrls } from "@/lib/services/storage";
 import { ServiceError } from "@/lib/services/errors";
-import { btnPrimary, btnSecondary, Card } from "@/components/ui";
+import { btnPrimary, btnSecondary, Card, pillControlCls, pillSelectCls } from "@/components/ui";
 import { MoneyCards } from "@/components/money";
 import { cap, compact, dateIN, dateTimeIN, inr } from "@/lib/format";
 import { CampaignTabs } from "../campaign-tabs";
 import { brandProducts } from "@/lib/services/deals";
 import { QuickAdd } from "../quick-add";
 import { setPocAction, setStatusAction } from "../actions";
-import { AutoSubmitSelect } from "./auto-submit-select";
+import { AutoSubmitSelect, SelectChevron } from "./auto-submit-select";
 
 export const metadata = { title: "Campaign" };
-
-const pillControl =
-  "h-9 appearance-none rounded-full border border-white/15 bg-white/[0.07] px-4 text-xs sm:text-sm font-normal text-zinc-100 shadow-[0_4px_14px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-md transition hover:border-white/25 hover:bg-white/[0.12]";
-const pillSelect = `${pillControl} cursor-pointer pr-8 outline-none focus:border-[#FA7929] [&>option]:bg-[#16151c] [&>option]:text-zinc-100`;
-
-function SelectChevron() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 16 16"
-      fill="none"
-      className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400"
-    >
-      <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
 
 export default function CampaignPage({ params }: PageProps<"/campaigns/[id]">) {
   return <ThunderLoadingBoundary><Overview params={params} /></ThunderLoadingBoundary>;
@@ -56,7 +39,7 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
   return (
     <section className="space-y-6">
       {/* Row 1: Action pills (left) · Campaign title (center) · Brand (right) */}
-      <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-3 md:items-end">
         <div className="flex flex-wrap items-center gap-3 md:justify-self-start">
           <Link href={`/campaigns/${id}/add`} className={btnPrimary}>
             Add influencer
@@ -66,7 +49,7 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
           </Link>
         </div>
 
-        <h1 className="text-center text-3xl font-medium leading-tight tracking-normal text-zinc-100 sm:text-[36px] md:justify-self-center">
+        <h1 className="text-center text-3xl font-medium leading-none tracking-normal text-zinc-100 sm:text-[36px] md:justify-self-center">
           {campaign.name}
         </h1>
 
@@ -77,7 +60,7 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
           )}
           <Link
             href={`/brands/${campaign.brand_id}`}
-            className="text-sm font-medium text-zinc-200 transition hover:text-[#FA7929] sm:text-base"
+            className="text-sm font-medium leading-none text-zinc-200 transition hover:text-[#FA7929] sm:text-base"
           >
             {campaign.brand?.name}
           </Link>
@@ -92,7 +75,7 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
           <form action={setPocAction.bind(null, id)} className="flex items-center gap-2.5">
             <label htmlFor="poc" className="text-xs font-normal text-zinc-400">Owner</label>
             <div className="relative">
-              <AutoSubmitSelect key={campaign.poc_id ?? ""} id="poc" name="poc_id" defaultValue={campaign.poc_id ?? ""} className={pillSelect}>
+              <AutoSubmitSelect key={campaign.poc_id ?? ""} id="poc" name="poc_id" defaultValue={campaign.poc_id ?? ""} className={pillSelectCls}>
                 <option value="">Not set</option>
                 {team.map((m) => <option key={m.user_id} value={m.user_id}>{memberName(m)}</option>)}
               </AutoSubmitSelect>
@@ -102,7 +85,7 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
 
           <form action={setStatusAction.bind(null, id)} className="flex items-center">
             <div className="relative">
-              <AutoSubmitSelect key={campaign.status} name="status" aria-label="Campaign status" defaultValue={campaign.status} className={pillSelect}>
+              <AutoSubmitSelect key={campaign.status} name="status" aria-label="Campaign status" defaultValue={campaign.status} className={pillSelectCls}>
                 <option value="planning">Planning</option>
                 <option value="live">Live</option>
                 <option value="completed">Completed</option>
@@ -112,7 +95,7 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
             </div>
           </form>
 
-          <Link href={`/campaigns/${id}/edit`} className={`${pillControl} inline-flex items-center gap-1.5`}>
+          <Link href={`/campaigns/${id}/edit`} className={`${pillControlCls} inline-flex items-center gap-1.5`}>
             <span>Edit</span>
             <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5 text-zinc-300">
               <path
@@ -155,37 +138,46 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
               No influencers yet. <Link href={`/campaigns/${id}/add`} className="text-[#FA7929] underline">Add influencers from your databank</Link>, or use the full <Link href={findHref} className="text-[#FA7929] underline">influencer search</Link>.
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="text-left text-xs text-zinc-400">
-                  <tr><th className="py-1.5">Influencer</th><th>Stage</th><th className="text-right">Cost to client</th><th className="text-right">Cost to agency</th><th className="text-right">Profit</th><th className="text-right">Profit %</th></tr>
-                </thead>
-                <tbody>
-                  {ov.deals.map((d) => (
-                    <tr key={d.id} className={`border-t border-white/10 ${d.dropped ? "text-zinc-500 line-through" : "text-zinc-200"}`}>
-                      <td className="py-2">
-                        <Link href={`/campaigns/${id}/deals/${d.id}`} className="font-medium text-[#FA7929] underline decoration-[#FA7929]/40 underline-offset-2 hover:decoration-[#FA7929]">{d.influencer?.name ?? "–"}</Link>
-                        <span className="ml-1.5 text-xs text-zinc-400">{d.influencer ? `@${d.influencer.handle} · ${compact(d.influencer.followers)}` : ""}</span>
-                        {d.product && <span className="ml-1.5 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[11px] text-zinc-200">{d.product}</span>}
-                      </td>
-                      <td className="text-zinc-300">{d.stage}</td>
-                      {d.client_price === null && d.payout === null ? (
-                        <td colSpan={2} className="text-right">
-                          <Link href={`/campaigns/${id}/deals/${d.id}`} className="text-xs font-medium text-[#FA7929] hover:underline">Set price →</Link>
-                        </td>
-                      ) : (
-                        <>
-                          <td className="text-right tabular-nums">{inr(d.client_price)}</td>
-                          <td className="text-right tabular-nums">{inr(d.payout)}</td>
-                        </>
-                      )}
-                      <td className="text-right tabular-nums">{inr(d.margin)}</td>
-                      <td className="text-right tabular-nums">{d.margin_pct === null ? "–" : `${d.margin_pct}%`}</td>
+            <div className="space-y-3">
+              <div className="overflow-x-auto rounded-xl border border-white/10">
+                <table className="w-full text-sm">
+                  <thead className="border-b border-white/10 bg-white/[0.04] text-left text-xs text-zinc-400">
+                    <tr>
+                      <th className="px-4 py-2.5 font-medium">Influencer</th>
+                      <th className="px-3 py-2.5 font-medium">Stage</th>
+                      <th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">Cost to client</th>
+                      <th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">Cost to agency</th>
+                      <th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">Profit</th>
+                      <th className="whitespace-nowrap px-4 py-2.5 text-right font-medium">Profit %</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p className="mt-2.5 text-xs text-zinc-500">Click an influencer’s name to open their deal: price, payout, contract, contact log and payment. Use the Pipeline tab to move them through stages.</p>
+                  </thead>
+                  <tbody>
+                    {ov.deals.map((d) => (
+                      <tr key={d.id} className={`border-t border-white/10 first:border-t-0 ${d.dropped ? "text-zinc-500 line-through" : "text-zinc-200"}`}>
+                        <td className="px-4 py-2.5">
+                          <Link href={`/campaigns/${id}/deals/${d.id}`} className="font-medium text-[#FA7929] underline decoration-[#FA7929]/40 underline-offset-2 hover:decoration-[#FA7929]">{d.influencer?.name ?? "–"}</Link>
+                          <span className="ml-1.5 text-xs text-zinc-400">{d.influencer ? `@${d.influencer.handle} · ${compact(d.influencer.followers)}` : ""}</span>
+                          {d.product && <span className="ml-1.5 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[11px] text-zinc-200">{d.product}</span>}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-zinc-300">{d.stage}</td>
+                        {d.client_price === null && d.payout === null ? (
+                          <td colSpan={2} className="whitespace-nowrap px-3 py-2.5 text-right">
+                            <Link href={`/campaigns/${id}/deals/${d.id}`} className="text-xs font-medium text-[#FA7929] hover:underline">Set price →</Link>
+                          </td>
+                        ) : (
+                          <>
+                            <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{inr(d.client_price)}</td>
+                            <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{inr(d.payout)}</td>
+                          </>
+                        )}
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{inr(d.margin)}</td>
+                        <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums">{d.margin_pct === null ? "–" : `${d.margin_pct}%`}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-xs text-zinc-500">Click an influencer’s name to open their deal: price, payout, contract, contact log and payment. Use the Pipeline tab to move them through stages.</p>
             </div>
           )}
         </Card>
