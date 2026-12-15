@@ -3,6 +3,7 @@
 import { PendingButton } from "@/components/ui/pending-button";
 import { ThunderLoader } from "@/components/ui/thunder-loader";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { CountryCode } from "libphonenumber-js";
 import { Badge, btnPrimary, btnSecondary, Card, Field, inputCls } from "@/components/ui";
@@ -80,6 +81,7 @@ export function ImportWizard({
   maxFileBytes: number;
   maxRows: number;
 }) {
+  const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
   const [method, setMethod] = useState<ImportSourceType>("csv");
@@ -171,13 +173,15 @@ export function ImportWizard({
 
   async function refreshJobs() {
     try {
-      const res = await fetch("/api/imports/jobs");
+      const res = await fetch("/api/imports/jobs", { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         setJobs(data.jobs ?? []);
+      } else {
+        console.error("[import-wizard] Failed to refresh import history:", res.status, res.statusText);
       }
-    } catch {
-      // ignore transient refresh failure
+    } catch (err) {
+      console.error("[import-wizard] Error refreshing import history:", err);
     }
   }
 
@@ -681,6 +685,7 @@ export function ImportWizard({
       setExecResult(data);
       setStep(6);
       await refreshJobs();
+      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Import execution failed.");
     } finally {

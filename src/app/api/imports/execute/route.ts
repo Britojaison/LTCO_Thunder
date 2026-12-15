@@ -7,9 +7,10 @@ import { normalizePrice } from "@/lib/import/cleaner";
 import type { ColumnMappingRecord } from "@/lib/import/mapper";
 import type { DuplicateStrategy } from "@/lib/import/pipeline";
 import { createCampaign } from "@/lib/services/campaigns";
+import { ensureInitialCampaignReport } from "@/lib/services/client-report";
 import { listStages } from "@/lib/services/deals";
 import { ServiceError, fromDb } from "@/lib/services/errors";
-import { executeImportJob } from "@/lib/services/imports";
+import { executeImportJob, attachCampaignToImportJob } from "@/lib/services/imports";
 
 function extractRawField(raw: Record<string, string> | undefined, pattern: RegExp): string | null {
   if (!raw) return null;
@@ -201,8 +202,16 @@ export async function POST(request: NextRequest) {
         }
       }
 
+      await attachCampaignToImportJob(db, workspace.id, result.jobId, targetCampaignId, targetCampaignName);
+
+      if (assignMode === "existing") {
+        await ensureInitialCampaignReport(db, workspace.id, user.id, targetCampaignId, targetCampaignName);
+      }
+
       revalidatePath("/campaigns");
       revalidatePath(`/campaigns/${targetCampaignId}`);
+      revalidatePath(`/campaigns/${targetCampaignId}/report`);
+      revalidatePath("/reports");
       campaign = {
         id: targetCampaignId,
         name: targetCampaignName,

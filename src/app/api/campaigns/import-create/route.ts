@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { revalidatePath } from "next/cache";
 import { requireWorkspaceForApi } from "@/lib/auth";
 import { apiErrorResponse } from "@/lib/import/api-response";
 import { normalizePrice } from "@/lib/import/cleaner";
@@ -7,7 +8,7 @@ import type { AnalyzedImportRow } from "@/lib/import/pipeline";
 import { createCampaign } from "@/lib/services/campaigns";
 import { listStages } from "@/lib/services/deals";
 import { ServiceError, fromDb } from "@/lib/services/errors";
-import { executeImportJob, prepareImportPreview } from "@/lib/services/imports";
+import { attachCampaignToImportJob, executeImportJob, prepareImportPreview } from "@/lib/services/imports";
 
 function extractRawField(raw: Record<string, string>, pattern: RegExp): string | null {
   for (const [key, val] of Object.entries(raw)) {
@@ -95,31 +96,31 @@ export async function POST(request: NextRequest) {
     const campaignId = await createCampaign(db, workspace.id, user.id, campaignInput);
 
     const createdIdByRow = new Map<number, string>();
-    let createdInfluencers = 0;
-    let failedInfluencers = 0;
-    let failedRows: { rowNumber: number; handle: string | null; name: string | null; reason: string }[] = [];
+    const excludedForImport = preview.rows
+      .filter((r) => r.classification === "duplicate_in_file" || r.classification === "invalid" || r.classification === "potential_duplicate")
+      .map((r) => r.rowNumber);
+
+    const importResult = await executeImportJob(db, workspace.id, user.id, user.email, {
+      sourceType: body.sourceType ?? "csv",
+      fileName: body.fileName ?? null,
+      sheetName: body.sheetName ?? null,
+      duplicateStrategy: "skip",
+      defaultCountry: "IN",
+      autoCategorize: true,
+      rows,
+      mapping,
+      excludedRowNumbers: excludedForImport,
+    });
+
+    const createdInfluencers = importResult.created;
+    const campName = typeof campaignInput.name === "string" ? campaignInput.name.trim() : "";
+    if (campName) {
+      await attachCampaignToImportJob(db, workspace.id, importResult.jobId, campaignId, campName);
+    }
+    const failedInfluencers = importResult.failed;
+    const failedRows = importResult.failedRows;
 
     if (newRows.length > 0) {
-      const excludedForImport = preview.rows
-        .filter((r) => r.classification === "duplicate_in_file" || r.classification === "invalid" || r.classification === "potential_duplicate")
-        .map((r) => r.rowNumber);
-
-      const importResult = await executeImportJob(db, workspace.id, user.id, user.email, {
-        sourceType: body.sourceType ?? "csv",
-        fileName: body.fileName ?? null,
-        sheetName: body.sheetName ?? null,
-        duplicateStrategy: "skip",
-        defaultCountry: "IN",
-        autoCategorize: true,
-        rows,
-        mapping,
-        excludedRowNumbers: excludedForImport,
-      });
-
-      createdInfluencers = importResult.created;
-      failedInfluencers = importResult.failed;
-      failedRows = importResult.failedRows;
-
       const { data: jobRows, error: jobRowsErr } = await db
         .from("import_row_results_thunder")
         .select("row_number, influencer_id")
@@ -175,6 +176,11 @@ export async function POST(request: NextRequest) {
       const { error: dealErr } = await db.from("deals_thunder").insert(dealRows);
       fromDb(dealErr, "Linking creators to campaign");
     }
+
+    revalidatePath("/campaigns");
+    revalidatePath(`/campaigns/${campaignId}`);
+    revalidatePath(`/campaigns/${campaignId}/report`);
+    revalidatePath("/reports");
 
     return NextResponse.json({
       campaignId,

@@ -112,6 +112,7 @@ export function ImportHistory({
               <tr>
                 <th className="p-2">Import ID</th>
                 <th className="p-2">File / Source</th>
+                <th className="p-2">Campaign</th>
                 <th className="p-2">Imported By</th>
                 <th className="p-2">Date</th>
                 <th className="p-2 text-right tabular-nums">Total</th>
@@ -133,6 +134,27 @@ export function ImportHistory({
                       {SOURCE_LABEL[job.source_type] ?? job.source_type}
                       {job.sheet_name && job.sheet_name !== "CSV" ? ` · ${job.sheet_name}` : ""}
                     </div>
+                  </td>
+                  <td className="p-2">
+                    {job.campaign_name ? (
+                      job.campaign_deleted || !job.campaign_id ? (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs text-[#A1A1AA]">{job.campaign_name}</span>
+                          <span className="rounded-full bg-[rgba(239,68,68,0.12)] px-2 py-0.5 text-[11px] font-medium text-[#F87171]">
+                            Deleted
+                          </span>
+                        </div>
+                      ) : (
+                        <Link
+                          href={`/campaigns/${job.campaign_id}`}
+                          className="text-xs font-medium text-[#F4F4F5] hover:text-[#F97316] hover:underline"
+                        >
+                          {job.campaign_name}
+                        </Link>
+                      )
+                    ) : (
+                      <span className="text-xs text-zinc-500">—</span>
+                    )}
                   </td>
                   <td className="p-2 text-xs text-zinc-600">{job.created_by_email || "Workspace member"}</td>
                   <td className="p-2 text-xs text-zinc-600 whitespace-nowrap">{dateTimeIN(job.created_at)}</td>

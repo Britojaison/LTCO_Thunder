@@ -121,16 +121,51 @@ export async function getReport(db: Db, workspaceId: string, reportId: string) {
 
 export async function listReports(db: Db, workspaceId: string, campaignId?: string) {
   let q = db.from("reports_thunder")
-    .select("id, campaign_id, title, created_at, created_by, campaign:campaigns_thunder(name, brand:brands_thunder(name))")
+    .select("id, campaign_id, title, created_at, created_by, campaign:campaigns_thunder(name, deleted_at, brand:brands_thunder(name))")
     .eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(100);
   if (campaignId) q = q.eq("campaign_id", campaignId);
   const { data, error } = await q;
   fromDb(error, "Loading reports");
-  return (data ?? []).map((r) => {
-    const c = one(r.campaign as unknown as { name: string; brand: { name: string } | { name: string }[] });
-    return { id: r.id as string, campaign_id: r.campaign_id as string, title: r.title as string | null, created_at: r.created_at as string,
-      campaign: c?.name ?? "", brand: one(c?.brand)?.name ?? "" };
-  });
+
+  const mapped = (data ?? [])
+    .filter((r) => {
+      const c = one(r.campaign as unknown as { name: string; deleted_at?: string | null; brand: { name: string } | { name: string }[] });
+      return !c?.deleted_at;
+    })
+    .map((r) => {
+      const c = one(r.campaign as unknown as { name: string; brand: { name: string } | { name: string }[] });
+      return { id: r.id as string, campaign_id: r.campaign_id as string, title: r.title as string | null, created_at: r.created_at as string,
+        campaign: c?.name ?? "", brand: one(c?.brand)?.name ?? "", isLiveFallback: false };
+    });
+
+  // Backfill: include active campaigns that don't yet have a saved reports_thunder row
+  if (!campaignId) {
+    const coveredCampaignIds = new Set(mapped.map((r) => r.campaign_id));
+    const { data: allCampaigns } = await db
+      .from("campaigns_thunder")
+      .select("id, name, created_at, brand:brands_thunder(name)")
+      .eq("workspace_id", workspaceId)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false })
+      .limit(100);
+
+    for (const c of allCampaigns ?? []) {
+      const cid = c.id as string;
+      if (coveredCampaignIds.has(cid)) continue;
+      const brandObj = one(c.brand as unknown as { name: string } | { name: string }[]);
+      mapped.push({
+        id: cid,
+        campaign_id: cid,
+        title: `${c.name as string} · Client Report`,
+        created_at: c.created_at as string,
+        campaign: c.name as string,
+        brand: brandObj?.name ?? "",
+        isLiveFallback: true,
+      });
+    }
+  }
+
+  return mapped;
 }
 
 // ── Templates (per brand) ────────────────────────────────────

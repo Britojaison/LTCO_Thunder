@@ -26,7 +26,10 @@ async function ImportPageContent() {
   const { db, workspace, user } = await requireWorkspace();
   const [templates, jobs, role, brands, team] = await Promise.all([
     listMappingTemplates(db, workspace.id).catch(() => []),
-    listImportJobs(db, workspace.id).catch(() => []),
+    listImportJobs(db, workspace.id).catch((err) => {
+      console.error("[import/page] Failed to load import history:", err);
+      return [];
+    }),
     getMemberRole(db, workspace.id, user.id).catch(() => "admin" as const),
     listBrands(db, workspace.id).catch(() => []),
     listMembers(db, workspace.id).catch(() => []),

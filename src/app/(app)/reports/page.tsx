@@ -46,14 +46,17 @@ async function List({ auth }: { auth: Awaited<ReturnType<typeof requireWorkspace
             <tr><th className="px-4 py-3">Report</th><th className="px-4 py-3">Brand · campaign</th><th className="px-4 py-3">Created</th><th className="px-4 py-3" /></tr>
           </thead>
           <tbody>
-            {reports.map((r) => (
-              <tr key={r.id} data-animate="row" className="border-b border-white/10 last:border-b-0">
-                <td className="px-4 py-3"><Link href={`/print/reports/${r.id}`} className="font-medium text-blue-700 hover:underline">{r.title || r.campaign}</Link></td>
-                <td className="px-4 py-3 text-zinc-400">{r.brand} · <Link href={`/campaigns/${r.campaign_id}/report`} className="hover:underline">{r.campaign}</Link></td>
-                <td className="px-4 py-3 text-zinc-400">{dateIN(r.created_at)}</td>
-                <td className="px-4 py-3 text-right"><Link href={`/print/reports/${r.id}`} className="text-xs text-zinc-400 underline">Open / download</Link></td>
-              </tr>
-            ))}
+            {reports.map((r) => {
+              const reportHref = r.isLiveFallback ? `/campaigns/${r.campaign_id}/report` : `/print/reports/${r.id}`;
+              return (
+                <tr key={r.id} data-animate="row" className="border-b border-white/10 last:border-b-0">
+                  <td className="px-4 py-3"><Link href={reportHref} className="font-medium text-blue-700 hover:underline">{r.title || r.campaign}</Link></td>
+                  <td className="px-4 py-3 text-zinc-400">{r.brand} · <Link href={`/campaigns/${r.campaign_id}/report`} className="hover:underline">{r.campaign}</Link></td>
+                  <td className="px-4 py-3 text-zinc-400">{dateIN(r.created_at)}</td>
+                  <td className="px-4 py-3 text-right"><Link href={reportHref} className="text-xs text-zinc-400 underline">Open / download</Link></td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

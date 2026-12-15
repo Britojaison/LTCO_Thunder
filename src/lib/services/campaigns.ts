@@ -4,6 +4,7 @@ import { ServiceError, fromDb } from "./errors";
 import { createInfluencer, findByHandle, normalizeHandle } from "./influencers";
 import { listStages } from "./deals";
 import { memberDirectory, personLabel } from "./team";
+import { ensureInitialCampaignReport } from "./client-report";
 
 /** Campaign services. Money is calculated from deals (campaign_financials_thunder view). */
 
@@ -154,7 +155,9 @@ export async function createCampaign(db: Db, workspaceId: string, userId: string
     .insert({ ...values, poc_id: values.poc_id ?? userId, workspace_id: workspaceId, created_by: userId }).select("id").single();
   if (error?.code === "23503") throw new ServiceError(/poc/.test(error.message) ? "The POC must be a member of your team." : "Choose a valid brand.", "validation");
   fromDb(error, "Saving campaign");
-  return data!.id as string;
+  const campaignId = data!.id as string;
+  await ensureInitialCampaignReport(db, workspaceId, userId, campaignId, values.name);
+  return campaignId;
 }
 
 export async function updateCampaign(db: Db, workspaceId: string, id: string, input: unknown) {

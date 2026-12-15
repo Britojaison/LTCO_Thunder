@@ -71,6 +71,9 @@ export interface ImportJobItem {
   finished_at: string | null;
   rolled_back_at: string | null;
   created_at: string;
+  campaign_id?: string | null;
+  campaign_name?: string | null;
+  campaign_deleted?: boolean;
 }
 
 export interface ImportRowResultItem {

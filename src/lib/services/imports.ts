@@ -3,7 +3,7 @@ import * as XLSX from "xlsx";
 import { z } from "zod";
 import { uniqueMedia, uniqueMediaUrls } from "@/lib/reel-links";
 import type { Db } from "@/lib/supabase/server";
-import { ServiceError, fromDb } from "./errors";
+import { ServiceError, fromDb, isMissingColumn } from "./errors";
 import {
   EXPORT_TEMPLATE_COLUMNS,
   THUNDER_FIELDS,
@@ -908,17 +908,96 @@ export async function executeImportJob(
 }
 
 // ── History, Details & Cancellation ──────────────────────────
+export async function attachCampaignToImportJob(
+  db: Db,
+  workspaceId: string,
+  jobId: string,
+  campaignId: string,
+  campaignName: string,
+) {
+  const { error } = await db
+    .from("import_jobs_thunder")
+    .update({ campaign_id: campaignId, campaign_name: campaignName })
+    .eq("workspace_id", workspaceId)
+    .eq("id", jobId);
+  if (
+    isMissingColumn(error, "campaign_id") ||
+    isMissingColumn(error, "campaign_name") ||
+    error?.code === "PGRST200"
+  ) {
+    console.warn("[imports] campaign_id/campaign_name columns missing on import_jobs_thunder; apply migration 20261215000025.");
+    return;
+  }
+  fromDb(error, "Linking campaign to import history");
+}
+
 export async function listImportJobs(db: Db, workspaceId: string, limit = 30) {
+  const baseCols =
+    "id, source_type, file_name, sheet_name, duplicate_strategy, status, total_rows, processed_rows, created_count, updated_count, merged_count, skipped_count, failed_count, duration_ms, created_by, created_by_email, started_at, finished_at, rolled_back_at, created_at";
   const { data, error } = await db
     .from("import_jobs_thunder")
-    .select(
-      "id, source_type, file_name, sheet_name, duplicate_strategy, status, total_rows, processed_rows, created_count, updated_count, merged_count, skipped_count, failed_count, duration_ms, created_by, created_by_email, started_at, finished_at, rolled_back_at, created_at",
-    )
+    .select(`${baseCols}, campaign_id, campaign_name`)
     .eq("workspace_id", workspaceId)
     .order("created_at", { ascending: false })
     .limit(limit);
+
+  if (
+    isMissingColumn(error, "campaign_id") ||
+    isMissingColumn(error, "campaign_name") ||
+    error?.code === "PGRST200"
+  ) {
+    const fallback = await db
+      .from("import_jobs_thunder")
+      .select(baseCols)
+      .eq("workspace_id", workspaceId)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    fromDb(fallback.error, "Loading import history");
+    return (fallback.data ?? []).map((j) => ({
+      ...j,
+      campaign_id: null,
+      campaign_name: null,
+      campaign_deleted: false,
+    }));
+  }
+
   fromDb(error, "Loading import history");
-  return data ?? [];
+  const rows = data ?? [];
+  const campIds = Array.from(
+    new Set(
+      rows
+        .map((r) => r.campaign_id as string | null)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  );
+
+  const campMap = new Map<string, { id: string; deleted_at: string | null }>();
+  if (campIds.length > 0) {
+    const { data: camps, error: campErr } = await db
+      .from("campaigns_thunder")
+      .select("id, deleted_at")
+      .in("id", campIds);
+    if (campErr) {
+      console.error("[imports] Failed to check campaign status for import history:", campErr);
+    } else {
+      for (const c of camps ?? []) {
+        campMap.set(c.id as string, c as { id: string; deleted_at: string | null });
+      }
+    }
+  }
+
+  return rows.map((j) => {
+    const campaignId = (j.campaign_id as string | null) ?? null;
+    const campaignName = (j.campaign_name as string | null) ?? null;
+    const camp = campaignId ? campMap.get(campaignId) : undefined;
+    const campaignDeleted = Boolean(campaignName && (!campaignId || !camp || camp.deleted_at));
+    return {
+      ...j,
+      campaign_id: campaignId,
+      campaign_name: campaignName,
+      campaign_deleted: campaignDeleted,
+    };
+  });
 }
 
 export async function getImportJobDetails(db: Db, workspaceId: string, jobId: string) {
