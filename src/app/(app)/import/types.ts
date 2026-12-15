@@ -50,6 +50,12 @@ export interface ExecuteApiResponse {
   } | null;
 }
 
+export interface ImportJobCampaignInfo {
+  id: string | null;
+  name: string | null;
+  status: "active" | "deleted" | "none";
+}
+
 export interface ImportJobItem {
   id: string;
   source_type: ImportSourceType;
@@ -71,6 +77,7 @@ export interface ImportJobItem {
   finished_at: string | null;
   rolled_back_at: string | null;
   created_at: string;
+  campaign?: ImportJobCampaignInfo;
   campaign_id?: string | null;
   campaign_name?: string | null;
   campaign_deleted?: boolean;

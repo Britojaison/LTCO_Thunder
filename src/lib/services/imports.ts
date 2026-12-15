@@ -931,6 +931,151 @@ export async function attachCampaignToImportJob(
   fromDb(error, "Linking campaign to import history");
 }
 
+async function resolveMissingCampaignsForJobs(
+  db: Db,
+  workspaceId: string,
+  jobs: { id: string; created_at: string; file_name?: string | null }[],
+): Promise<Map<string, { id: string; name: string; deleted_at: string | null }>> {
+  const resolved = new Map<string, { id: string; name: string; deleted_at: string | null }>();
+  if (jobs.length === 0) return resolved;
+
+  const jobIds = jobs.map((j) => j.id);
+  const { data: rowResults, error: rowErr } = await db
+    .from("import_row_results_thunder")
+    .select("import_job_id, influencer_id")
+    .eq("workspace_id", workspaceId)
+    .in("import_job_id", jobIds);
+
+  if (rowErr) {
+    console.error("[imports] Failed to read import_row_results_thunder for campaign resolution:", rowErr);
+  }
+
+  const infsByJob = new Map<string, Set<string>>();
+  const allInfIds = new Set<string>();
+  for (const r of rowResults ?? []) {
+    const jId = r.import_job_id as string;
+    const infId = r.influencer_id as string;
+    if (!jId || !infId) continue;
+    allInfIds.add(infId);
+    const set = infsByJob.get(jId) ?? new Set<string>();
+    set.add(infId);
+    infsByJob.set(jId, set);
+  }
+
+  const dealsByInf = new Map<string, { campaign_id: string; created_at: string }[]>();
+  if (allInfIds.size > 0) {
+    const { data: deals, error: dealErr } = await db
+      .from("deals_thunder")
+      .select("campaign_id, influencer_id, created_at")
+      .eq("workspace_id", workspaceId)
+      .in("influencer_id", Array.from(allInfIds).slice(0, 500));
+
+    if (dealErr) {
+      console.error("[imports] Failed to read deals_thunder for campaign resolution:", dealErr);
+    } else {
+      for (const d of deals ?? []) {
+        const infId = d.influencer_id as string;
+        const campId = d.campaign_id as string;
+        if (!infId || !campId) continue;
+        const list = dealsByInf.get(infId) ?? [];
+        list.push({ campaign_id: campId, created_at: d.created_at as string });
+        dealsByInf.set(infId, list);
+      }
+    }
+  }
+
+  // Load workspace campaigns (including soft-deleted) for timestamp/name matching and name lookup
+  const { data: allCamps, error: campsErr } = await db
+    .from("campaigns_thunder")
+    .select("id, name, created_at, deleted_at")
+    .eq("workspace_id", workspaceId)
+    .order("created_at", { ascending: false })
+    .limit(200);
+
+  if (campsErr) {
+    console.error("[imports] Failed to load campaigns_thunder for campaign resolution:", campsErr);
+    return resolved;
+  }
+
+  const campById = new Map<string, { id: string; name: string; created_at: string; deleted_at: string | null }>();
+  for (const c of allCamps ?? []) {
+    campById.set(c.id as string, c as { id: string; name: string; created_at: string; deleted_at: string | null });
+  }
+
+  const normalizeName = (v: string | null | undefined) =>
+    (v ?? "")
+      .replace(/\.(csv|xlsx|xls)$/i, "")
+      .replace(/[_-]+/g, " ")
+      .trim()
+      .toLowerCase();
+
+  for (const job of jobs) {
+    const jobTime = Date.parse(job.created_at);
+    const jobInfs = infsByJob.get(job.id);
+
+    // 1. Primary heuristic: match influencers from this import job to deals created within 10 minutes
+    if (jobInfs && jobInfs.size > 0 && Number.isFinite(jobTime)) {
+      const scoreByCamp = new Map<string, { count: number; minDiff: number }>();
+      for (const infId of jobInfs) {
+        const deals = dealsByInf.get(infId) ?? [];
+        for (const d of deals) {
+          const dealTime = Date.parse(d.created_at);
+          if (!Number.isFinite(dealTime)) continue;
+          const diff = Math.abs(dealTime - jobTime);
+          if (diff <= 600_000) {
+            const cur = scoreByCamp.get(d.campaign_id) ?? { count: 0, minDiff: diff };
+            cur.count += 1;
+            cur.minDiff = Math.min(cur.minDiff, diff);
+            scoreByCamp.set(d.campaign_id, cur);
+          }
+        }
+      }
+      if (scoreByCamp.size > 0) {
+        const best = Array.from(scoreByCamp.entries()).sort((a, b) => {
+          if (b[1].count !== a[1].count) return b[1].count - a[1].count;
+          return a[1].minDiff - b[1].minDiff;
+        })[0];
+        const camp = campById.get(best[0]);
+        if (camp) {
+          resolved.set(job.id, { id: camp.id, name: camp.name, deleted_at: camp.deleted_at });
+          continue;
+        }
+      }
+    }
+
+    // 2. Fallback heuristic: campaign created within 90s of import job or exact normalized filename match
+    if (Number.isFinite(jobTime)) {
+      const nearCamp = (allCamps ?? []).find((c) => {
+        const cTime = Date.parse(c.created_at as string);
+        return Number.isFinite(cTime) && Math.abs(cTime - jobTime) <= 90_000;
+      });
+      if (nearCamp) {
+        resolved.set(job.id, {
+          id: nearCamp.id as string,
+          name: nearCamp.name as string,
+          deleted_at: (nearCamp.deleted_at as string | null) ?? null,
+        });
+        continue;
+      }
+    }
+
+    const normFile = normalizeName(job.file_name);
+    if (normFile) {
+      const nameMatches = (allCamps ?? []).filter((c) => normalizeName(c.name as string) === normFile);
+      if (nameMatches.length === 1) {
+        const match = nameMatches[0];
+        resolved.set(job.id, {
+          id: match.id as string,
+          name: match.name as string,
+          deleted_at: (match.deleted_at as string | null) ?? null,
+        });
+      }
+    }
+  }
+
+  return resolved;
+}
+
 export async function listImportJobs(db: Db, workspaceId: string, limit = 30) {
   const baseCols =
     "id, source_type, file_name, sheet_name, duplicate_strategy, status, total_rows, processed_rows, created_count, updated_count, merged_count, skipped_count, failed_count, duration_ms, created_by, created_by_email, started_at, finished_at, rolled_back_at, created_at";
@@ -941,11 +1086,38 @@ export async function listImportJobs(db: Db, workspaceId: string, limit = 30) {
     .order("created_at", { ascending: false })
     .limit(limit);
 
-  if (
+  const schemaMissingCampaignCols =
     isMissingColumn(error, "campaign_id") ||
     isMissingColumn(error, "campaign_name") ||
-    error?.code === "PGRST200"
-  ) {
+    error?.code === "PGRST200";
+
+  type BaseJobRow = {
+    id: string;
+    source_type: "csv" | "excel" | "google_sheets" | "urls";
+    file_name: string | null;
+    sheet_name: string | null;
+    duplicate_strategy: "skip" | "merge" | "update";
+    status: string;
+    total_rows: number;
+    processed_rows: number;
+    created_count: number;
+    updated_count: number;
+    merged_count: number;
+    skipped_count: number;
+    failed_count: number;
+    duration_ms: number | null;
+    created_by: string | null;
+    created_by_email: string | null;
+    started_at: string | null;
+    finished_at: string | null;
+    rolled_back_at: string | null;
+    created_at: string;
+    campaign_id?: string | null;
+    campaign_name?: string | null;
+  };
+
+  let rows: BaseJobRow[];
+  if (schemaMissingCampaignCols) {
     const fallback = await db
       .from("import_jobs_thunder")
       .select(baseCols)
@@ -953,49 +1125,90 @@ export async function listImportJobs(db: Db, workspaceId: string, limit = 30) {
       .order("created_at", { ascending: false })
       .limit(limit);
     fromDb(fallback.error, "Loading import history");
-    return (fallback.data ?? []).map((j) => ({
-      ...j,
-      campaign_id: null,
-      campaign_name: null,
-      campaign_deleted: false,
-    }));
+    rows = (fallback.data ?? []) as unknown as BaseJobRow[];
+  } else {
+    fromDb(error, "Loading import history");
+    rows = (data ?? []) as unknown as BaseJobRow[];
   }
 
-  fromDb(error, "Loading import history");
-  const rows = data ?? [];
+  const unresolvedJobs = rows
+    .filter((r) => !r.campaign_id && !r.campaign_name)
+    .map((r) => ({
+      id: r.id as string,
+      created_at: r.created_at as string,
+      file_name: (r.file_name as string | null) ?? null,
+    }));
+
+  const resolvedMap = await resolveMissingCampaignsForJobs(db, workspaceId, unresolvedJobs);
+
+  if (!schemaMissingCampaignCols && resolvedMap.size > 0) {
+    await Promise.all(
+      Array.from(resolvedMap.entries()).map(([jobId, camp]) =>
+        attachCampaignToImportJob(db, workspaceId, jobId, camp.id, camp.name).catch((err) => {
+          console.error("[imports] Best-effort campaign backfill failed:", err);
+        }),
+      ),
+    );
+  }
+
   const campIds = Array.from(
     new Set(
       rows
-        .map((r) => r.campaign_id as string | null)
+        .map((r) => (r.campaign_id as string | null) ?? resolvedMap.get(r.id as string)?.id ?? null)
         .filter((id): id is string => Boolean(id)),
     ),
   );
 
-  const campMap = new Map<string, { id: string; deleted_at: string | null }>();
+  // Equivalent to LEFT JOIN campaigns_thunder (including soft-deleted rows)
+  const campMap = new Map<string, { id: string; name: string; deleted_at: string | null }>();
   if (campIds.length > 0) {
     const { data: camps, error: campErr } = await db
       .from("campaigns_thunder")
-      .select("id, deleted_at")
+      .select("id, name, deleted_at")
       .in("id", campIds);
     if (campErr) {
       console.error("[imports] Failed to check campaign status for import history:", campErr);
     } else {
       for (const c of camps ?? []) {
-        campMap.set(c.id as string, c as { id: string; deleted_at: string | null });
+        campMap.set(c.id as string, c as { id: string; name: string; deleted_at: string | null });
       }
     }
   }
 
   return rows.map((j) => {
-    const campaignId = (j.campaign_id as string | null) ?? null;
-    const campaignName = (j.campaign_name as string | null) ?? null;
+    const jobId = j.id as string;
+    const inferred = resolvedMap.get(jobId);
+    const campaignId = (j.campaign_id as string | null) ?? inferred?.id ?? null;
+    const savedName = (j.campaign_name as string | null) ?? inferred?.name ?? null;
     const camp = campaignId ? campMap.get(campaignId) : undefined;
-    const campaignDeleted = Boolean(campaignName && (!campaignId || !camp || camp.deleted_at));
+
+    let campaign: { id: string | null; name: string | null; status: "active" | "deleted" | "none" };
+    if (camp && !camp.deleted_at) {
+      campaign = {
+        id: camp.id,
+        name: camp.name ?? savedName,
+        status: "active",
+      };
+    } else if (savedName || campaignId) {
+      campaign = {
+        id: campaignId,
+        name: savedName ?? camp?.name ?? "Campaign Deleted",
+        status: "deleted",
+      };
+    } else {
+      campaign = {
+        id: null,
+        name: null,
+        status: "none",
+      };
+    }
+
     return {
       ...j,
-      campaign_id: campaignId,
-      campaign_name: campaignName,
-      campaign_deleted: campaignDeleted,
+      campaign,
+      campaign_id: campaign.id,
+      campaign_name: campaign.name,
+      campaign_deleted: campaign.status === "deleted",
     };
   });
 }

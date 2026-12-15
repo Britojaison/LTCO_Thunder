@@ -136,25 +136,46 @@ export function ImportHistory({
                     </div>
                   </td>
                   <td className="p-2">
-                    {job.campaign_name ? (
-                      job.campaign_deleted || !job.campaign_id ? (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-xs text-[#A1A1AA]">{job.campaign_name}</span>
-                          <span className="rounded-full bg-[rgba(239,68,68,0.12)] px-2 py-0.5 text-[11px] font-medium text-[#F87171]">
-                            Deleted
-                          </span>
-                        </div>
-                      ) : (
-                        <Link
-                          href={`/campaigns/${job.campaign_id}`}
-                          className="text-xs font-medium text-[#F4F4F5] hover:text-[#F97316] hover:underline"
-                        >
-                          {job.campaign_name}
-                        </Link>
-                      )
-                    ) : (
-                      <span className="text-xs text-zinc-500">—</span>
-                    )}
+                    {(() => {
+                      const camp = job.campaign ?? (
+                        job.campaign_name
+                          ? {
+                              id: job.campaign_id ?? null,
+                              name: job.campaign_name,
+                              status: (job.campaign_deleted || !job.campaign_id ? "deleted" : "active") as "active" | "deleted",
+                            }
+                          : { id: null, name: null, status: "none" as const }
+                      );
+
+                      if (camp.status === "active" && camp.name) {
+                        return camp.id ? (
+                          <Link
+                            href={`/campaigns/${camp.id}`}
+                            className="text-xs font-medium text-[#F4F4F5] hover:text-[#F97316] hover:underline"
+                          >
+                            {camp.name}
+                          </Link>
+                        ) : (
+                          <span className="text-xs font-medium text-[#F4F4F5]">{camp.name}</span>
+                        );
+                      }
+
+                      if (camp.status === "deleted") {
+                        const hasOriginalName = Boolean(camp.name && camp.name !== "Campaign Deleted");
+                        return (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className={`text-xs text-[#A1A1AA] ${hasOriginalName ? "" : "italic"}`}>
+                              {camp.name || "Campaign Deleted"}
+                            </span>
+                            <span className="rounded-full bg-[rgba(239,68,68,0.12)] px-2 py-0.5 text-[11px] font-medium text-[#F87171]">
+                              Deleted
+                            </span>
+                          </div>
+                        );
+                      }
+
+                      return <span className="text-xs text-zinc-500">—</span>;
+                    })()}
                   </td>
                   <td className="p-2 text-xs text-zinc-600">{job.created_by_email || "Workspace member"}</td>
                   <td className="p-2 text-xs text-zinc-600 whitespace-nowrap">{dateTimeIN(job.created_at)}</td>
