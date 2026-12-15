@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { PendingButton } from "@/components/ui/pending-button";
 import { useActionState, useState } from "react";
@@ -8,7 +9,9 @@ import { signIn, signUp, signInWithGoogle, type AuthState } from "./actions";
 
 export function LoginForm() {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
-  const next = useSearchParams().get("next") ?? "/";
+  const searchParams = useSearchParams();
+  const next = searchParams.get("next") ?? "/";
+  const resetSuccess = searchParams.get("reset") === "success";
   const [state, action, pending] = useActionState<AuthState, FormData>(
     mode === "signin" ? signIn : signUp,
     {},
@@ -16,6 +19,14 @@ export function LoginForm() {
 
   return (
     <div className="space-y-4">
+      {resetSuccess && (
+        <div
+          role="status"
+          className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-300"
+        >
+          Password updated successfully
+        </div>
+      )}
       <form action={action} className="space-y-3">
         <input type="hidden" name="next" value={next} />
         <label className="block">
@@ -24,7 +35,17 @@ export function LoginForm() {
             className="mt-1 w-full rounded-lg border border-[#3F3F46] bg-[#18181B] px-3 py-2 text-sm text-[#F4F4F5] placeholder:text-[#A1A1AA] outline-none transition focus:border-[#FA7929] focus:ring-2 focus:ring-[#FA7929]/25" />
         </label>
         <label className="block">
-          <span className="text-sm font-medium text-[#E4E4E7]">Password</span>
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium text-[#E4E4F5]">Password</span>
+            {mode === "signin" && (
+              <Link
+                href="/forgot-password"
+                className="text-xs font-medium text-[#F97316] transition hover:text-[#FB923C] hover:underline"
+              >
+                Forgot password?
+              </Link>
+            )}
+          </div>
           <input name="password" type="password" required minLength={8} placeholder="••••••••"
             autoComplete={mode === "signin" ? "current-password" : "new-password"}
             className="mt-1 w-full rounded-lg border border-[#3F3F46] bg-[#18181B] px-3 py-2 text-sm text-[#F4F4F5] placeholder:text-[#A1A1AA] outline-none transition focus:border-[#FA7929] focus:ring-2 focus:ring-[#FA7929]/25" />

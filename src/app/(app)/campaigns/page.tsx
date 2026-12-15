@@ -6,6 +6,8 @@ import plusIcon from "../../../../public/plus icon.png";
 import importIcon from "../../../../public/import icon.png";
 import { requireWorkspace } from "@/lib/auth";
 import { listCampaigns, pipelineMix, memberName } from "@/lib/services/campaigns";
+import { buildLoginGreeting } from "@/lib/greeting";
+import { WelcomeGreeting } from "./welcome-greeting";
 import { listMembers } from "@/lib/services/team";
 import { Card, btnPrimary } from "@/components/ui";
 import { CampaignTable } from "./campaign-table";
@@ -107,9 +109,22 @@ async function List({
   const pocTabs: [string, string][] = [["", "Everyone"], ["me", "Mine"],
     ...team.filter((m) => m.user_id !== user.id).map((m) => [m.user_id, memberName(m)!] as [string, string]), ["none", "No POC"]];
 
+  const currentMember = team.find((m) => m.user_id === user.id);
+  const greeting = buildLoginGreeting({
+    name: currentMember?.full_name ?? user.name,
+    email: user.email,
+    previousLoginAt: user.previous_login_at,
+    loginCount: user.login_count,
+  });
+
   return (
     <div className="space-y-[30px]">
       <GlassEntrance>
+        <WelcomeGreeting
+          displayName={greeting.displayName}
+          initialHeading={greeting.heading}
+          initialEmoji={greeting.emoji}
+        />
         <div data-gsap-enter className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <Link href="/campaigns/new" className={`${btnPrimary} min-w-[176px] gap-2.5 text-base`}>

@@ -161,16 +161,10 @@ export function ImportHistory({
                       }
 
                       if (camp.status === "deleted") {
-                        const hasOriginalName = Boolean(camp.name && camp.name !== "Campaign Deleted");
-                        return (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className={`text-xs text-[#A1A1AA] ${hasOriginalName ? "" : "italic"}`}>
-                              {camp.name || "Campaign Deleted"}
-                            </span>
-                            <span className="rounded-full bg-[rgba(239,68,68,0.12)] px-2 py-0.5 text-[11px] font-medium text-[#F87171]">
-                              Deleted
-                            </span>
-                          </div>
+                        return camp.name && camp.name !== "Campaign Deleted" ? (
+                          <span className="text-xs text-[#A1A1AA]">{camp.name}</span>
+                        ) : (
+                          <span className="text-xs text-zinc-500">—</span>
                         );
                       }
 
