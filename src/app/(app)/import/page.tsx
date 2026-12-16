@@ -12,7 +12,7 @@ import { memberName } from "@/lib/services/campaigns";
 import { listMembers } from "@/lib/services/team";
 import { ImportWizard } from "./import-wizard";
 
-export const metadata = { title: "Import Influencers" };
+export const metadata = { title: "Import Campaign" };
 
 export default function Page() {
   return (

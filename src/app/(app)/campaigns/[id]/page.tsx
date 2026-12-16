@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
 import { getCampaign, campaignOverview, campaignActivity, memberName } from "@/lib/services/campaigns";
+import { campaignPerformance } from "@/lib/services/posts";
+import { sumMetrics, type Metrics } from "@/lib/services/metrics";
 import { listMembers } from "@/lib/services/team";
 import { signedUrls } from "@/lib/services/storage";
 import { ServiceError } from "@/lib/services/errors";
@@ -28,10 +30,22 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
     if (e instanceof ServiceError && e.code === "not_found") notFound();
     throw e;
   });
-  const [ov, urls, team, activity] = await Promise.all([
+  const [ov, urls, team, activity, perfRows] = await Promise.all([
     campaignOverview(db, workspace.id, id), signedUrls(db, [campaign.brand?.logo_path]),
     listMembers(db, workspace.id), campaignActivity(db, workspace.id, id),
+    campaignPerformance(db, workspace.id, id),
   ]);
+  const metricsByDeal = new Map<string, { views: number; likes: number }>();
+  let totalViews = 0;
+  let totalLikes = 0;
+  for (const row of perfRows) {
+    const m = sumMetrics(row.posts.map((p) => p.latest).filter(Boolean) as Metrics[]);
+    const v = m.views ?? 0;
+    const l = m.likes ?? 0;
+    metricsByDeal.set(row.deal.id, { views: v, likes: l });
+    totalViews += v;
+    totalLikes += l;
+  }
   const logo = campaign.brand?.logo_path ? urls[campaign.brand.logo_path] : undefined;
   const findHref = `/influencers?competitor_brand_id=${campaign.brand_id}&competitor_days=90`;
 
@@ -116,7 +130,24 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
       </div>
 
       {/* Row 4: 4 KPI glass cards */}
-      <MoneyCards fin={ov.fin} />
+      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="glass-card rounded-[20px] p-5">
+          <dt className="text-xs text-zinc-400">Cost to client</dt>
+          <dd className="kpi-number mt-2 text-2xl font-semibold tabular-nums text-zinc-100">{inr(ov.fin.cost_to_client)}</dd>
+        </div>
+        <div className="glass-card rounded-[20px] p-5">
+          <dt className="text-xs text-zinc-400">Cost to agency</dt>
+          <dd className="kpi-number mt-2 text-2xl font-semibold tabular-nums text-zinc-100">{ov.fin.cost_to_agency ? inr(ov.fin.cost_to_agency) : "NOT ENTERED"}</dd>
+        </div>
+        <div className="glass-card rounded-[20px] p-5">
+          <dt className="text-xs text-zinc-400">Cumulative views</dt>
+          <dd className="kpi-number mt-2 text-2xl font-semibold tabular-nums text-zinc-100">{totalViews > 0 ? compact(totalViews) : "–"}</dd>
+        </div>
+        <div className="glass-card rounded-[20px] p-5">
+          <dt className="text-xs text-zinc-400">Cumulative likes</dt>
+          <dd className="kpi-number mt-2 text-2xl font-semibold tabular-nums text-zinc-100">{totalLikes > 0 ? compact(totalLikes) : "–"}</dd>
+        </div>
+      </dl>
 
       {/* Row 5: Full-width horizontal stage breakdown */}
       <div className="glass-card rounded-[20px] p-6">
@@ -147,8 +178,8 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
                       <th className="px-3 py-2.5 font-medium">Stage</th>
                       <th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">Cost to client</th>
                       <th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">Cost to agency</th>
-                      <th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">Profit</th>
-                      <th className="whitespace-nowrap px-4 py-2.5 text-right font-medium">Profit %</th>
+                      <th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">Views</th>
+                      <th className="whitespace-nowrap px-4 py-2.5 text-right font-medium">Likes</th>
                     </tr>
                   </thead>
                   <tbody>

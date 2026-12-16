@@ -83,6 +83,7 @@ export function ImportWizard({
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
+  const [importMode, setImportMode] = useState<"campaign" | "influencers">("campaign");
   const [method, setMethod] = useState<ImportSourceType>("csv");
 
   // Step 1 state
@@ -798,8 +799,8 @@ export function ImportWizard({
       {/* Page Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight text-[#18191c]">Import Influencers</h1>
-          <p className="mt-1 text-sm text-[#6b7280]">Upload, validate and organise your influencer database in minutes.</p>
+          <h1 className="text-3xl font-semibold tracking-tight text-[#18191c]">Import Campaign</h1>
+          <p className="mt-1 text-sm text-[#6b7280]">Upload a campaign sheet to create a campaign, link influencers, and map deal financials.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <a href="/api/imports/template?format=csv" className={btnSecondary}>
@@ -1190,7 +1191,12 @@ export function ImportWizard({
          ───────────────────────────────────────────────────────── */}
       {step === 2 && parseData && (
         <div className="space-y-4">
-          <Card title="Step 2 · Worksheet, Header Row & Import Defaults">
+          <details className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4">
+            <summary className="cursor-pointer select-none text-sm font-medium text-zinc-200">
+              Advanced Settings (Worksheet, Header Row, Country, Currency &amp; Templates)
+            </summary>
+            <div className="mt-4">
+              <Card title="Worksheet, Header Row & Import Defaults">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {parseData.parsed.sheetNames.length > 1 && (
                 <Field label="Excel Worksheet">
@@ -1289,6 +1295,8 @@ export function ImportWizard({
               </div>
             </div>
           </Card>
+            </div>
+          </details>
 
           <Card
             title={`Column Mapping (${activeMappingCount} of ${parseData.parsed.headers.length} columns mapped · ${parseData.parsed.rows.length} rows)`}
@@ -1357,11 +1365,17 @@ export function ImportWizard({
                         <td className="p-2">
                           <select
                             value={currentTarget ?? ""}
-                            onChange={(e) => updateColumnMapping(header, (e.target.value || null) as ThunderFieldKey | "__custom__" | null)}
+                            onChange={(e) => updateColumnMapping(header, (e.target.value || null) as ColumnMappingRecord[string])}
                             className={inputCls}
                           >
                             <option value="">Ignore column</option>
                             <option value="__custom__">Save as Custom Field</option>
+                            <optgroup label="Campaign Deal">
+                              <option value="__deal_client_price__">Client Price (Deal)</option>
+                              <option value="__deal_payout__">Payout (Deal)</option>
+                              <option value="__deal_product__">Product (Deal)</option>
+                              <option value="__deal_payment_status__">Payment Status (Deal)</option>
+                            </optgroup>
                             {FIELD_GROUPS.map((group) => (
                               <optgroup key={group} label={group}>
                                 {THUNDER_FIELDS.filter((f) => f.group === group).map((f) => {

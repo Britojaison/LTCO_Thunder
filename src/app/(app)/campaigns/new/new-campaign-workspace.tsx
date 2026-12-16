@@ -241,7 +241,7 @@ export function NewCampaignWorkspace({
               : "text-slate-700 hover:bg-slate-100"
           }`}
         >
-          Import Influencers (Excel / CSV)
+          Import Campaign (Excel / CSV)
         </button>
       </div>
 

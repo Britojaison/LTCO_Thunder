@@ -160,26 +160,44 @@ export async function POST(request: NextRequest) {
         }
 
         const alreadyInCampaign = new Set((existingDeals ?? []).map((d) => d.influencer_id as string));
-        const rowByInfluencer = new Map<string, (typeof activeRows)[number]>();
+        const rowsByInfluencer = new Map<string, (typeof activeRows)>();
         for (const r of activeRows) {
           const infId = r.influencer_id as string;
-          if (!alreadyInCampaign.has(infId) && !rowByInfluencer.has(infId)) {
-            rowByInfluencer.set(infId, r);
+          if (!alreadyInCampaign.has(infId)) {
+            const list = rowsByInfluencer.get(infId) ?? [];
+            list.push(r);
+            rowsByInfluencer.set(infId, list);
           }
         }
 
-        if (rowByInfluencer.size > 0) {
+        const getMappedRaw = (raw: Record<string, string> | undefined, target: string) => {
+          if (!raw) return null;
+          for (const [col, mappedTarget] of Object.entries(body.mapping ?? {})) {
+            if (mappedTarget === target && typeof raw[col] === "string" && raw[col].trim()) {
+              return raw[col].trim();
+            }
+          }
+          return null;
+        };
+
+        if (rowsByInfluencer.size > 0) {
           const stages = await listStages(db, workspace.id);
           const stageId = (stages.find((s) => s.name.toLowerCase() === "shortlisted") ?? stages[0])?.id;
 
-          const dealRows = [...rowByInfluencer.entries()].map(([influencer_id, r]) => {
+          const dealRows = [...rowsByInfluencer.entries()].map(([influencer_id, rows]) => {
+            const r = rows[0];
             const raw = (r.raw_data as Record<string, string> | null) ?? undefined;
-            const norm = (r.normalized_data as { rate_currency?: string | null; rate_reel?: number | null; rate_collab?: number | null; rate_carousel?: number | null; rate_story?: number | null } | null) ?? {};
+            const norm = (r.normalized_data as {
+              rate_currency?: string | null; rate_reel?: number | null; rate_collab?: number | null;
+              rate_carousel?: number | null; rate_story?: number | null; sample_posts?: string[];
+              avg_reel_views?: number | null; avg_likes?: number | null; avg_comments?: number | null;
+              custom_fields?: Record<string, unknown>;
+            } | null) ?? {};
             const currency = norm.rate_currency ?? null;
-            const rawClientPrice = extractRawField(raw, /^(client[_\s]?price|cost[_\s]?to[_\s]?client|client[_\s]?fee|client[_\s]?budget|budget)$/i);
-            const rawPayout = extractRawField(raw, /^(payout|creator[_\s]?fee|creator[_\s]?payout|reel[_\s]?rate|cost|fee)$/i);
-            const rawPaymentStatus = extractRawField(raw, /^payment[_\s]?status$/i);
-            const rawProduct = extractRawField(raw, /^product$/i);
+            const rawClientPrice = getMappedRaw(raw, "__deal_client_price__") ?? extractRawField(raw, /^(client[_\s]?price|cost[_\s]?to[_\s]?client|client[_\s]?fee|client[_\s]?budget|budget)$/i);
+            const rawPayout = getMappedRaw(raw, "__deal_payout__") ?? extractRawField(raw, /^(payout|creator[_\s]?fee|creator[_\s]?payout|reel[_\s]?rate|cost|fee)$/i);
+            const rawPaymentStatus = getMappedRaw(raw, "__deal_payment_status__") ?? extractRawField(raw, /^payment[_\s]?status$/i);
+            const rawProduct = getMappedRaw(raw, "__deal_product__") ?? extractRawField(raw, /^product$/i);
 
             const clientPrice = rawClientPrice ? normalizePrice(rawClientPrice, currency).amount : null;
             const payout = rawPayout
@@ -201,11 +219,73 @@ export async function POST(request: NextRequest) {
             };
           });
 
+          const insertedDeals: { id: string; influencer_id: string }[] = [];
           for (let i = 0; i < dealRows.length; i += 200) {
-            const { error: dealInsertErr } = await db.from("deals_thunder").insert(dealRows.slice(i, i + 200));
+            const { data: createdDeals, error: dealInsertErr } = await db
+              .from("deals_thunder")
+              .insert(dealRows.slice(i, i + 200))
+              .select("id, influencer_id");
             fromDb(dealInsertErr, "Linking creators to campaign");
+            if (createdDeals) insertedDeals.push(...(createdDeals as { id: string; influencer_id: string }[]));
           }
           linkedCount = dealRows.length;
+
+          const dealIdByInfluencer = new Map(insertedDeals.map((d) => [d.influencer_id, d.id]));
+          const postRows: { workspace_id: string; deal_id: string; url: string; format: string; created_by: string }[] = [];
+          const metricsByPostKey = new Map<string, { views: number | null; likes: number | null; comments: number | null; shares: number | null; saves: number | null; reposts: number | null }>();
+
+          for (const [influencer_id, rows] of rowsByInfluencer.entries()) {
+            const dealId = dealIdByInfluencer.get(influencer_id);
+            if (!dealId) continue;
+            for (const row of rows) {
+              const n = (row.normalized_data as { sample_posts?: string[]; avg_reel_views?: number | null; avg_likes?: number | null; avg_comments?: number | null; custom_fields?: Record<string, unknown> } | null) ?? {};
+              for (const url of n.sample_posts ?? []) {
+                const key = `${dealId}::${url}`;
+                if (metricsByPostKey.has(key)) continue;
+                const format = url.includes("/reel/") ? "reel" : "post";
+                postRows.push({ workspace_id: workspace.id, deal_id: dealId, url, format, created_by: user.id });
+                metricsByPostKey.set(key, {
+                  views: n.avg_reel_views ?? null,
+                  likes: n.avg_likes ?? null,
+                  comments: n.avg_comments ?? null,
+                  shares: typeof n.custom_fields?.avg_shares === "number" ? n.custom_fields.avg_shares : null,
+                  saves: typeof n.custom_fields?.avg_saves === "number" ? n.custom_fields.avg_saves : null,
+                  reposts: typeof n.custom_fields?.avg_reposts === "number" ? n.custom_fields.avg_reposts : null,
+                });
+              }
+            }
+          }
+
+          if (postRows.length > 0) {
+            const insertedPosts: { id: string; deal_id: string; url: string }[] = [];
+            for (let i = 0; i < postRows.length; i += 200) {
+              const { data: createdPosts, error: postErr } = await db
+                .from("posts_thunder")
+                .insert(postRows.slice(i, i + 200))
+                .select("id, deal_id, url");
+              fromDb(postErr, "Saving campaign posts");
+              if (createdPosts) insertedPosts.push(...(createdPosts as { id: string; deal_id: string; url: string }[]));
+            }
+
+            const metricRows = insertedPosts
+              .map((p) => {
+                const m = metricsByPostKey.get(`${p.deal_id}::${p.url}`);
+                if (!m || Object.values(m).every((v) => v === null)) return null;
+                return {
+                  workspace_id: workspace.id,
+                  post_id: p.id,
+                  snapshot_point: "adhoc",
+                  ...m,
+                  created_by: user.id,
+                };
+              })
+              .filter(Boolean);
+
+            for (let i = 0; i < metricRows.length; i += 200) {
+              const { error: metricErr } = await db.from("metric_snapshots_thunder").insert(metricRows.slice(i, i + 200));
+              fromDb(metricErr, "Saving post metrics");
+            }
+          }
         }
       }
 
