@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Db } from "@/lib/supabase/server";
-import { ServiceError, fromDb } from "./errors";
+import { CAMPAIGN_CARD_COLOR_KEYS, type CampaignCardColorKey } from "@/lib/campaign-colors";
+import { ServiceError, fromDb, isMissingColumn } from "./errors";
 import { createInfluencer, findByHandle, normalizeHandle } from "./influencers";
 import { listStages } from "./deals";
 import { memberDirectory, personLabel } from "./team";
@@ -31,6 +32,10 @@ export const campaignInput = z
     start_date: optDate,
     end_date: optDate,
     status: z.enum(CAMPAIGN_STATUSES).default("planning"),
+    card_color: z
+      .preprocess((v) => (v === "" || v === undefined || v === "auto" ? null : v), z.enum(CAMPAIGN_CARD_COLOR_KEYS).nullable())
+      .optional()
+      .default(null),
     poc_id: z.preprocess((v) => (v === "" || v === undefined ? null : v), z.uuid("Choose a POC").nullable()),
     deliv_reel: z.coerce.number().int().min(0).max(1000).default(0),
     deliv_story: z.coerce.number().int().min(0).max(1000).default(0),
@@ -66,26 +71,40 @@ export type Member = { full_name: string | null; email: string };
 export const memberName = (m: Member | null | undefined) => (m ? m.full_name || m.email.split("@")[0] : null);
 
 export async function listCampaigns(db: Db, workspaceId: string, opts: { status?: string; brandId?: string; pocId?: string } = {}) {
-  let q = db.from("campaigns_thunder")
-    .select("id, name, status, start_date, end_date, brand_id, poc_id, brand:brands_thunder(name, logo_path), poc:workspace_members_thunder(full_name, email)")
-    .eq("workspace_id", workspaceId).is("deleted_at", null)
-    .order("start_date", { ascending: false, nullsFirst: true }).order("created_at", { ascending: false });
-  if (opts.status && (CAMPAIGN_STATUSES as readonly string[]).includes(opts.status)) q = q.eq("status", opts.status);
-  else if (opts.status !== "all") q = q.neq("status", "archived");
-  if (opts.brandId && z.uuid().safeParse(opts.brandId).success) q = q.eq("brand_id", opts.brandId);
-  if (opts.pocId === "none") q = q.is("poc_id", null);
-  else if (opts.pocId && z.uuid().safeParse(opts.pocId).success) q = q.eq("poc_id", opts.pocId);
-  const { data, error } = await q;
+  const buildQuery = (withCardColor: boolean) => {
+    const cols = withCardColor
+      ? "id, name, status, card_color, start_date, end_date, brand_id, poc_id, brand:brands_thunder(name, logo_path), poc:workspace_members_thunder(full_name, email)"
+      : "id, name, status, start_date, end_date, brand_id, poc_id, brand:brands_thunder(name, logo_path), poc:workspace_members_thunder(full_name, email)";
+    let q = db.from("campaigns_thunder")
+      .select(cols)
+      .eq("workspace_id", workspaceId).is("deleted_at", null)
+      .order("start_date", { ascending: false, nullsFirst: true }).order("created_at", { ascending: false });
+    if (opts.status && (CAMPAIGN_STATUSES as readonly string[]).includes(opts.status)) q = q.eq("status", opts.status);
+    else if (opts.status !== "all") q = q.neq("status", "archived");
+    if (opts.brandId && z.uuid().safeParse(opts.brandId).success) q = q.eq("brand_id", opts.brandId);
+    if (opts.pocId === "none") q = q.is("poc_id", null);
+    else if (opts.pocId && z.uuid().safeParse(opts.pocId).success) q = q.eq("poc_id", opts.pocId);
+    return q;
+  };
+
+  let { data, error } = await buildQuery(true);
+  if (isMissingColumn(error, "card_color")) {
+    const fallback = await buildQuery(false);
+    data = fallback.data;
+    error = fallback.error;
+  }
   fromDb(error, "Loading campaigns");
-  const fin = await financialsFor(db, workspaceId, (data ?? []).map((c) => c.id));
-  return (data ?? []).map((c) => ({
+  const rows = (data ?? []) as unknown as Record<string, unknown>[];
+  const fin = await financialsFor(db, workspaceId, rows.map((c) => c.id as string));
+  return rows.map((c) => ({
     id: c.id as string, name: c.name as string, status: c.status as CampaignStatus,
+    card_color: (c.card_color as CampaignCardColorKey | null | undefined) ?? null,
     start_date: c.start_date as string | null, end_date: c.end_date as string | null, brand_id: c.brand_id as string,
     brand: one(c.brand as { name: string } | { name: string }[])?.name ?? "",
     brand_logo: one(c.brand as unknown as { logo_path: string | null } | { logo_path: string | null }[])?.logo_path ?? null,
     poc_id: c.poc_id as string | null,
     poc: memberName(one(c.poc as unknown as Member | Member[])),
-    fin: fin.get(c.id) ?? EMPTY_FIN,
+    fin: fin.get(c.id as string) ?? EMPTY_FIN,
   }));
 }
 
@@ -111,7 +130,9 @@ export async function getCampaign(db: Db, workspaceId: string, id: string) {
     id: data.id as string, brand_id: data.brand_id as string, name: data.name as string,
     brief: data.brief as string | null, objective: data.objective as string | null,
     start_date: data.start_date as string | null, end_date: data.end_date as string | null,
-    status: data.status as CampaignStatus, deliverables,
+    status: data.status as CampaignStatus,
+    card_color: (data.card_color as CampaignCardColorKey | null | undefined) ?? null,
+    deliverables,
     poc_id: data.poc_id as string | null, poc: memberName(one(data.poc as unknown as Member | Member[])),
     created_by: data.created_by as string | null, created_at: data.created_at as string,
     brand: one(data.brand as unknown as { id: string; name: string; logo_path: string | null; competitor_brands: string[] }),
@@ -151,8 +172,16 @@ export async function campaignOverview(db: Db, workspaceId: string, id: string) 
 
 export async function createCampaign(db: Db, workspaceId: string, userId: string, input: unknown) {
   const values = parse(input);
-  const { data, error } = await db.from("campaigns_thunder")
+  let { data, error } = await db.from("campaigns_thunder")
     .insert({ ...values, poc_id: values.poc_id ?? userId, workspace_id: workspaceId, created_by: userId }).select("id").single();
+  if (isMissingColumn(error, "card_color")) {
+    const { card_color: _omit, ...rest } = values;
+    void _omit;
+    const retry = await db.from("campaigns_thunder")
+      .insert({ ...rest, poc_id: rest.poc_id ?? userId, workspace_id: workspaceId, created_by: userId }).select("id").single();
+    data = retry.data;
+    error = retry.error;
+  }
   if (error?.code === "23503") throw new ServiceError(/poc/.test(error.message) ? "The POC must be a member of your team." : "Choose a valid brand.", "validation");
   fromDb(error, "Saving campaign");
   const campaignId = data!.id as string;
@@ -162,7 +191,13 @@ export async function createCampaign(db: Db, workspaceId: string, userId: string
 
 export async function updateCampaign(db: Db, workspaceId: string, id: string, input: unknown) {
   const values = parse(input);
-  const { error } = await db.from("campaigns_thunder").update(values).eq("workspace_id", workspaceId).eq("id", id);
+  let { error } = await db.from("campaigns_thunder").update(values).eq("workspace_id", workspaceId).eq("id", id);
+  if (isMissingColumn(error, "card_color")) {
+    const { card_color: _omit, ...rest } = values;
+    void _omit;
+    const retry = await db.from("campaigns_thunder").update(rest).eq("workspace_id", workspaceId).eq("id", id);
+    error = retry.error;
+  }
   if (error?.code === "23503") throw new ServiceError(/poc/.test(error.message) ? "The POC must be a member of your team." : "Choose a valid brand.", "validation");
   fromDb(error, "Updating campaign");
 }
@@ -457,6 +492,48 @@ export async function pipelineMix(db: Db, workspaceId: string, ids: string[]) {
     else if (k?.in_reports) m.confirmed++;
     else m.working++;
     out.set(d.campaign_id, m);
+  }
+  return out;
+}
+
+export type CampaignInfluencerItem = {
+  id: string;
+  name: string;
+  handle: string | null;
+};
+
+/** Per campaign: distinct non-deleted influencers linked via active deals. */
+export async function campaignInfluencersMap(db: Db, workspaceId: string, ids: string[]) {
+  const out = new Map<string, CampaignInfluencerItem[]>();
+  if (!ids.length) return out;
+  const { data, error } = await db
+    .from("deals_thunder")
+    .select("campaign_id, influencer:influencers_thunder(id, name, handle, deleted_at)")
+    .eq("workspace_id", workspaceId)
+    .in("campaign_id", ids)
+    .is("deleted_at", null);
+  fromDb(error, "Loading campaign influencers");
+
+  const seenByCampaign = new Map<string, Set<string>>();
+  for (const row of (data ?? []) as Array<{
+    campaign_id: string;
+    influencer:
+      | { id: string; name: string; handle: string | null; deleted_at?: string | null }
+      | Array<{ id: string; name: string; handle: string | null; deleted_at?: string | null }>
+      | null;
+  }>) {
+    const inf = one(row.influencer);
+    if (!inf || inf.deleted_at) continue;
+    let seen = seenByCampaign.get(row.campaign_id);
+    if (!seen) {
+      seen = new Set();
+      seenByCampaign.set(row.campaign_id, seen);
+    }
+    if (seen.has(inf.id)) continue;
+    seen.add(inf.id);
+    const list = out.get(row.campaign_id) ?? [];
+    list.push({ id: inf.id, name: inf.name, handle: inf.handle });
+    out.set(row.campaign_id, list);
   }
   return out;
 }

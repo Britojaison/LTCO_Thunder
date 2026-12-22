@@ -5,7 +5,7 @@ import Link from "next/link";
 import plusIcon from "../../../../public/plus icon.png";
 import importIcon from "../../../../public/import icon.png";
 import { requireWorkspace } from "@/lib/auth";
-import { listCampaigns, pipelineMix, memberName } from "@/lib/services/campaigns";
+import { listCampaigns, pipelineMix, campaignInfluencersMap, memberName } from "@/lib/services/campaigns";
 import { buildLoginGreeting } from "@/lib/greeting";
 import { WelcomeGreeting } from "./welcome-greeting";
 import { listMembers } from "@/lib/services/team";
@@ -95,7 +95,11 @@ async function List({
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   const sectionOf = (c: (typeof records)[number]) => isCampaignAwaitingClosure(c.status, c.end_date, today) ? "pending_closure" : c.status;
   const campaigns = status === "live" || status === "pending_closure" ? records.filter((c) => sectionOf(c) === status) : records;
-  const mix = await pipelineMix(db, workspace.id, campaigns.map((c) => c.id)).catch(() => new Map());
+  const campaignIds = campaigns.map((c) => c.id);
+  const [mix, influencersByCampaign] = await Promise.all([
+    pipelineMix(db, workspace.id, campaignIds).catch(() => new Map()),
+    campaignInfluencersMap(db, workspace.id, campaignIds).catch(() => new Map()),
+  ]);
   const due = mine ? dueAll.filter((d) => d.owner_id === user.id) : dueAll;
   const dueBy = new Map<string, number>();
   for (const d of dueAll) dueBy.set(d.campaign_id, (dueBy.get(d.campaign_id) ?? 0) + 1);
@@ -123,7 +127,6 @@ async function List({
         <WelcomeGreeting
           displayName={greeting.displayName}
           initialHeading={greeting.heading}
-          initialEmoji={greeting.emoji}
         />
         <div data-gsap-enter className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
@@ -178,7 +181,8 @@ async function List({
                     return (
                       <CampaignCard key={c.id} c={c} today={today} colorIndex={colorIndex}
                         mix={mix.get(c.id) ?? { total: 0, working: 0, confirmed: 0, done: 0, dropped: 0 }}
-                        due={dueBy.get(c.id) ?? 0} />
+                        due={dueBy.get(c.id) ?? 0}
+                        influencers={influencersByCampaign.get(c.id)} />
                     );
                   })}
                 </div>

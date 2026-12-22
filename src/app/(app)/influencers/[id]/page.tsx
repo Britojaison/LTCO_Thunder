@@ -4,39 +4,47 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
 import { getInfluencer, influencerHistory, loadCreatorCardImages } from "@/lib/services/influencers";
+import { listWorkspaceReels } from "@/lib/services/reels";
 import { ServiceError } from "@/lib/services/errors";
 import { Badge, btnSecondary, Card, FitScore } from "@/components/ui";
 import { cap, compact, dateIN, inr, pct } from "@/lib/format";
 import { removePromoAction } from "../actions";
-import { AddPromoForm, BlacklistControl, CreatorPortraitControl, DeleteControl } from "./profile-actions";
+import { AddPromoForm, BlacklistControl, DeleteControl, DirectoryImageCardBody } from "./profile-actions";
+import { InfluencerReelsView } from "./influencer-reels-view";
 import { RefreshProfileButton } from "@/components/instagram";
 import { uniqueMediaUrls } from "@/lib/reel-links";
-import { CreatorImage } from "../creator-card";
 import "../directory.css";
 
 export const metadata = { title: "Influencer" };
 
-export default function InfluencerPage({ params }: PageProps<"/influencers/[id]">) {
+export default function InfluencerPage({ params, searchParams }: PageProps<"/influencers/[id]">) {
   return (
     <ThunderLoadingBoundary>
-      <Profile params={params} />
+      <Profile params={params} searchParams={searchParams} />
     </ThunderLoadingBoundary>
   );
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex justify-between gap-4 border-b border-zinc-100 py-1.5 text-sm last:border-0">
-      <span className="text-zinc-500">{label}</span>
-      <span className="text-right text-zinc-900">{children || "–"}</span>
+    <div className="flex justify-between gap-4 border-b border-zinc-800/60 py-2.5 text-sm last:border-0">
+      <span className="text-zinc-400">{label}</span>
+      <span className="text-right text-zinc-100">{children || "–"}</span>
     </div>
   );
 }
 
 const one = <T,>(v: T | T[] | null | undefined): T | undefined => (Array.isArray(v) ? v[0] : v ?? undefined);
 
-async function Profile({ params }: { params: PageProps<"/influencers/[id]">["params"] }) {
-  const { id } = await params;
+async function Profile({
+  params,
+  searchParams,
+}: {
+  params: PageProps<"/influencers/[id]">["params"];
+  searchParams: PageProps<"/influencers/[id]">["searchParams"];
+}) {
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  const activeTab = sp.tab === "reels" ? "reels" : "profile";
   const { db, workspace } = await requireWorkspace();
   const inf = await getInfluencer(db, workspace.id, id).catch((e) => {
     if (e instanceof ServiceError && e.code === "not_found") notFound();
@@ -44,9 +52,10 @@ async function Profile({ params }: { params: PageProps<"/influencers/[id]">["par
   });
   const deleted = Boolean(inf.deleted_at);
   const hasImageFields = !deleted && "portrait_path" in inf;
-  const [history, images] = await Promise.all([
+  const [history, images, reelsData] = await Promise.all([
     influencerHistory(db, workspace.id, id),
     hasImageFields ? loadCreatorCardImages(db, workspace.id, [id]).then((result) => result[id], () => undefined) : undefined,
+    listWorkspaceReels(db, workspace.id, { influencerId: id }).catch(() => ({ reels: [], brands: [], campaigns: [], influencers: [] })),
   ]);
   const ratings = [inf.rating_reliability, inf.rating_quality, inf.rating_ease];
   const samplePosts = uniqueMediaUrls((inf.sample_posts as string[] | null) ?? []);
@@ -81,39 +90,111 @@ async function Profile({ params }: { params: PageProps<"/influencers/[id]">["par
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card title="Audience">
-          <Row label="Followers">{compact(inf.followers)}</Row>
-          <Row label="Avg reel views">{compact(inf.avg_reel_views)}</Row>
-          <Row label="Engagement rate">{pct(inf.engagement_rate)}</Row>
-          <Row label="Followers updated">{dateIN(inf.followers_updated_at ?? inf.updated_at)}</Row>
-          {!deleted && <div className="pt-2"><RefreshProfileButton id={id} /></div>}
-        </Card>
+      {/* Sub-Navigation Tabs (Profile | Reels) */}
+      <nav aria-label="Influencer sections" className="flex flex-wrap items-center gap-6 border-b border-white/10">
+        <Link
+          href={`/influencers/${id}`}
+          aria-current={activeTab === "profile" ? "page" : undefined}
+          className={`-mb-px inline-flex items-center gap-1.5 border-b-2 pb-1.5 pt-2 text-sm transition ${
+            activeTab === "profile"
+              ? "border-zinc-100 font-normal text-zinc-100"
+              : "border-transparent text-zinc-400 hover:text-zinc-100"
+          }`}
+        >
+          Profile
+        </Link>
+        <Link
+          href={`/influencers/${id}?tab=reels`}
+          aria-current={activeTab === "reels" ? "page" : undefined}
+          className={`-mb-px inline-flex items-center gap-1.5 border-b-2 pb-1.5 pt-2 text-sm transition ${
+            activeTab === "reels"
+              ? "border-zinc-100 font-normal text-zinc-100"
+              : "border-transparent text-zinc-400 hover:text-zinc-100"
+          }`}
+        >
+          <span>Reels</span>
+          <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[11px] leading-none tabular-nums text-zinc-300">
+            {reelsData.reels.length}
+          </span>
+        </Link>
+      </nav>
+
+      {activeTab === "reels" ? (
+        <InfluencerReelsView reels={reelsData.reels} />
+      ) : (
+        <>
+          {/* Top Hero Grid: Portrait (4 cols) + Audience & Rates (8 cols) */}
+      <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12">
         {hasImageFields && (
-          <Card title="Directory image">
-            <div className="creator-cover mb-3 !aspect-[2/1] !min-h-24 rounded-lg">
-              <CreatorImage id={id} handle={inf.handle} images={images} name={inf.name} />
-            </div>
-            <CreatorPortraitControl id={id} hasPortrait={Boolean(inf.portrait_path)} />
-            {inf.handle && <p className="mt-2 text-xs text-stone-600">Use Update from Instagram to refresh the cover.</p>}
+          <Card title="Directory image" className="flex flex-col lg:col-span-4">
+            <DirectoryImageCardBody
+              id={id}
+              name={inf.name}
+              handle={inf.handle}
+              hasPortrait={Boolean(inf.portrait_path)}
+              images={images}
+            />
           </Card>
         )}
-        <Card title="Rates (latest paid)">
-          {(["reel", "story", "carousel", "collab"] as const).map((f) => {
-            const st = (inf.rate_stats ?? {})[f] as { latest: number; on: string; deals: number } | undefined;
-            const v = inf[`rate_${f}` as const];
-            return (
-              <Row key={f} label={f === "collab" ? "Collab post" : cap(f)}>
-                {st ? <>{inr(st.latest)} <span className="text-xs text-zinc-400">paid {dateIN(st.on)}</span></> : v !== null ? <>{inr(v)} <span className="text-xs text-zinc-400">quoted</span></> : "–"}
-              </Row>
-            );
-          })}
-          <Row label="Last payout">
-            {inf.rate_stats?.all ? <>{inr(inf.rate_stats.all.latest_payout)} <span className="text-xs text-zinc-400">{dateIN(inf.rate_stats.all.on)} · {inf.rate_stats.all.deals} deal{inf.rate_stats.all.deals > 1 ? "s" : ""}</span></> : "–"}
-          </Row>
-          <Row label="Open to barter">{inf.open_to_barter ? "Yes" : "No"}</Row>
-          <Row label="GST registered">{inf.gst_registered === null ? "Unknown" : inf.gst_registered ? "Yes" : "No"}</Row>
-        </Card>
+
+        <div className={`flex flex-col gap-5 ${hasImageFields ? "lg:col-span-8" : "lg:col-span-12"}`}>
+          <Card
+            title="Audience"
+            actions={!deleted ? <RefreshProfileButton id={id} /> : undefined}
+          >
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/50 px-3.5 py-3">
+                <div className="text-xs text-zinc-400">Followers</div>
+                <div className="mt-1 text-lg font-semibold tabular-nums text-zinc-100">{compact(inf.followers)}</div>
+              </div>
+              <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/50 px-3.5 py-3">
+                <div className="text-xs text-zinc-400">Avg reel views</div>
+                <div className="mt-1 text-lg font-semibold tabular-nums text-zinc-100">{compact(inf.avg_reel_views)}</div>
+              </div>
+              <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/50 px-3.5 py-3">
+                <div className="text-xs text-zinc-400">Engagement rate</div>
+                <div className="mt-1 text-lg font-semibold tabular-nums text-zinc-100">{pct(inf.engagement_rate)}</div>
+              </div>
+              <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/50 px-3.5 py-3">
+                <div className="text-xs text-zinc-400">Followers updated</div>
+                <div className="mt-1 text-sm font-medium text-zinc-200">{dateIN(inf.followers_updated_at ?? inf.updated_at)}</div>
+              </div>
+            </div>
+          </Card>
+
+          <Card title="Rates (latest paid)" className="flex-1">
+            <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
+              <div>
+                {(["reel", "story", "carousel", "collab"] as const).map((f) => {
+                  const st = (inf.rate_stats ?? {})[f] as { latest: number; on: string; deals: number } | undefined;
+                  const v = inf[`rate_${f}` as const];
+                  return (
+                    <Row key={f} label={f === "collab" ? "Collab post" : cap(f)}>
+                      {st ? (
+                        <>{inr(st.latest)} <span className="text-xs text-zinc-400">paid {dateIN(st.on)}</span></>
+                      ) : v !== null ? (
+                        <>{inr(v)} <span className="text-xs text-zinc-400">quoted</span></>
+                      ) : "–"}
+                    </Row>
+                  );
+                })}
+              </div>
+              <div>
+                <Row label="Last payout">
+                  {inf.rate_stats?.all ? (
+                    <>{inr(inf.rate_stats.all.latest_payout)} <span className="text-xs text-zinc-400">{dateIN(inf.rate_stats.all.on)} · {inf.rate_stats.all.deals} deal{inf.rate_stats.all.deals > 1 ? "s" : ""}</span></>
+                  ) : "–"}
+                </Row>
+                <Row label="Open to barter">{inf.open_to_barter ? "Yes" : "No"}</Row>
+                <Row label="GST registered">{inf.gst_registered === null ? "Unknown" : inf.gst_registered ? "Yes" : "No"}</Row>
+              </div>
+            </div>
+          </Card>
+        </div>
+      </div>
+
+      {/* Row 2: Balanced 3-Column Details */}
+      <div className="grid grid-cols-1 items-stretch gap-5 md:grid-cols-3">
         <Card title="Contact">
           <Row label="Location">{[inf.city, inf.state].filter(Boolean).join(", ")}</Row>
           <Row label="Phone">{inf.phone}</Row>
@@ -128,9 +209,9 @@ async function Profile({ params }: { params: PageProps<"/influencers/[id]">["par
           <Row label="On camera">{inf.on_camera === null ? "–" : inf.on_camera ? "Yes" : "No"}</Row>
           <Row label="Gender / age">{[cap(inf.gender), inf.age_group].filter(Boolean).join(" · ")}</Row>
           {samplePosts.length > 0 && (
-            <ul className="mt-2 space-y-1 text-sm">
+            <ul className="mt-2.5 space-y-1 text-xs">
               {samplePosts.map((u) => (
-                <li key={u}><a href={u} target="_blank" rel="noreferrer" className="break-all text-zinc-600 hover:underline">{u}</a></li>
+                <li key={u}><a href={u} target="_blank" rel="noreferrer" className="break-all text-zinc-400 hover:text-zinc-200 hover:underline">{u}</a></li>
               ))}
             </ul>
           )}
@@ -139,37 +220,41 @@ async function Profile({ params }: { params: PageProps<"/influencers/[id]">["par
           <Row label="Reliability">{ratings[0] ? `${ratings[0]} / 5` : ""}</Row>
           <Row label="Content quality">{ratings[1] ? `${ratings[1]} / 5` : ""}</Row>
           <Row label="Ease of working">{ratings[2] ? `${ratings[2]} / 5` : ""}</Row>
-          {inf.negotiation_notes && <p className="mt-2 whitespace-pre-line text-sm text-zinc-600">{inf.negotiation_notes}</p>}
+          {inf.negotiation_notes && <p className="mt-2.5 whitespace-pre-line text-sm text-zinc-300">{inf.negotiation_notes}</p>}
         </Card>
-        <Card title="Rate history">
+      </div>
+
+      {/* Row 3: Rate History + Campaign History side-by-side */}
+      <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12">
+        <Card title="Rate history" className="lg:col-span-4">
           {history.rates.length === 0 ? <p className="text-sm text-zinc-400">Filled automatically from agreed deals.</p> : (
             history.rates.map((r) => <Row key={r.id} label={`${cap(r.format)} · ${dateIN(r.effective_date)}`}>{inr(r.amount)}</Row>)
           )}
         </Card>
-      </div>
 
-      <Card title="Campaign history">
-        {history.deals.length === 0 ? <p className="text-sm text-zinc-400">Not in any campaign yet.</p> : (
-          <table className="w-full text-sm">
-            <thead className="text-left text-xs text-zinc-500">
-              <tr><th className="py-1">Campaign</th><th>Stage</th><th>Posting date</th><th className="text-right">Payout</th></tr>
-            </thead>
-            <tbody>
-              {history.deals.map((d) => {
-                const c = one(d.campaign as unknown as { id: string; name: string; brand: { name: string } | { name: string }[] });
-                return (
-                  <tr key={d.id} className="border-t border-zinc-100">
-                    <td className="py-1.5">{one(c?.brand)?.name ? `${one(c?.brand)?.name} · ` : ""}{c?.name}</td>
-                    <td>{one(d.stage as unknown as { name: string })?.name ?? "–"}</td>
-                    <td>{dateIN(d.posting_date)}</td>
-                    <td className="text-right">{inr(d.payout)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </Card>
+        <Card title="Campaign history" className="lg:col-span-8">
+          {history.deals.length === 0 ? <p className="text-sm text-zinc-400">Not in any campaign yet.</p> : (
+            <table className="w-full text-sm">
+              <thead className="border-b border-zinc-800/80 text-left text-xs text-zinc-400">
+                <tr><th className="py-2">Campaign</th><th>Stage</th><th>Posting date</th><th className="text-right">Payout</th></tr>
+              </thead>
+              <tbody>
+                {history.deals.map((d) => {
+                  const c = one(d.campaign as unknown as { id: string; name: string; brand: { name: string } | { name: string }[] });
+                  return (
+                    <tr key={d.id} className="border-t border-zinc-800/60 first:border-t-0">
+                      <td className="py-2.5 text-zinc-100">{one(c?.brand)?.name ? `${one(c?.brand)?.name} · ` : ""}{c?.name}</td>
+                      <td className="text-zinc-300">{one(d.stage as unknown as { name: string })?.name ?? "–"}</td>
+                      <td className="text-zinc-400">{dateIN(d.posting_date)}</td>
+                      <td className="text-right tabular-nums text-zinc-100">{inr(d.payout)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      </div>
 
       <Card title="Competitor brands promoted">
         {history.promos.length === 0 && <p className="text-sm text-zinc-400">None recorded. These feed the “no competitor promotion” search filter.</p>}
@@ -189,6 +274,8 @@ async function Profile({ params }: { params: PageProps<"/influencers/[id]">["par
         </ul>
         {!deleted && <AddPromoForm influencerId={id} />}
       </Card>
+        </>
+      )}
     </section>
   );
 }

@@ -94,7 +94,7 @@ export function CreatorSearchBar({
   };
 
   return (
-    <div ref={boxRef} className="relative min-w-0 flex-[1_1_15rem]">
+    <div ref={boxRef} className="relative w-full min-w-0 sm:w-96 sm:max-w-[420px]">
       <Form
         action="/influencers"
         role="search"

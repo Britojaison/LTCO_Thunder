@@ -8,10 +8,11 @@ import { signedUrls } from "@/lib/services/storage";
 import { ServiceError } from "@/lib/services/errors";
 import { btnPrimary, btnSecondary, Card, pillControlCls, pillSelectCls } from "@/components/ui";
 import { MoneyCards } from "@/components/money";
-import { cap, compact, dateIN, dateTimeIN, inr } from "@/lib/format";
+import { cap, dateIN, dateTimeIN } from "@/lib/format";
 import { CampaignTabs } from "../campaign-tabs";
 import { brandProducts } from "@/lib/services/deals";
 import { QuickAdd } from "../quick-add";
+import { CampaignInfluencersTable } from "./campaign-influencers-table";
 import { setPocAction, setStatusAction } from "../actions";
 import { AutoSubmitSelect, SelectChevron } from "./auto-submit-select";
 
@@ -132,53 +133,13 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <Card title="Influencers" className="lg:col-span-2">
+        <Card title={`Influencers (${ov.deals.length})`} className="lg:col-span-2">
           {ov.deals.length === 0 ? (
             <p className="text-sm text-zinc-400">
               No influencers yet. <Link href={`/campaigns/${id}/add`} className="text-[#FA7929] underline">Add influencers from your databank</Link>, or use the full <Link href={findHref} className="text-[#FA7929] underline">influencer search</Link>.
             </p>
           ) : (
-            <div className="space-y-3">
-              <div className="overflow-x-auto rounded-xl border border-white/10">
-                <table className="w-full text-sm">
-                  <thead className="border-b border-white/10 bg-white/[0.04] text-left text-xs text-zinc-400">
-                    <tr>
-                      <th className="px-4 py-2.5 font-medium">Influencer</th>
-                      <th className="px-3 py-2.5 font-medium">Stage</th>
-                      <th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">Cost to client</th>
-                      <th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">Cost to agency</th>
-                      <th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">Profit</th>
-                      <th className="whitespace-nowrap px-4 py-2.5 text-right font-medium">Profit %</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {ov.deals.map((d) => (
-                      <tr key={d.id} className={`border-t border-white/10 first:border-t-0 ${d.dropped ? "text-zinc-500 line-through" : "text-zinc-200"}`}>
-                        <td className="px-4 py-2.5">
-                          <Link href={`/campaigns/${id}/deals/${d.id}`} className="font-medium text-[#FA7929] underline decoration-[#FA7929]/40 underline-offset-2 hover:decoration-[#FA7929]">{d.influencer?.name ?? "–"}</Link>
-                          <span className="ml-1.5 text-xs text-zinc-400">{d.influencer ? `@${d.influencer.handle} · ${compact(d.influencer.followers)}` : ""}</span>
-                          {d.product && <span className="ml-1.5 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[11px] text-zinc-200">{d.product}</span>}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-zinc-300">{d.stage}</td>
-                        {d.client_price === null && d.payout === null ? (
-                          <td colSpan={2} className="whitespace-nowrap px-3 py-2.5 text-right">
-                            <Link href={`/campaigns/${id}/deals/${d.id}`} className="text-xs font-medium text-[#FA7929] hover:underline">Set price →</Link>
-                          </td>
-                        ) : (
-                          <>
-                            <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{inr(d.client_price)}</td>
-                            <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{inr(d.payout)}</td>
-                          </>
-                        )}
-                        <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{inr(d.margin)}</td>
-                        <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums">{d.margin_pct === null ? "–" : `${d.margin_pct}%`}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p className="text-xs text-zinc-500">Click an influencer’s name to open their deal: price, payout, contract, contact log and payment. Use the Pipeline tab to move them through stages.</p>
-            </div>
+            <CampaignInfluencersTable campaignId={id} deals={ov.deals} />
           )}
         </Card>
         <Card title="Details">

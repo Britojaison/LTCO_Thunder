@@ -43,15 +43,47 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const { db, workspace } = auth;
   const skipStored = new URL(request.url).searchParams.get("stale") === "1";
 
-  const { data, error } = await db
-    .from("influencers_thunder")
-    .select("id, handle, instagram_cover_url")
-    .eq("workspace_id", workspace.id)
-    .eq("id", id)
-    .is("deleted_at", null)
-    .maybeSingle();
+  const load = (fields: string) =>
+    db
+      .from("influencers_thunder")
+      .select(fields)
+      .eq("workspace_id", workspace.id)
+      .eq("id", id)
+      .is("deleted_at", null)
+      .maybeSingle();
 
-  if (isMissingColumn(error, "instagram_cover_url") || error || !data?.handle) {
+  const withPortrait = await load("id, handle, portrait_path, instagram_cover_url");
+  const missingPortrait = isMissingColumn(withPortrait.error, "portrait_path");
+  const { data, error } = missingPortrait
+    ? await load("id, handle, instagram_cover_url")
+    : withPortrait;
+
+  if (isMissingColumn(error, "instagram_cover_url") || error || !data) {
+    return notFoundResponse();
+  }
+
+  const row = data as {
+    id: string;
+    handle?: string | null;
+    portrait_path?: string | null;
+    instagram_cover_url?: string | null;
+  };
+
+  const prefix = `${workspace.id}/influencers/${id}/`;
+  const portraitPath =
+    typeof row.portrait_path === "string" &&
+    row.portrait_path.startsWith(prefix) &&
+    /^[a-z0-9-]+\.(?:jpg|png|webp)$/.test(row.portrait_path.slice(prefix.length))
+      ? row.portrait_path
+      : null;
+  if (portraitPath) {
+    const { data: portraitBlob } = await db.storage.from(BUCKET).download(portraitPath);
+    if (portraitBlob && portraitBlob.size > 0) {
+      return imageResponse(portraitBlob, portraitBlob.type || "image/jpeg");
+    }
+  }
+
+  if (!row.handle) {
     return notFoundResponse();
   }
 
@@ -65,7 +97,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (existing) return existing;
 
   if (!skipStored) {
-    const storedUrl = instagramImageUrl(data.instagram_cover_url);
+    const storedUrl = instagramImageUrl(row.instagram_cover_url);
     if (storedUrl && !isMetaImageExpired(storedUrl)) {
       const cached = await cacheInstagramCoverImage(db, workspace.id, id, storedUrl);
       if (cached) return imageResponse(cached.buffer, cached.contentType);

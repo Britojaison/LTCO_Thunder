@@ -1,20 +1,15 @@
 import Link from "next/link";
-import { RimGlassOverlays, rimGlassSurfaceStyle, type RimPalette } from "@/components/rim-glass";
+import { RimGlassOverlays, rimGlassSurfaceStyle } from "@/components/rim-glass";
 import TiltCard from "@/components/TiltCard";
-import type { listCampaigns, PipelineMix } from "@/lib/services/campaigns";
+import { resolveCampaignPalette } from "@/lib/campaign-colors";
+import type { CampaignInfluencerItem, listCampaigns, PipelineMix } from "@/lib/services/campaigns";
+import { CampaignInfluencersPreview } from "./campaign-influencers-preview";
 import { isCampaignAwaitingClosure } from "./status-badge";
 import { dateIN, inr } from "@/lib/format";
 
 type Row = Awaited<ReturnType<typeof listCampaigns>>[number];
 
 const STATUS_LABELS = { planning: "Planning", live: "Live", completed: "Completed", archived: "Archived" } as const;
-const CARD_PALETTES: readonly RimPalette[] = [
-  { deep: "#071315", mid: "#0C292C", main: "#B8F6EC", secondary: "#9AC2BE", accent: "#6EE7D8", glow: "#2DD4BF", rim: "#99F6E4" }, // Aqua teal
-  { deep: "#070E18", mid: "#0E223B", main: "#BFDCFF", secondary: "#9CB4CF", accent: "#7DC4FF", glow: "#38BDF8", rim: "#BAE6FD" }, // Sky blue
-  { deep: "#0B0816", mid: "#1C1338", main: "#D4C4FF", secondary: "#ABA0C9", accent: "#B49AFF", glow: "#8B5CF6", rim: "#DDD6FE" }, // Violet purple
-  { deep: "#130A08", mid: "#2C1610", main: "#FFD6C2", secondary: "#C8A79B", accent: "#F59E6C", glow: "#FB7138", rim: "#FED7AA" }, // Coral
-  { deep: "#130F07", mid: "#2B210E", main: "#FDE7B2", secondary: "#C5B692", accent: "#E7BE64", glow: "#F59E0B", rim: "#FEF08A" }, // Amber
-];
 const initials = (name: string | null) => (name ?? "?").split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("");
 const DAY = 864e5;
 
@@ -61,10 +56,10 @@ function MixBar({ m, mainColor, secondaryColor }: { m: PipelineMix; mainColor: s
   );
 }
 
-export function CampaignCard({ c, mix, due, today, colorIndex = 0 }: {
-  c: Row; mix: PipelineMix; due: number; today: string; colorIndex?: number;
+export function CampaignCard({ c, mix, due, today, colorIndex = 0, influencers }: {
+  c: Row; mix: PipelineMix; due: number; today: string; colorIndex?: number; influencers?: CampaignInfluencerItem[];
 }) {
-  const palette = CARD_PALETTES[((colorIndex % CARD_PALETTES.length) + CARD_PALETTES.length) % CARD_PALETTES.length]!;
+  const palette = resolveCampaignPalette(c.card_color, colorIndex);
   const tl = c.status === "live" || c.status === "planning" ? timeline(c.start_date, c.end_date, today) : null;
   const ended = isCampaignAwaitingClosure(c.status, c.end_date, today);
   const statusText = ended ? "Ended" : STATUS_LABELS[c.status] ?? c.status;
@@ -111,6 +106,8 @@ export function CampaignCard({ c, mix, due, today, colorIndex = 0 }: {
             {due} snapshot{due > 1 ? "s" : ""} due
           </p>
         )}
+
+        <CampaignInfluencersPreview influencers={influencers} />
       </div>
 
       <footer style={{ borderTopColor: "rgba(255, 255, 255, 0.14)" }} className="relative z-10 flex items-center justify-between gap-3 border-t pt-3 text-xs">

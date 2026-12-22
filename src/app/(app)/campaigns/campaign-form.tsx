@@ -6,10 +6,11 @@ import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
 import type { FormState } from "./actions";
 import { btnPrimary, btnSecondary, Card, Field, inputCls } from "@/components/ui";
+import { CardColorPicker } from "./card-color-picker";
 
 type Initial = {
   brand_id?: string; name?: string; brief?: string | null; objective?: string | null;
-  start_date?: string | null; end_date?: string | null; status?: string; poc_id?: string | null;
+  start_date?: string | null; end_date?: string | null; status?: string; card_color?: string | null; poc_id?: string | null;
   deliverables?: { format: string; count: number }[];
 };
 
@@ -76,6 +77,9 @@ export function CampaignForm({ action, deleteAction, brands, members, initial = 
         </div>
         <div className="mt-3">
           <Field label="Brief" hint="Optional"><textarea name="brief" rows={5} defaultValue={s("brief")} className={inputCls} /></Field>
+        </div>
+        <div className="mt-4 border-t border-white/10 pt-4">
+          <CardColorPicker name="card_color" defaultValue={s("card_color") || null} />
         </div>
       </Card>
       <Card title="Deliverables required">

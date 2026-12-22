@@ -5,6 +5,15 @@ import type { AnalyzedImportRow, DuplicateStrategy, ImportAnalysisSummary } from
 
 export type ImportSourceType = "csv" | "excel" | "google_sheets" | "urls";
 
+export type ImportDestinationMode = "none" | "new" | "existing";
+
+export interface ImportCampaignOption {
+  id: string;
+  name: string;
+  brandName: string | null;
+  status: string;
+}
+
 export interface MappingTemplateItem {
   id: string;
   name: string;

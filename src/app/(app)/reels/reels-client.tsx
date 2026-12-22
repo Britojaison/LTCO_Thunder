@@ -1,0 +1,699 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useMemo, useState } from "react";
+import { compact, pct } from "@/lib/format";
+import {
+  classifyAndRankReels,
+  QUADRANT_META,
+  QUADRANT_ORDER,
+  type QuadrantSummary,
+  type RankedReel,
+  type ReelQuadrant,
+  type ReelSortKey,
+} from "@/lib/reels-ranking";
+import type { ReelsDirectoryData } from "@/lib/services/reels";
+
+function ReelThumbnail({
+  thumbnailUrl,
+  influencerId,
+  name,
+}: {
+  thumbnailUrl: string | null;
+  influencerId: string;
+  name: string;
+}) {
+  const [thumbFailed, setThumbFailed] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  const initials =
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => Array.from(part)[0] ?? "")
+      .join("")
+      .toUpperCase() || "?";
+
+  const src =
+    thumbnailUrl && !thumbFailed
+      ? thumbnailUrl
+      : !avatarFailed
+        ? `/api/influencers/${influencerId}/cover`
+        : null;
+
+  if (src) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={src}
+        alt=""
+        onError={() => {
+          if (thumbnailUrl && !thumbFailed) setThumbFailed(true);
+          else setAvatarFailed(true);
+        }}
+        className="h-11 w-9 shrink-0 rounded-lg border border-white/10 object-cover"
+      />
+    );
+  }
+
+  return (
+    <span
+      aria-hidden="true"
+      className="flex h-11 w-9 shrink-0 items-center justify-center rounded-lg border border-amber-500/25 bg-amber-500/15 text-xs font-semibold text-amber-300"
+    >
+      {initials}
+    </span>
+  );
+}
+
+function scoreBadgeCls(score: number): string {
+  if (score >= 75) return "border-emerald-500/35 bg-emerald-500/15 text-emerald-300";
+  if (score >= 50) return "border-amber-500/35 bg-amber-500/15 text-amber-300";
+  if (score >= 25) return "border-zinc-700 bg-zinc-800 text-zinc-200";
+  return "border-rose-500/35 bg-rose-500/15 text-rose-300";
+}
+
+function QuadrantScatterMatrix({
+  reels,
+  viewsThresholds,
+  likesThresholds,
+}: {
+  reels: RankedReel[];
+  viewsThresholds: { low: number | null; high: number | null };
+  likesThresholds: { low: number | null; high: number | null };
+}) {
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+
+  const plottable = reels.filter((r) => r.views !== null && r.likes !== null);
+  if (plottable.length === 0) {
+    return (
+      <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-6 text-center text-xs text-zinc-400">
+        No reels with both views and likes metrics in this selection to plot.
+      </div>
+    );
+  }
+
+  const width = 760;
+  const height = 270;
+  const padL = 56;
+  const padR = 24;
+  const padT = 20;
+  const padB = 38;
+  const innerW = width - padL - padR;
+  const innerH = height - padT - padB;
+
+  const maxViews = Math.max(1, ...plottable.map((r) => r.views ?? 0));
+  const maxLikes = Math.max(1, ...plottable.map((r) => r.likes ?? 0));
+
+  const xOf = (v: number) => padL + (v / maxViews) * innerW;
+  const yOf = (l: number) => padT + innerH - (l / maxLikes) * innerH;
+
+  const hovered = plottable.find((r) => r.id === hoveredId) ?? null;
+
+  return (
+    <div className="rounded-2xl border border-zinc-800/80 bg-[#111216]/90 p-4">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold text-zinc-100">Views vs. Likes Quadrant Matrix</h3>
+          <p className="text-xs text-zinc-400">
+            Showing {plottable.length} reel{plottable.length === 1 ? "" : "s"} · Hover a point for details
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 text-[11px] text-zinc-300">
+          {QUADRANT_ORDER.map((q) => (
+            <span key={q} className="inline-flex items-center gap-1.5">
+              <span className={`h-2 w-2 rounded-full ${QUADRANT_META[q].dotCls}`} />
+              {QUADRANT_META[q].label}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <div className="relative w-full overflow-hidden">
+        <svg viewBox={`0 0 ${width} ${height}`} className="h-64 w-full" role="img" aria-label="Reels views vs likes scatter plot">
+          {/* Axes */}
+          <line x1={padL} y1={padT + innerH} x2={padL + innerW} y2={padT + innerH} stroke="rgba(255,255,255,0.14)" />
+          <line x1={padL} y1={padT} x2={padL} y2={padT + innerH} stroke="rgba(255,255,255,0.14)" />
+
+          {/* Threshold lines */}
+          {viewsThresholds.high !== null && viewsThresholds.high > 0 && (
+            <line
+              x1={xOf(viewsThresholds.high)}
+              y1={padT}
+              x2={xOf(viewsThresholds.high)}
+              y2={padT + innerH}
+              stroke="rgba(255,255,255,0.16)"
+              strokeDasharray="4 4"
+            />
+          )}
+          {viewsThresholds.low !== null &&
+            viewsThresholds.low !== viewsThresholds.high &&
+            viewsThresholds.low > 0 && (
+              <line
+                x1={xOf(viewsThresholds.low)}
+                y1={padT}
+                x2={xOf(viewsThresholds.low)}
+                y2={padT + innerH}
+                stroke="rgba(255,255,255,0.12)"
+                strokeDasharray="4 4"
+              />
+            )}
+          {likesThresholds.high !== null && likesThresholds.high > 0 && (
+            <line
+              x1={padL}
+              y1={yOf(likesThresholds.high)}
+              x2={padL + innerW}
+              y2={yOf(likesThresholds.high)}
+              stroke="rgba(255,255,255,0.16)"
+              strokeDasharray="4 4"
+            />
+          )}
+          {likesThresholds.low !== null &&
+            likesThresholds.low !== likesThresholds.high &&
+            likesThresholds.low > 0 && (
+              <line
+                x1={padL}
+                y1={yOf(likesThresholds.low)}
+                x2={padL + innerW}
+                y2={yOf(likesThresholds.low)}
+                stroke="rgba(255,255,255,0.12)"
+                strokeDasharray="4 4"
+              />
+            )}
+
+          {/* Axis labels */}
+          <text x={padL + innerW / 2} y={height - 8} textAnchor="middle" fill="#a1a1aa" fontSize="11">
+            Views (max {compact(maxViews)})
+          </text>
+          <text
+            x={14}
+            y={padT + innerH / 2}
+            textAnchor="middle"
+            fill="#a1a1aa"
+            fontSize="11"
+            transform={`rotate(-90 14 ${padT + innerH / 2})`}
+          >
+            Likes (max {compact(maxLikes)})
+          </text>
+
+          {/* Points */}
+          {plottable.map((r) => {
+            const cx = xOf(r.views ?? 0);
+            const cy = yOf(r.likes ?? 0);
+            const isHovered = r.id === hoveredId;
+            return (
+              <circle
+                key={r.id}
+                cx={cx}
+                cy={cy}
+                r={isHovered ? 7 : 5}
+                fill={QUADRANT_META[r.quadrant].colorHex}
+                fillOpacity={isHovered ? 1 : 0.82}
+                stroke={isHovered ? "#ffffff" : "#111216"}
+                strokeWidth={isHovered ? 2 : 1.2}
+                className="cursor-pointer transition-all"
+                onMouseEnter={() => setHoveredId(r.id)}
+                onMouseLeave={() => setHoveredId(null)}
+              />
+            );
+          })}
+        </svg>
+
+        {hovered && (
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-xs text-zinc-200">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-zinc-100">
+                {hovered.handle ? `@${hovered.handle}` : hovered.influencerName}
+              </span>
+              <span className="text-zinc-400">· {hovered.campaignName}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 tabular-nums">
+              <span>Views: <strong>{compact(hovered.views)}</strong></span>
+              <span>Likes: <strong>{compact(hovered.likes)}</strong></span>
+              <span>Score: <strong>{hovered.score}</strong></span>
+              <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${QUADRANT_META[hovered.quadrant].badgeCls}`}>
+                {QUADRANT_META[hovered.quadrant].label}
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function QuadrantSummaryInfoPopover({
+  summaries,
+  activeQuadrant,
+  onSelectQuadrant,
+}: {
+  summaries: QuadrantSummary[];
+  activeQuadrant?: ReelQuadrant | "";
+  onSelectQuadrant?: (q: ReelQuadrant | null) => void;
+}) {
+  return (
+    <div className="group relative inline-flex items-center">
+      <button
+        type="button"
+        aria-label="Quadrant summary breakdown"
+        title="Quadrant summary breakdown"
+        className={`inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors ${
+          activeQuadrant
+            ? "bg-[#FA7929]/20 text-[#FDBA74]"
+            : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+        }`}
+      >
+        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 16v-4M12 8h.01" />
+        </svg>
+      </button>
+
+      <div className="pointer-events-none absolute right-0 top-full z-50 mt-2 w-[340px] rounded-xl border border-zinc-800 bg-zinc-950/95 p-3 opacity-0 shadow-2xl backdrop-blur-md transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 sm:w-[420px]">
+        <div className="mb-2 flex items-center justify-between px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+          <span>Quadrant Summary</span>
+          {activeQuadrant && onSelectQuadrant && (
+            <button
+              type="button"
+              onClick={() => onSelectQuadrant(null)}
+              className="text-[#FA7929] normal-case tracking-normal hover:underline"
+            >
+              Show all
+            </button>
+          )}
+        </div>
+        <div className="divide-y divide-zinc-800/70">
+          {summaries.map((s) => {
+            const active = activeQuadrant === s.quadrant;
+            const meta = QUADRANT_META[s.quadrant];
+            return (
+              <button
+                key={s.quadrant}
+                type="button"
+                onClick={() => onSelectQuadrant?.(active ? null : s.quadrant)}
+                className={`flex w-full items-center justify-between gap-3 rounded-lg px-2 py-2.5 text-left transition-colors ${
+                  active ? "bg-[#FA7929]/12" : "hover:bg-zinc-900/80"
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
+                    <span className={`h-2 w-2 shrink-0 rounded-full ${meta.dotCls}`} />
+                    <span>{s.label}</span>
+                  </div>
+                  <p className="mt-0.5 pl-4 text-[11px] text-zinc-400">{s.description}</p>
+                </div>
+                <div className="shrink-0 text-right tabular-nums">
+                  <span className="inline-flex rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] font-semibold text-zinc-200">
+                    {s.count}
+                  </span>
+                  <div className="mt-1 flex items-center gap-2 text-[11px] text-zinc-400">
+                    <span>Views: <strong className="text-zinc-200">{compact(s.avgViews)}</strong></span>
+                    <span>Likes: <strong className="text-zinc-200">{compact(s.avgLikes)}</strong></span>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const controlCls =
+  "h-9 rounded-lg border border-zinc-700/70 bg-zinc-900/80 px-3 text-xs font-medium text-zinc-200 focus:border-[#FA7929] focus:outline-none";
+
+export function ReelsClient({
+  data,
+  lockedCampaignId,
+  emptyStateMessage,
+}: {
+  data: ReelsDirectoryData;
+  lockedCampaignId?: string;
+  emptyStateMessage?: string;
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const brandId = lockedCampaignId ? "" : (searchParams.get("brand") ?? "");
+  const campaignId = lockedCampaignId ?? (searchParams.get("campaign") ?? "");
+  const influencerId = searchParams.get("influencer") ?? "";
+  const quadrantParam = (searchParams.get("quadrant") ?? "") as ReelQuadrant | "";
+  const sortParam = (searchParams.get("sort") ?? "score_desc") as ReelSortKey;
+  const showMatrix = searchParams.get("matrix") === "1";
+
+  const [showMethodNote, setShowMethodNote] = useState(false);
+
+  const updateParams = (patch: Record<string, string | null>) => {
+    const next = new URLSearchParams(searchParams.toString());
+    for (const [k, v] of Object.entries(patch)) {
+      if (!v) next.delete(k);
+      else next.set(k, v);
+    }
+    const qs = next.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
+
+  const availableCampaigns = useMemo(() => {
+    if (!brandId) return data.campaigns;
+    return data.campaigns.filter((c) => c.brandId === brandId);
+  }, [data.campaigns, brandId]);
+
+  const effectiveCampaignId = useMemo(() => {
+    if (!campaignId) return "";
+    return availableCampaigns.some((c) => c.id === campaignId) ? campaignId : "";
+  }, [availableCampaigns, campaignId]);
+
+  // Step 1: Scope dataset by Brand / Campaign / IG Profile
+  const scopedReels = useMemo(() => {
+    return data.reels.filter((r) => {
+      if (brandId && r.brandId !== brandId) return false;
+      if (effectiveCampaignId && r.campaignId !== effectiveCampaignId) return false;
+      if (influencerId && r.influencerId !== influencerId) return false;
+      return true;
+    });
+  }, [data.reels, brandId, effectiveCampaignId, influencerId]);
+
+  // Step 2: Classify & score relative to the active scoped dataset
+  const { ranked, summaries, viewsThresholds, likesThresholds } = useMemo(
+    () => classifyAndRankReels(scopedReels),
+    [scopedReels],
+  );
+
+  // Step 3: Filter by Quadrant and apply Sort
+  const validQuadrant = QUADRANT_ORDER.includes(quadrantParam as ReelQuadrant)
+    ? (quadrantParam as ReelQuadrant)
+    : "";
+
+  const displayedReels = useMemo(() => {
+    const filtered = validQuadrant ? ranked.filter((r) => r.quadrant === validQuadrant) : ranked;
+    const copy = [...filtered];
+    switch (sortParam) {
+      case "score_asc":
+        copy.sort((a, b) => a.score - b.score || (a.views ?? 0) - (b.views ?? 0));
+        break;
+      case "views":
+        copy.sort((a, b) => (b.views ?? -1) - (a.views ?? -1) || b.score - a.score);
+        break;
+      case "likes":
+        copy.sort((a, b) => (b.likes ?? -1) - (a.likes ?? -1) || b.score - a.score);
+        break;
+      case "er":
+        copy.sort((a, b) => (b.engagementRate ?? -1) - (a.engagementRate ?? -1) || b.score - a.score);
+        break;
+      case "score_desc":
+      default:
+        copy.sort((a, b) => a.rank - b.rank);
+        break;
+    }
+    return copy;
+  }, [ranked, validQuadrant, sortParam]);
+
+  const hasFilters = Boolean((!lockedCampaignId && (brandId || effectiveCampaignId)) || influencerId || validQuadrant);
+
+  return (
+    <div className="space-y-4">
+      {/* Top Control Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800/80 bg-[#111216]/85 p-3.5">
+        <div className="flex flex-1 flex-wrap items-center gap-2.5">
+          {!lockedCampaignId && (
+            <>
+              <select
+                aria-label="Filter by brand"
+                value={brandId}
+                onChange={(e) => {
+                  const nextBrand = e.target.value || null;
+                  updateParams({ brand: nextBrand, campaign: null });
+                }}
+                className={`${controlCls} min-w-[140px] max-w-[190px]`}
+              >
+                <option value="">All Brands</option>
+                {data.brands.map((b) => (
+                  <option key={b.id} value={b.id}>{b.name}</option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Filter by campaign"
+                value={effectiveCampaignId}
+                onChange={(e) => updateParams({ campaign: e.target.value || null })}
+                className={`${controlCls} min-w-[160px] max-w-[220px]`}
+              >
+                <option value="">All Campaigns</option>
+                {availableCampaigns.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </>
+          )}
+
+          <select
+            aria-label="Filter by Instagram profile"
+            value={influencerId}
+            onChange={(e) => updateParams({ influencer: e.target.value || null })}
+            className={`${controlCls} min-w-[160px] max-w-[210px]`}
+          >
+            <option value="">All Profiles</option>
+            {data.influencers.map((inf) => (
+              <option key={inf.id} value={inf.id}>
+                {inf.handle ? `@${inf.handle}` : inf.name}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by performance quadrant"
+            value={validQuadrant}
+            onChange={(e) => updateParams({ quadrant: e.target.value || null })}
+            className={`${controlCls} min-w-[165px] max-w-[205px]`}
+          >
+            <option value="">All Quadrants</option>
+            {QUADRANT_ORDER.map((q) => (
+              <option key={q} value={q}>{QUADRANT_META[q].label}</option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Sort reels by"
+            value={sortParam}
+            onChange={(e) => updateParams({ sort: e.target.value === "score_desc" ? null : e.target.value })}
+            className={`${controlCls} min-w-[190px] max-w-[240px]`}
+          >
+            <option value="score_desc">Performance Score: High → Low</option>
+            <option value="score_asc">Performance Score: Low → High</option>
+            <option value="views">Views: High → Low</option>
+            <option value="likes">Likes: High → Low</option>
+            <option value="er">Engagement Rate: High → Low</option>
+          </select>
+
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={() => updateParams({ brand: null, campaign: null, influencer: null, quadrant: null })}
+              className="text-xs font-medium text-[#FA7929] underline underline-offset-2 hover:opacity-80"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => updateParams({ matrix: showMatrix ? null : "1" })}
+            className={`h-9 rounded-lg border px-3 text-xs font-medium transition-colors ${
+              showMatrix
+                ? "border-[#FA7929]/50 bg-[#FA7929]/15 text-[#FDBA74]"
+                : "border-zinc-700/70 bg-zinc-900/80 text-zinc-200 hover:bg-zinc-800"
+            }`}
+          >
+            {showMatrix ? "Hide Quadrant Matrix" : "Quadrant Matrix"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowMethodNote((prev) => !prev)}
+            aria-expanded={showMethodNote}
+            title="How scoring & quadrants work"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-zinc-700/70 bg-zinc-900/80 px-3 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white"
+          >
+            Methodology
+          </button>
+
+          <QuadrantSummaryInfoPopover
+            summaries={summaries}
+            activeQuadrant={validQuadrant}
+            onSelectQuadrant={(q) => updateParams({ quadrant: q })}
+          />
+        </div>
+      </div>
+
+      {showMethodNote && (
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900/80 px-4 py-3 text-xs text-zinc-300">
+          <strong className="text-zinc-100">Adaptive Classification:</strong>{" "}
+          Performance Scores (0–100) combine weighted percentiles of <strong>Views (45%)</strong>,{" "}
+          <strong>Likes (35%)</strong>, and <strong>Engagement Rate (20%)</strong>. Quadrant thresholds adapt to the
+          currently selected brand/campaign/profile dataset using{" "}
+          {viewsThresholds.method === "median"
+            ? "median splits (small sample fallback for fewer than 6 reels)"
+            : "top and bottom tertiles (P33 / P67)"}
+          .
+        </div>
+      )}
+
+      {/* Optional Scatter Matrix */}
+      {showMatrix && (
+        <QuadrantScatterMatrix
+          reels={displayedReels}
+          viewsThresholds={viewsThresholds}
+          likesThresholds={likesThresholds}
+        />
+      )}
+
+      {/* Ranked Reels Table */}
+      {displayedReels.length === 0 ? (
+        <div className="rounded-2xl border border-zinc-800/80 bg-[#111216]/80 p-10 text-center">
+          <p className="text-sm font-medium text-zinc-200">
+            {data.reels.length === 0 && emptyStateMessage
+              ? emptyStateMessage
+              : "No campaign reels match the current filters."}
+          </p>
+          <p className="mt-1 text-xs text-zinc-400">
+            {data.reels.length === 0
+              ? "Add reel links and metric snapshots inside a campaign deal to see ranked performance here."
+              : "Try clearing one or more filters to view all reels."}
+          </p>
+        </div>
+      ) : (
+        <ReelsRankedTable reels={displayedReels} hideBrandCampaign={Boolean(lockedCampaignId)} />
+      )}
+    </div>
+  );
+}
+
+export function ReelsRankedTable({
+  reels,
+  hideBrandCampaign = false,
+}: {
+  reels: RankedReel[];
+  hideBrandCampaign?: boolean;
+}) {
+  return (
+    <div className="overflow-hidden rounded-2xl border border-zinc-800/80 bg-[#111216]/85">
+      <table className="w-full table-fixed text-xs xl:text-sm">
+        <colgroup>
+          <col className="w-[105px]" />
+          <col className={hideBrandCampaign ? "w-[44%]" : "w-[33%]"} />
+          {!hideBrandCampaign && <col className="w-[23%]" />}
+          <col className={hideBrandCampaign ? "w-[28%]" : "w-[22%]"} />
+          <col className="w-[155px]" />
+        </colgroup>
+        <thead className="border-b border-zinc-800 bg-zinc-900/60 text-left text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+          <tr>
+            <th className="px-3 py-3 align-middle">Rank &amp; Score</th>
+            <th className="px-3 py-3 align-middle">Reel &amp; IG Profile</th>
+            {!hideBrandCampaign && <th className="px-3 py-3 align-middle">Brand &amp; Campaign</th>}
+            <th className="px-3 py-3 text-right align-middle">Metrics</th>
+            <th className="px-3 py-3 text-right align-middle">Quadrant</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-zinc-800/70">
+          {reels.map((r) => {
+            const meta = QUADRANT_META[r.quadrant];
+            return (
+              <tr key={r.id} className="transition-colors hover:bg-zinc-900/40">
+                <td className="px-3 py-3 align-middle whitespace-nowrap">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-semibold tabular-nums text-zinc-400">
+                      #{r.rank}
+                    </span>
+                    <span
+                      className={`inline-flex min-w-[2.25rem] justify-center rounded-full border px-2 py-0.5 text-xs font-semibold tabular-nums ${scoreBadgeCls(r.score)}`}
+                      title="Normalized Performance Score (0-100)"
+                    >
+                      {r.score}
+                    </span>
+                  </div>
+                </td>
+                <td className="px-3 py-3 align-middle">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <ReelThumbnail
+                      thumbnailUrl={r.thumbnailUrl}
+                      influencerId={r.influencerId}
+                      name={r.influencerName}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <Link
+                          href={`/influencers/${r.influencerId}`}
+                          className="truncate font-semibold text-zinc-100 hover:text-[#FA7929] hover:underline"
+                        >
+                          {r.handle ? `@${r.handle}` : r.influencerName}
+                        </Link>
+                        <a
+                          href={r.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          title="Open reel on Instagram"
+                          className="shrink-0 rounded border border-zinc-700/70 bg-zinc-900 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300 hover:border-zinc-500 hover:text-white"
+                        >
+                          Reel ↗
+                        </a>
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-zinc-400" title={r.caption ?? r.url}>
+                        {r.caption || r.url.replace(/^https?:\/\/(www\.)?/, "")}
+                      </p>
+                    </div>
+                  </div>
+                </td>
+                {!hideBrandCampaign && (
+                  <td className="px-3 py-3 align-middle">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {r.brandName && (
+                        <span className="max-w-full truncate rounded-md border border-zinc-700/60 bg-zinc-800/60 px-2 py-0.5 text-xs font-medium text-zinc-200">
+                          {r.brandName}
+                        </span>
+                      )}
+                      <Link
+                        href={`/campaigns/${r.campaignId}`}
+                        title={r.campaignName}
+                        className="max-w-full truncate rounded-md border border-zinc-800 bg-zinc-900/70 px-2 py-0.5 text-xs text-zinc-300 hover:border-zinc-700 hover:text-white"
+                      >
+                        {r.campaignName}
+                      </Link>
+                    </div>
+                  </td>
+                )}
+                <td className="px-3 py-3 text-right align-middle tabular-nums">
+                  <div className="flex items-center justify-end gap-3 text-xs">
+                    <div>
+                      <div className="font-semibold text-zinc-100">{compact(r.views)}</div>
+                      <div className="text-[10px] text-zinc-500">Views</div>
+                    </div>
+                    <div>
+                      <div className="font-semibold text-zinc-100">{compact(r.likes)}</div>
+                      <div className="text-[10px] text-zinc-500">Likes</div>
+                    </div>
+                    <div>
+                      <div className="font-semibold text-zinc-100">{pct(r.engagementRate)}</div>
+                      <div className="text-[10px] text-zinc-500">ER</div>
+                    </div>
+                  </div>
+                </td>
+                <td className="px-3 py-3 text-right align-middle whitespace-nowrap">
+                  <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${meta.badgeCls}`}>
+                    <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${meta.dotCls}`} />
+                    {meta.label}
+                  </span>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

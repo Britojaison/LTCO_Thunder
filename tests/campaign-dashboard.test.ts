@@ -10,6 +10,19 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/services/campaigns", () => ({
   listCampaigns: vi.fn(),
   pipelineMix: async () => new Map([["ongoing", { total: 18, working: 5, confirmed: 4, done: 8, dropped: 1 }]]),
+  campaignInfluencersMap: async () =>
+    new Map([
+      [
+        "ongoing",
+        [
+          { id: "inf-1", name: "Asha Rao", handle: "asha_rao" },
+          { id: "inf-2", name: "Dev Kapoor", handle: "dev_kapoor" },
+          { id: "inf-3", name: "Meera Nair", handle: "meera_nair" },
+          { id: "inf-4", name: "Rohan Verma", handle: "rohan_verma" },
+          { id: "inf-5", name: "Tara Singh", handle: "tara_singh" },
+        ],
+      ],
+    ]),
   memberName: vi.fn(),
 }));
 vi.mock("@/lib/services/team", () => ({ listMembers: async () => [] }));

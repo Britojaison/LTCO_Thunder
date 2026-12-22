@@ -22,6 +22,13 @@ import { listSavedSearches } from "@/lib/services/saved-searches";
 import { listOpenCampaigns } from "@/lib/services/campaigns";
 import { briefSearchEnabled } from "@/lib/services/brief-search";
 import { BriefSearchForm } from "./brief-search-form";
+import {
+  BulkDeleteIconButton,
+  BulkInstagramRefreshBanner,
+  BulkInstagramRefreshButton,
+  InfluencersDirectoryProvider,
+  SelectModeButton,
+} from "./bulk-instagram-refresh";
 import { CreatorSearchBar } from "./creator-search-bar";
 import { ExternalCategoryCreators } from "./external-category-creators";
 import { FilterPanel } from "./filter-panel";
@@ -136,7 +143,7 @@ async function SearchPrimary({
 
   return (
     <Suspense fallback={<StagePending value={80} label="Loading directory..." />}>
-      <SearchView auth={auth} filters={filters} sort={sort} page={page} view={view} brief={brief} results={results} vocab={vocab} discovery={discovery} />
+      <SearchView auth={auth} filters={filters} effectiveFilters={baseLocalFilters} sort={sort} page={page} view={view} brief={brief} results={results} vocab={vocab} discovery={discovery} />
     </Suspense>
   );
 }
@@ -151,10 +158,11 @@ function ToolPanel({ label, children }: { label: ReactNode; children: ReactNode 
 }
 
 async function SearchView({
-  auth, filters, sort, page, view, brief, results: { rows, total }, vocab, discovery,
+  auth, filters, effectiveFilters, sort, page, view, brief, results: { rows, total }, vocab, discovery,
 }: {
   auth: Awaited<ReturnType<typeof requireWorkspace>>;
   filters: ReturnType<typeof filtersFromParams>;
+  effectiveFilters: ReturnType<typeof filtersFromParams>;
   sort: Sort;
   page: number;
   view: View;
@@ -190,56 +198,65 @@ async function SearchView({
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
-    <div className="creator-directory-content">
-      <div className="creator-heading">
-        <div className="creator-heading-actions">
-          <Link href="/influencers/new" className="creator-control creator-primary">
-            Add influencer <span aria-hidden="true" className="text-lg leading-none">+</span>
-          </Link>
-          <Link href="/influencers/pending" className="creator-control">
-            Review queue{pending ? <span className="creator-count">{pending}</span> : null}
-          </Link>
+    <InfluencersDirectoryProvider>
+      <div className="creator-directory-content">
+        <div className="creator-heading">
+          <div className="creator-heading-actions">
+            <Link href="/influencers/new" className="creator-control creator-primary">
+              Add influencer <span aria-hidden="true" className="text-lg leading-none">+</span>
+            </Link>
+            <Link href="/influencers/finder" className="creator-control">
+              Smart Finder
+            </Link>
+            <Link href="/influencers/pending" className="creator-control">
+              Review queue{pending ? <span className="creator-count">{pending}</span> : null}
+            </Link>
+            <BulkInstagramRefreshButton filters={effectiveFilters} />
+            <SelectModeButton />
+          </div>
+          <h1 className="creator-display">Influencers</h1>
         </div>
-        <h1 className="creator-display">Influencers</h1>
-      </div>
 
-      <div className="creator-toolbar" key={link()}>
+      <div className="creator-toolbar justify-between" key={link()}>
         <CreatorSearchBar
           defaultQuery={filters.q}
           hiddenParams={Array.from(new URLSearchParams(filtersToQuery(withoutKeys(filters, ["q"]), { sort, view: viewParam })))}
           igEnabled={igEnabled}
         />
-        <ToolPanel label={<>Filters{chips.some((chip) => chip.key !== "q") && <span className="creator-count">{chips.filter((chip) => chip.key !== "q").length}</span>}</>}>
-          <FilterPanel filters={filters} vocab={vocab} sort={sort} view={viewParam} />
-        </ToolPanel>
-        <ToolPanel label="Saved searches">
-          {saved.length === 0 && <p className="mb-3 text-sm text-stone-600">No saved searches yet.</p>}
-          <ul className="mb-3 space-y-1">
-            {saved.map((item) => (
-              <li key={item.id} className="flex items-center justify-between gap-2 border-b border-stone-200 text-sm last:border-0">
-                <Link href={`/influencers${filtersToQuery(item.filters, { view: viewParam })}`} className="min-w-0 py-2 font-semibold hover:underline">{item.name}</Link>
-                <form action={deleteSavedSearchAction}>
-                  <input type="hidden" name="id" value={item.id} />
-                  <SubmitButton className="min-h-9 px-2 text-sm text-stone-700 hover:text-red-700" aria-label={`Delete ${item.name}`}>×</SubmitButton>
-                </form>
-              </li>
-            ))}
-          </ul>
-          {query && <SaveSearchForm query={query.slice(1)} />}
-        </ToolPanel>
-        <ToolPanel label={<><span className="sr-only">Sort by </span>{SORT_LABELS[sort]}</>}>
-          <ul className="space-y-1">
-            {SORTS.map((option) => (
-              <li key={option}>
-                <Link href={link({ sort: option })} aria-current={option === sort ? "true" : undefined}
-                  className="creator-sort-option">{SORT_LABELS[option]}</Link>
-              </li>
-            ))}
-          </ul>
-        </ToolPanel>
-        <ToolPanel label="Search by brief">
-          <BriefSearchForm initial={brief} enabled={briefSearchEnabled()} view={viewParam} />
-        </ToolPanel>
+        <div className="flex flex-wrap items-center gap-2">
+          <BulkDeleteIconButton />
+          <ToolPanel label={<>Filters{chips.some((chip) => chip.key !== "q") && <span className="creator-count">{chips.filter((chip) => chip.key !== "q").length}</span>}</>}>
+            <FilterPanel filters={filters} vocab={vocab} sort={sort} view={viewParam} />
+          </ToolPanel>
+          <ToolPanel label="Saved searches">
+            {saved.length === 0 && <p className="mb-3 text-sm text-stone-600">No saved searches yet.</p>}
+            <ul className="mb-3 space-y-1">
+              {saved.map((item) => (
+                <li key={item.id} className="flex items-center justify-between gap-2 border-b border-stone-200 text-sm last:border-0">
+                  <Link href={`/influencers${filtersToQuery(item.filters, { view: viewParam })}`} className="min-w-0 py-2 font-semibold hover:underline">{item.name}</Link>
+                  <form action={deleteSavedSearchAction}>
+                    <input type="hidden" name="id" value={item.id} />
+                    <SubmitButton className="min-h-9 px-2 text-sm text-stone-700 hover:text-red-700" aria-label={`Delete ${item.name}`}>×</SubmitButton>
+                  </form>
+                </li>
+              ))}
+            </ul>
+            {query && <SaveSearchForm query={query.slice(1)} />}
+          </ToolPanel>
+          <ToolPanel label={<><span className="sr-only">Sort by </span>{SORT_LABELS[sort]}</>}>
+            <ul className="space-y-1">
+              {SORTS.map((option) => (
+                <li key={option}>
+                  <Link href={link({ sort: option })} aria-current={option === sort ? "true" : undefined}
+                    className="creator-sort-option">{SORT_LABELS[option]}</Link>
+                </li>
+              ))}
+            </ul>
+          </ToolPanel>
+          <ToolPanel label="Search by brief">
+            <BriefSearchForm initial={brief} enabled={briefSearchEnabled()} view={viewParam} />
+          </ToolPanel>
+        </div>
       </div>
 
       {chips.length > 0 && (
@@ -255,6 +272,8 @@ async function SearchView({
       )}
 
       {igMatch && <InstagramDiscoveryCard profile={igMatch} />}
+
+      <BulkInstagramRefreshBanner />
 
       {rows.length === 0 ? (
         <div className="creator-empty">
@@ -293,6 +312,7 @@ async function SearchView({
           {page < pages && <Link href={link({ page: String(page + 1) })} className="creator-control creator-primary">Next <span aria-hidden="true">→</span></Link>}
         </nav>
       )}
-    </div>
+      </div>
+    </InfluencersDirectoryProvider>
   );
 }

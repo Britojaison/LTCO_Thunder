@@ -25,6 +25,7 @@ type GraphMedia = {
   media_type?: string; media_product_type?: string; media_url?: string; thumbnail_url?: string;
 };
 type Discovery = {
+  id?: string;
   username: string; name?: string; biography?: string; followers_count?: number; media_count?: number;
   profile_picture_url?: string;
   media?: { data: GraphMedia[]; paging?: { cursors?: { after?: string } } };
@@ -50,7 +51,7 @@ async function discoverOnce(handle: string, mediaFields: string, signal = AbortS
   if (!instagramEnabled()) throw new ServiceError("Instagram lookup isn't set up. Add META_ACCESS_TOKEN and META_IG_USER_ID to the environment variables (.env.local, or Vercel → Settings → Environment Variables).", "validation");
   const h = normalizeHandle(handle);
   if (!/^[a-z0-9._]{1,30}$/.test(h)) throw new ServiceError("Enter a valid Instagram handle.", "validation");
-  const fields = `business_discovery.username(${h}){username,name,biography,followers_count,media_count,${mediaFields}}`;
+  const fields = `business_discovery.username(${h}){id,username,name,biography,followers_count,media_count,${mediaFields}}`;
   const url = `https://graph.facebook.com/${VERSION()}/${process.env.META_IG_USER_ID}?fields=${encodeURIComponent(fields)}`;
   let res: Response;
   try {
@@ -82,6 +83,7 @@ function graphError(err: { code?: number; error_subcode?: number; message?: stri
 }
 
 export type ProfileLookup = {
+  instagram_account_id: string | null;
   handle: string; name: string | null; bio: string | null; followers: number | null; media_count: number | null;
   /** Average (likes + comments) of recent posts as % of followers. */
   engagement_rate: number | null; posts_sampled: number;
@@ -106,7 +108,10 @@ export async function lookupProfile(handle: string, samplePosts?: string[]): Pro
   const followers = d.followers_count ?? null;
   const reels = media.filter((m) => typeof m.view_count === "number");
   const avg = posts.length ? posts.reduce((t, m) => t + (m.like_count ?? 0) + (m.comments_count ?? 0), 0) / posts.length : null;
+  const rawNumericId = typeof d.id === "string" ? d.id.trim() : "";
+  const instagramAccountId = /^\d+$/.test(rawNumericId) ? rawNumericId : null;
   return {
+    instagram_account_id: instagramAccountId,
     handle: d.username, name: d.name ?? null, bio: d.biography ?? null, followers, media_count: d.media_count ?? null,
     engagement_rate: avg !== null && followers ? Math.round((avg / followers) * 100 * 100) / 100 : null,
     posts_sampled: posts.length,
@@ -237,6 +242,224 @@ export async function refreshInfluencerFromInstagram(db: Db, workspaceId: string
     : p.instagram_cover_url ? "updated"
       : instagramImageUrl(inf.instagram_cover_url) ? "kept" : "unavailable";
   return { ...p, instagram_cover_url: missingOnSave ? undefined : p.instagram_cover_url, imageStatus } as const;
+}
+
+export type HashtagMediaItem = {
+  id: string;
+  hashtag: string;
+  username: null;
+  mediaType: string | null;
+  mediaUrl: string | null;
+  permalink: string | null;
+  caption: string | null;
+  timestamp: null;
+  likeCount: number | null;
+  commentsCount: number | null;
+};
+
+export type HashtagSearchDiagnostic = {
+  hashtag: string;
+  httpStatus: number | null;
+  errorCode?: number;
+  errorSubcode?: number;
+  errorMessage?: string;
+  mediaReturned: number;
+  usernamesExtracted: 0;
+  usernameExposed: false;
+  responseFields: string[];
+  outcome:
+    | "api_permission_error"
+    | "hashtag_not_found"
+    | "no_media_returned"
+    | "media_without_usernames"
+    | "api_error";
+};
+
+const HASHTAG_MEDIA_CACHE_TTL_MS = 15 * 60 * 1000;
+const hashtagMediaCache = new Map<
+  string,
+  { expiresAt: number; media: HashtagMediaItem[]; diagnostic: HashtagSearchDiagnostic }
+>();
+
+/**
+ * Searches Meta's Instagram Hashtag Search API (`ig_hashtag_search` + `top_media` + `recent_media`)
+ * using only supported hashtag media fields: id, caption, comments_count, like_count, media_type,
+ * media_url, permalink. Meta's Hashtag API does not expose publisher usernames.
+ */
+export async function searchHashtagMedia(
+  rawHashtag: string,
+  limit = 25,
+): Promise<{ media: HashtagMediaItem[]; diagnostic: HashtagSearchDiagnostic }> {
+  if (!instagramEnabled()) {
+    throw new ServiceError(
+      "Instagram lookup isn't set up. Add META_ACCESS_TOKEN and META_IG_USER_ID to environment variables.",
+      "validation",
+    );
+  }
+  const cleanTag = rawHashtag.trim().replace(/^#/, "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+  if (!cleanTag) {
+    return {
+      media: [],
+      diagnostic: {
+        hashtag: rawHashtag,
+        httpStatus: null,
+        mediaReturned: 0,
+        usernamesExtracted: 0,
+        usernameExposed: false,
+        responseFields: [],
+        outcome: "hashtag_not_found",
+      },
+    };
+  }
+
+  const cached = hashtagMediaCache.get(cleanTag);
+  if (cached && cached.expiresAt > Date.now()) {
+    return { media: cached.media.slice(0, limit), diagnostic: cached.diagnostic };
+  }
+
+  const igUserId = process.env.META_IG_USER_ID!;
+  const headers = { Authorization: `Bearer ${process.env.META_ACCESS_TOKEN}` };
+
+  const searchUrl = `https://graph.facebook.com/${VERSION()}/ig_hashtag_search?user_id=${encodeURIComponent(igUserId)}&q=${encodeURIComponent(cleanTag)}`;
+  let searchRes: Response;
+  try {
+    searchRes = await fetch(searchUrl, { headers, cache: "no-store", signal: AbortSignal.timeout(12000) });
+  } catch {
+    const diag: HashtagSearchDiagnostic = {
+      hashtag: cleanTag,
+      httpStatus: null,
+      errorMessage: "Network error reaching Instagram Hashtag Search API",
+      mediaReturned: 0,
+      usernamesExtracted: 0,
+      usernameExposed: false,
+      responseFields: [],
+      outcome: "api_error",
+    };
+    console.info("[smart-finder:hashtag]", JSON.stringify(diag));
+    return { media: [], diagnostic: diag };
+  }
+
+  const searchBody = await searchRes.json().catch(() => ({}));
+  if (!searchRes.ok || searchBody.error) {
+    const err = searchBody.error as { code?: number; error_subcode?: number; message?: string } | undefined;
+    const isPerm = err?.code === 10 || err?.code === 200 || /permission|public content/i.test(err?.message ?? "");
+    const diag: HashtagSearchDiagnostic = {
+      hashtag: cleanTag,
+      httpStatus: searchRes.status,
+      errorCode: err?.code,
+      ...(err?.error_subcode ? { errorSubcode: err.error_subcode } : {}),
+      errorMessage: err?.message ?? `HTTP ${searchRes.status}: ${JSON.stringify(searchBody).slice(0, 200)}`,
+      mediaReturned: 0,
+      usernamesExtracted: 0,
+      usernameExposed: false,
+      responseFields: [],
+      outcome: isPerm ? "api_permission_error" : "api_error",
+    };
+    console.info("[smart-finder:hashtag]", JSON.stringify(diag));
+    return { media: [], diagnostic: diag };
+  }
+
+  const hashtagId = (searchBody.data as Array<{ id?: string }> | undefined)?.[0]?.id;
+  if (!hashtagId) {
+    const diag: HashtagSearchDiagnostic = {
+      hashtag: cleanTag,
+      httpStatus: searchRes.status,
+      mediaReturned: 0,
+      usernamesExtracted: 0,
+      usernameExposed: false,
+      responseFields: [],
+      outcome: "hashtag_not_found",
+    };
+    console.info("[smart-finder:hashtag]", JSON.stringify(diag));
+    return { media: [], diagnostic: diag };
+  }
+
+  // Only supported Meta Hashtag Media API fields (no timestamp, username, or owner)
+  const fields = "id,caption,comments_count,like_count,media_type,media_url,permalink";
+  const fetchLimit = Math.min(50, Math.max(10, limit));
+  const endpoints = ["top_media", "recent_media"] as const;
+  const seenMedia = new Map<string, HashtagMediaItem>();
+  const fieldNames = new Set<string>();
+  let lastStatus = searchRes.status;
+  let lastError: { code?: number; error_subcode?: number; message?: string } | undefined;
+  let anyEdgeSucceeded = false;
+
+  for (const edge of endpoints) {
+    const mediaUrl = `https://graph.facebook.com/${VERSION()}/${encodeURIComponent(hashtagId)}/${edge}?user_id=${encodeURIComponent(igUserId)}&fields=${encodeURIComponent(fields)}&limit=${fetchLimit}`;
+    try {
+      const res = await fetch(mediaUrl, { headers, cache: "no-store", signal: AbortSignal.timeout(12000) });
+      lastStatus = res.status;
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || body.error) {
+        const err = body.error as { code?: number; error_subcode?: number; message?: string } | undefined;
+        lastError = err ?? { message: `HTTP ${res.status} on ${edge}: ${JSON.stringify(body).slice(0, 200)}` };
+        continue;
+      }
+      if (!Array.isArray(body.data)) {
+        lastError = { message: `Unexpected ${edge} response shape: ${JSON.stringify(body).slice(0, 200)}` };
+        continue;
+      }
+      anyEdgeSucceeded = true;
+      for (const item of body.data as Array<Record<string, unknown>>) {
+        for (const key of Object.keys(item)) fieldNames.add(key);
+        const id = typeof item.id === "string" ? item.id : "";
+        if (!id || seenMedia.has(id)) continue;
+        seenMedia.set(id, {
+          id,
+          hashtag: cleanTag,
+          username: null,
+          mediaType: typeof item.media_type === "string" ? item.media_type : null,
+          mediaUrl: typeof item.media_url === "string" ? item.media_url : null,
+          permalink: typeof item.permalink === "string" ? item.permalink : null,
+          caption: typeof item.caption === "string" ? item.caption : null,
+          timestamp: null,
+          likeCount: typeof item.like_count === "number" ? item.like_count : null,
+          commentsCount: typeof item.comments_count === "number" ? item.comments_count : null,
+        });
+      }
+    } catch (err) {
+      lastError = { message: err instanceof Error ? err.message : `Network error fetching ${edge}` };
+    }
+  }
+
+  const media = Array.from(seenMedia.values());
+  const isPermError =
+    !anyEdgeSucceeded &&
+    lastError &&
+    (lastError.code === 10 || lastError.code === 200 || /permission|public content/i.test(lastError.message ?? ""));
+
+  const outcome: HashtagSearchDiagnostic["outcome"] =
+    media.length > 0
+      ? "media_without_usernames"
+      : anyEdgeSucceeded
+        ? "no_media_returned"
+        : isPermError
+          ? "api_permission_error"
+          : "api_error";
+
+  const diagnostic: HashtagSearchDiagnostic = {
+    hashtag: cleanTag,
+    httpStatus: lastStatus,
+    ...(lastError?.code ? { errorCode: lastError.code } : {}),
+    ...(lastError?.error_subcode ? { errorSubcode: lastError.error_subcode } : {}),
+    ...(lastError?.message ? { errorMessage: lastError.message } : {}),
+    mediaReturned: media.length,
+    usernamesExtracted: 0,
+    usernameExposed: false,
+    responseFields: Array.from(fieldNames),
+    outcome,
+  };
+  console.info("[smart-finder:hashtag]", JSON.stringify(diagnostic));
+
+  if (media.length > 0) {
+    hashtagMediaCache.set(cleanTag, {
+      expiresAt: Date.now() + HASHTAG_MEDIA_CACHE_TTL_MS,
+      media,
+      diagnostic,
+    });
+  }
+
+  return { media: media.slice(0, limit), diagnostic };
 }
 
 /** Shortcode from an instagram.com/p/…, /reel/… or /tv/… link. */

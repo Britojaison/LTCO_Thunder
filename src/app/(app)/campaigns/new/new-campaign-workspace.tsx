@@ -12,6 +12,8 @@ import type {
 } from "@/app/(app)/import/types";
 import { createCampaignAction } from "../actions";
 import { CampaignForm } from "../campaign-form";
+import { CardColorPicker } from "../card-color-picker";
+import type { CampaignCardColorKey } from "@/lib/campaign-colors";
 
 type CreationMode = "manual" | "import";
 
@@ -59,6 +61,7 @@ export function NewCampaignWorkspace({
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [status, setStatus] = useState("planning");
+  const [cardColor, setCardColor] = useState<CampaignCardColorKey | null>(null);
   const [pocId, setPocId] = useState(initialPocId);
   const [objective, setObjective] = useState("");
   const [brief, setBrief] = useState("");
@@ -189,6 +192,7 @@ export function NewCampaignWorkspace({
             start_date: startDate || null,
             end_date: endDate || null,
             status,
+            card_color: cardColor,
             poc_id: pocId,
             objective: objective.trim() || null,
             brief: brief.trim() || null,
@@ -367,6 +371,9 @@ export function NewCampaignWorkspace({
               <Field label="Brief" hint="Optional">
                 <textarea rows={4} value={brief} onChange={(e) => setBrief(e.target.value)} className={inputCls} />
               </Field>
+            </div>
+            <div className="mt-4 border-t border-white/10 pt-4">
+              <CardColorPicker value={cardColor} onChange={setCardColor} />
             </div>
           </Card>
 

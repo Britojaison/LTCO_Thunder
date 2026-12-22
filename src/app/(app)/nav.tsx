@@ -9,6 +9,7 @@ const ITEMS = [
   { href: "/influencers", label: "Influencers", icon: "influencers" },
   { href: "/campaigns", label: "Campaigns", icon: "campaigns" },
   { href: "/brands", label: "Brands", icon: "brands" },
+  { href: "/reels", label: "Reels", icon: "reels" },
   { href: "/reports", label: "Reports", icon: "reports" },
   { href: "/settings", label: "Settings", icon: "settings" },
 ] as const;
@@ -32,6 +33,8 @@ export function NavIcon({ name }: { name: (typeof ITEMS)[number]["icon"] }) {
       return <svg {...shared}><path d="m3 11 18-8-6.5 18-3.2-7.3L3 11Z" /><path d="m11.3 13.7 4.2-4.2" /></svg>;
     case "brands":
       return <svg {...shared}><path d="M3 21V8l7-4v17M10 21V3h11v18M1.5 21h21" /><path d="M6 9h.01M6 12h.01M6 15h.01M14 7h.01M17 7h.01M14 11h.01M17 11h.01M14 15h.01M17 15h.01" /></svg>;
+    case "reels":
+      return <svg {...shared}><rect x="3" y="4" width="18" height="16" rx="3" /><path d="m10 9 5 3-5 3V9Z" /></svg>;
     case "reports":
       return <svg {...shared}><path d="M4 4v16h17" /><path d="M8 16v-4M13 16V8M18 16v-7" /></svg>;
     case "settings":
