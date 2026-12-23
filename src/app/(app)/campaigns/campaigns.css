@@ -1,15 +1,7 @@
-@font-face {
-  font-family: "Thunder Campaign Display";
-  src: url("/fonts/anton-regular.ttf") format("truetype");
-  font-display: swap;
-  font-weight: 400;
-}
-
-body:has(.campaigns-editorial),
 .app-topbar:has(~ .app-main .campaigns-editorial),
 .app-topbar:has(~ .app-main .campaigns-editorial) + .app-main,
 div:has(> .app-main .campaigns-editorial) {
-  background: #ffffff;
+  background: transparent;
 }
 
 .campaigns-editorial {
@@ -29,8 +21,8 @@ div:has(> .app-main .campaigns-editorial) {
 
 .campaigns-display-title {
   margin: 0;
-  font: 400 clamp(5rem, 9vw, 8rem)/.9 "Thunder Campaign Display", Impact, "Arial Narrow", sans-serif;
-  letter-spacing: -.012em;
+  font: 700 clamp(3.5rem, 6vw, 5.5rem)/0.98 var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -.025em;
   text-transform: uppercase;
   color: #111827;
 }
@@ -236,13 +228,13 @@ div:has(> .app-main .campaigns-editorial) {
 
 .campaigns-section-title {
   color: #111827;
-  font: 400 1.25rem/1.1 "Thunder Campaign Display", Impact, "Arial Narrow", sans-serif;
+  font: 600 1.25rem/1.2 var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
   text-transform: uppercase;
 }
 
 .campaigns-section-title span {
   color: #776c61;
-  font: 600 .78rem/1 Inter, ui-sans-serif, system-ui, sans-serif;
+  font: 600 .78rem/1 var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
 .campaigns-card-grid {
@@ -271,7 +263,7 @@ div:has(> .app-main .campaigns-editorial) {
 .campaign-card-progress-slot { display: flex; min-width: 0; min-height: 4.25rem; flex-direction: column; justify-content: center; }
 
 .campaign-card-title-row { display: flex; min-width: 0; align-items: flex-start; justify-content: space-between; gap: .5rem; }
-.campaign-no-photo-title { min-width: 0; flex: 1; color: #020617; font: 400 1.5rem/1.1 "Thunder Campaign Display", Impact, "Arial Narrow", sans-serif; text-transform: uppercase; }
+.campaign-no-photo-title { min-width: 0; flex: 1; color: #020617; font: 600 1.35rem/1.2 var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif; text-transform: uppercase; }
 .campaign-no-photo-title a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .campaign-card-title-badges { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .35rem; }
 

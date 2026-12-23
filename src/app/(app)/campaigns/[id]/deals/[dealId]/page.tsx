@@ -52,7 +52,7 @@ async function Deal({ params }: { params: PageProps<"/campaigns/[id]/deals/[deal
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-sm font-medium text-zinc-500">{deal.campaign?.brand} · {deal.campaign?.name}</p>
-          <h1 className="text-2xl font-semibold">{inf.name} <span className="text-base font-normal text-zinc-400">in this campaign</span></h1>
+          <h1 className="text-2xl font-semibold">{inf.name} <span className="text-base font-normal text-[#64748B]">in this campaign</span></h1>
           <p className="text-sm text-zinc-500">
             <Link href={`/influencers/${inf.id}`} className="hover:underline">@{inf.handle}</Link> · {compact(inf.followers)} followers{inf.city ? ` · ${inf.city}` : ""}
           </p>
@@ -81,11 +81,11 @@ async function Deal({ params }: { params: PageProps<"/campaigns/[id]/deals/[deal
           <Card title="Contact log">
             <ContactForm dealId={dealId} />
             <ul className="mt-3 divide-y divide-zinc-100">
-              {contacts.length === 0 && <li className="py-2 text-sm text-zinc-400">No contact logged yet.</li>}
+              {contacts.length === 0 && <li className="py-2 text-sm text-[#64748B]">No contact logged yet.</li>}
               {contacts.map((c) => (
                 <li key={c.id} className="py-2 text-sm">
                   <span className="font-medium">{CHANNEL[c.channel] ?? c.channel}</span>
-                  <span className="text-zinc-400"> · {dateIN(c.contacted_at)} · {memberName.get(c.member_id) ?? "Former member"}</span>
+                  <span className="text-[#64748B]"> · {dateIN(c.contacted_at)} · {memberName.get(c.member_id) ?? "Former member"}</span>
                   {c.note && <p className="whitespace-pre-line text-zinc-700">{c.note}</p>}
                 </li>
               ))}

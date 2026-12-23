@@ -190,7 +190,13 @@ export async function runHashtagContentDiscovery(
   }
 
   const mediaList = Array.from(allMedia.values()).slice(0, limit);
-  const extractedHandles = [...new Set(mediaList.map((m) => m.username).filter((u): u is string => Boolean(u)))];
+  const extractedHandles = [
+    ...new Set(
+      mediaList
+        .map((m) => (m as { username?: string | null }).username)
+        .filter((u): u is string => Boolean(u)),
+    ),
+  ];
 
   let outcome: DiscoveryOutcome = "no_media_returned";
   let outcomeMessage = "No public media was returned for the requested hashtags.";

@@ -19,7 +19,7 @@ export function OnboardingForm() {
         <input name="name" required maxLength={120} className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-2" />
       </label>
       {state.error && <p className="text-sm text-red-600">{state.error}</p>}
-      <PendingButton pending={busy} className="w-full rounded-md bg-zinc-900 px-3 py-2 font-medium text-white disabled:opacity-50">
+      <PendingButton pending={busy} className="w-full rounded-lg bg-[#FF7A1A] px-3 py-2.5 font-semibold text-white transition hover:bg-[#e86b10] disabled:opacity-50">
         Create workspace
       </PendingButton>
     </form>

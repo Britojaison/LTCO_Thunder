@@ -39,7 +39,7 @@ function DealAvatar({ id, name }: { id?: string; name: string }) {
         src={`/api/influencers/${id}/cover`}
         alt=""
         onError={() => setFailed(true)}
-        className="h-8 w-8 shrink-0 rounded-full border border-white/10 object-cover"
+        className="h-8 w-8 shrink-0 rounded-full border border-[#E4E4E7] object-cover"
       />
     );
   }
@@ -47,11 +47,28 @@ function DealAvatar({ id, name }: { id?: string; name: string }) {
   return (
     <span
       aria-hidden="true"
-      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-amber-500/25 bg-amber-500/15 text-[11px] font-semibold text-amber-300"
+      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-amber-500/25 bg-amber-500/15 text-[11px] font-semibold text-[#B45309]"
     >
       {initials}
     </span>
   );
+}
+
+const PAGE_SIZE = 10;
+
+function stageBadgeCls(stage: string, dropped: boolean): string {
+  if (dropped || stage === "Dropped") return "border-rose-200 bg-rose-50 text-rose-700";
+  const lower = stage.toLowerCase();
+  if (lower === "paid" || lower === "posted" || lower === "data collected") {
+    return "border-emerald-200 bg-emerald-50 text-emerald-700";
+  }
+  if (lower === "confirmed" || lower === "content review") {
+    return "border-sky-200 bg-sky-50 text-sky-700";
+  }
+  if (lower === "contacted") {
+    return "border-amber-200 bg-amber-50 text-amber-800";
+  }
+  return "border-[#E4DCCD] bg-[#F5F1E8]/70 text-[#1C1917]";
 }
 
 export function CampaignInfluencersTable({
@@ -63,6 +80,7 @@ export function CampaignInfluencersTable({
 }) {
   const [query, setQuery] = useState("");
   const [stageFilter, setStageFilter] = useState("all");
+  const [page, setPage] = useState(1);
 
   const stageOptions = useMemo(() => {
     const seen = new Set<string>();
@@ -84,23 +102,38 @@ export function CampaignInfluencersTable({
     });
   }, [deals, query, stageFilter]);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-1 flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-semibold text-[#1C1917]">
+            Influencers <span className="font-normal tabular-nums text-[#6B7280]">({deals.length})</span>
+          </h2>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           <input
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(1);
+            }}
             placeholder="Search influencer or @handle…"
             aria-label="Search campaign influencers"
-            className="h-9 w-full rounded-lg border border-zinc-700/70 bg-zinc-900/80 px-3 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#FA7929] focus:outline-none sm:w-56"
+            className="h-9 w-full rounded-lg border border-[#E4DCCD] bg-white px-3 text-xs text-[#1C1917] placeholder:text-[#6B7280] focus:border-[#FF7A1A] focus:outline-none sm:w-56"
           />
           <select
             aria-label="Filter by stage"
             value={stageFilter}
-            onChange={(e) => setStageFilter(e.target.value)}
-            className="h-9 rounded-lg border border-zinc-700/70 bg-zinc-900/80 px-3 text-xs text-zinc-200 focus:border-[#FA7929] focus:outline-none"
+            onChange={(e) => {
+              setStageFilter(e.target.value);
+              setPage(1);
+            }}
+            className="h-9 rounded-lg border border-[#E4DCCD] bg-white px-3 text-xs text-[#1C1917] focus:border-[#FF7A1A] focus:outline-none"
           >
             <option value="all">All stages ({deals.length})</option>
             {stageOptions.map((st) => (
@@ -109,47 +142,47 @@ export function CampaignInfluencersTable({
               </option>
             ))}
           </select>
+          <span className="text-xs tabular-nums text-[#6B7280]">
+            Showing {filtered.length} of {deals.length}
+          </span>
         </div>
-        <span className="text-xs text-zinc-400 tabular-nums">
-          Showing {filtered.length} of {deals.length}
-        </span>
       </div>
 
-      <div className="max-h-[460px] overflow-x-auto overflow-y-auto rounded-xl border border-white/10 [color-scheme:dark]">
+      <div className="overflow-x-auto rounded-xl border border-[#E9E3D9] bg-white">
         <table className="w-full text-sm">
-          <thead className="sticky top-0 z-10 border-b border-white/10 bg-[#14161c] text-left text-xs text-zinc-400">
+          <thead className="border-b border-[#E9E3D9] bg-[#F5F1E8]/55 text-left text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
             <tr>
-              <th className="px-4 py-2.5 font-medium">Influencer</th>
-              <th className="px-3 py-2.5 font-medium">Stage</th>
-              <th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">Cost to client</th>
-              <th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">Cost to agency</th>
-              <th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">Profit</th>
-              <th className="whitespace-nowrap px-4 py-2.5 text-right font-medium">Profit %</th>
+              <th className="px-4 py-2.5">Influencer</th>
+              <th className="px-3 py-2.5">Stage</th>
+              <th className="whitespace-nowrap px-3 py-2.5 text-right">Cost to client</th>
+              <th className="whitespace-nowrap px-3 py-2.5 text-right">Cost to agency</th>
+              <th className="whitespace-nowrap px-3 py-2.5 text-right">Profit</th>
+              <th className="whitespace-nowrap px-4 py-2.5 text-right">Profit %</th>
             </tr>
           </thead>
-          <tbody>
-            {filtered.length === 0 ? (
+          <tbody className="divide-y divide-[#E9E3D9]">
+            {paged.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-xs text-zinc-400">
+                <td colSpan={6} className="px-4 py-8 text-center text-xs text-[#6B7280]">
                   No influencers match this filter.
                 </td>
               </tr>
             ) : (
-              filtered.map((d) => (
+              paged.map((d) => (
                 <tr
                   key={d.id}
-                  className={`border-t border-white/10 first:border-t-0 transition-colors hover:bg-white/[0.03] ${
-                    d.dropped ? "text-zinc-500 line-through" : "text-zinc-200"
+                  className={`transition-colors duration-150 hover:bg-[#FFFCF6] ${
+                    d.dropped ? "text-[#6B7280] line-through" : "text-[#1C1917]"
                   }`}
                 >
-                  <td className="px-4 py-2.5">
+                  <td className="px-4 py-2.5 align-middle">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <DealAvatar id={d.influencer?.id} name={d.influencer?.name ?? "?"} />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Link
                             href={`/campaigns/${campaignId}/deals/${d.id}`}
-                            className="font-medium text-[#FA7929] underline decoration-[#FA7929]/40 underline-offset-2 hover:decoration-[#FA7929]"
+                            className="font-semibold text-[#1C1917] transition-colors hover:text-[#FF7A1A]"
                           >
                             {d.influencer?.name ?? "–"}
                           </Link>
@@ -157,40 +190,44 @@ export function CampaignInfluencersTable({
                             <Link
                               href={`/influencers/${d.influencer.id}`}
                               title="Open influencer profile"
-                              className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300 no-underline transition-colors hover:border-white/25 hover:text-white"
+                              className="rounded border border-[#E4DCCD] bg-[#FFFCF6] px-1.5 py-0.5 text-[10px] font-medium text-[#6B7280] no-underline transition-colors hover:border-[#FF7A1A]/40 hover:text-[#FF7A1A]"
                             >
                               Profile ↗
                             </Link>
                           )}
                           {d.product && (
-                            <span className="rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[11px] text-zinc-200">
+                            <span className="rounded-full border border-[#E4DCCD] bg-[#F5F1E8]/65 px-2 py-0.5 text-[11px] text-[#1C1917]">
                               {d.product}
                             </span>
                           )}
                         </div>
                         {d.influencer && (
-                          <div className="text-xs text-zinc-400">
+                          <div className="truncate text-xs text-[#6B7280]">
                             {d.influencer.handle ? `@${d.influencer.handle}` : "No handle"} · {compact(d.influencer.followers)}
                           </div>
                         )}
                       </div>
                     </div>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2.5 text-zinc-300">{d.stage}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 align-middle">
+                    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${stageBadgeCls(d.stage, d.dropped)}`}>
+                      {d.stage}
+                    </span>
+                  </td>
                   {d.client_price === null && d.payout === null ? (
-                    <td colSpan={2} className="whitespace-nowrap px-3 py-2.5 text-right">
-                      <Link href={`/campaigns/${campaignId}/deals/${d.id}`} className="text-xs font-medium text-[#FA7929] hover:underline">
+                    <td colSpan={2} className="whitespace-nowrap px-3 py-2.5 text-right align-middle">
+                      <Link href={`/campaigns/${campaignId}/deals/${d.id}`} className="text-xs font-medium text-[#FF7A1A] hover:underline">
                         Set price →
                       </Link>
                     </td>
                   ) : (
                     <>
-                      <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{inr(d.client_price)}</td>
-                      <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{inr(d.payout)}</td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-right align-middle font-medium tabular-nums">{inr(d.client_price)}</td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-right align-middle font-medium tabular-nums">{inr(d.payout)}</td>
                     </>
                   )}
-                  <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{inr(d.margin)}</td>
-                  <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums">
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right align-middle font-medium tabular-nums">{inr(d.margin)}</td>
+                  <td className="whitespace-nowrap px-4 py-2.5 text-right align-middle font-medium tabular-nums">
                     {d.margin_pct === null ? "–" : `${d.margin_pct}%`}
                   </td>
                 </tr>
@@ -199,9 +236,35 @@ export function CampaignInfluencersTable({
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-zinc-500">
-        Click an influencer’s name to open their deal (price, payout, contract, contact log and payment), or Profile ↗ for their directory profile.
-      </p>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B7280]">
+        <p>
+          Click an influencer’s name to open their deal, or Profile ↗ for their directory profile.
+        </p>
+        {totalPages > 1 && (
+          <div className="flex items-center gap-2 tabular-nums">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="rounded-lg border border-[#E4DCCD] bg-white px-2.5 py-1 font-medium text-[#1C1917] transition-colors hover:bg-[#F5F1E8]/60 disabled:opacity-45"
+            >
+              Previous
+            </button>
+            <span>
+              Page {safePage} of {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="rounded-lg border border-[#E4DCCD] bg-white px-2.5 py-1 font-medium text-[#1C1917] transition-colors hover:bg-[#F5F1E8]/60 disabled:opacity-45"
+            >
+              Next
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

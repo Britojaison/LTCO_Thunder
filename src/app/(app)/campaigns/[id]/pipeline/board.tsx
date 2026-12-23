@@ -24,7 +24,7 @@ function CreatorAvatar({ name, src }: { name: string; src?: string }) {
   const showImage = Boolean(src && failedSrc !== src);
 
   return (
-    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/15 bg-white/10 text-[10px] font-medium text-zinc-200">
+    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#E4E4E7] bg-[#F4F4F5] text-[10px] font-medium text-[#18181B]">
       {showImage ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -138,7 +138,7 @@ export function Board({ campaignId, stages, deals, avatarUrls }: BoardProps) {
   return (
     <div className="space-y-3.5">
       {error && (
-        <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-300">
+        <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-[#DC2626]">
           {error}
         </p>
       )}
@@ -169,7 +169,7 @@ export function Board({ campaignId, stages, deals, avatarUrls }: BoardProps) {
                 }`}
               >
                 <header className="flex items-center justify-between gap-2">
-                  <h3 className="min-w-0 truncate text-sm font-medium text-zinc-100" title={s.name}>
+                  <h3 className="min-w-0 truncate text-sm font-medium text-[#18181B]" title={s.name}>
                     {s.name}
                   </h3>
 
@@ -179,14 +179,14 @@ export function Board({ campaignId, stages, deals, avatarUrls }: BoardProps) {
                         type="button"
                         disabled={mutatingStage}
                         onClick={() => handleDeleteBoard(s.id)}
-                        className="rounded-md bg-red-500/20 px-2 py-0.5 font-medium text-red-300 transition hover:bg-red-500/30"
+                        className="rounded-md bg-red-500/20 px-2 py-0.5 font-medium text-[#DC2626] transition hover:bg-red-500/30"
                       >
                         Delete
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(null)}
-                        className="rounded-md px-1.5 py-0.5 text-zinc-400 transition hover:text-zinc-200"
+                        className="rounded-md px-1.5 py-0.5 text-[#71717A] transition hover:text-[#18181B]"
                       >
                         Cancel
                       </button>
@@ -203,7 +203,7 @@ export function Board({ campaignId, stages, deals, avatarUrls }: BoardProps) {
                             setCreatingAfterId(s.id);
                             setNewBoardName("");
                           }}
-                          className="inline-flex h-6 w-6 items-center justify-center rounded-md text-zinc-300 transition hover:bg-white/10 hover:text-white"
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-md text-[#3F3F46] transition hover:bg-[#F4F4F5] hover:text-[#18181B]"
                         >
                           <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5">
                             <path d="M8 3.25v9.5M3.25 8h9.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
@@ -222,7 +222,7 @@ export function Board({ campaignId, stages, deals, avatarUrls }: BoardProps) {
                             handleDeleteBoard(s.id);
                           }
                         }}
-                        className="inline-flex h-6 w-6 items-center justify-center rounded-md text-zinc-300 transition hover:bg-red-500/15 hover:text-red-300"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-md text-[#3F3F46] transition hover:bg-red-500/15 hover:text-[#DC2626]"
                       >
                         <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5">
                           <path
@@ -257,7 +257,7 @@ export function Board({ campaignId, stages, deals, avatarUrls }: BoardProps) {
                           dragRef.current = null;
                           setDraggingKey(undefined);
                         }}
-                        className={`group flex min-h-[36px] shrink-0 min-w-0 cursor-grab items-center gap-2.5 rounded-xl px-1.5 py-0.5 transition hover:bg-white/[0.05] active:cursor-grabbing md:h-[36px] ${
+                        className={`group flex min-h-[36px] shrink-0 min-w-0 cursor-grab items-center gap-2.5 rounded-xl px-1.5 py-0.5 transition hover:bg-[#F8F9FB] active:cursor-grabbing md:h-[36px] ${
                           draggingKey === key ? "opacity-40" : ""
                         }`}
                       >
@@ -267,11 +267,11 @@ export function Board({ campaignId, stages, deals, avatarUrls }: BoardProps) {
                             href={`/campaigns/${campaignId}/deals/${d.id}`}
                             draggable={false}
                             title={d.influencer?.name}
-                            className="block truncate text-[13px] font-normal leading-4 text-zinc-100 transition hover:text-[#FA7929]"
+                            className="block truncate text-[13px] font-normal leading-4 text-[#18181B] transition hover:text-[#FA7929]"
                           >
                             {d.influencer?.name ?? "–"}
                           </Link>
-                          <p className="truncate text-[11px] leading-[14px] text-zinc-400" title={`@${d.influencer?.handle}`}>
+                          <p className="truncate text-[11px] leading-[14px] text-[#71717A]" title={`@${d.influencer?.handle}`}>
                             @{d.influencer?.handle ?? "–"}
                           </p>
                           <label className="mt-1 block md:hidden">
@@ -279,7 +279,7 @@ export function Board({ campaignId, stages, deals, avatarUrls }: BoardProps) {
                             <select
                               value={d.stage_id ?? ""}
                               onChange={(e) => moveDeal(d.id, e.target.value)}
-                              className="w-full rounded-md border border-white/15 bg-[#16151c] px-1.5 py-1 text-xs text-zinc-100"
+                              className="w-full rounded-md border border-[#E4E4E7] bg-[#FFFFFF] px-1.5 py-1 text-xs text-[#18181B]"
                             >
                               {optimisticStages.map((st) => (
                                 <option key={st.id} value={st.id}>
@@ -302,7 +302,7 @@ export function Board({ campaignId, stages, deals, avatarUrls }: BoardProps) {
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-medium text-zinc-100">New board</span>
+                      <span className="text-sm font-medium text-[#18181B]">New board</span>
                       <button
                         type="button"
                         aria-label="Cancel new board"
@@ -310,7 +310,7 @@ export function Board({ campaignId, stages, deals, avatarUrls }: BoardProps) {
                           setCreatingAfterId(null);
                           setNewBoardName("");
                         }}
-                        className="text-xs text-zinc-400 hover:text-zinc-100"
+                        className="text-xs text-[#71717A] hover:text-[#18181B]"
                       >
                         Cancel
                       </button>

@@ -6,13 +6,13 @@ type Row = Awaited<ReturnType<typeof listDueSnapshots>>[number];
 
 // Charcoal palette (#2B2A28 / #F1EEE8 / #AEA9A0 / #C9B79A) styled with rim-lit dark glass.
 const CHARCOAL: RimPalette = {
-  deep: "#121110",
-  mid: "#2B2A28",
-  main: "#F1EEE8",
-  secondary: "#AEA9A0",
-  accent: "#C9B79A",
-  glow: "#C9B79A",
-  rim: "#EFE6D5",
+  deep: "#FFFFFF",
+  mid: "#F1F5F9",
+  main: "#18181B",
+  secondary: "#475569",
+  accent: "#92400E",
+  glow: "#94A3B8",
+  rim: "#E4E4E7",
 };
 
 /** Snapshots to collect: overdue first. Each row opens the deal where the numbers are entered. */
@@ -33,7 +33,7 @@ export function DueSnapshots({ rows, showCampaign = true, title = "Snapshots due
         {rows.length === 0 ? (
           <p className="text-sm" style={{ color: CHARCOAL.secondary }}>All caught up.</p>
         ) : (
-          <ul className="divide-y divide-[#AEA9A0]/15">
+          <ul className="divide-y divide-[#E4E4E7]">
             {rows.slice(0, 50).map((r) => {
               const late = r.late;
               const days = r.overdueDays;
@@ -41,11 +41,11 @@ export function DueSnapshots({ rows, showCampaign = true, title = "Snapshots due
                 <li key={`${r.post_id}-${r.snapshot_point}`} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
                   <span className="min-w-0">
                     <span
-                      className="inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs"
+                      className="inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium"
                       style={
                         late
-                          ? { backgroundColor: "rgba(201, 183, 154, 0.16)", borderColor: "rgba(201, 183, 154, 0.35)", color: CHARCOAL.main }
-                          : { backgroundColor: "rgba(251, 191, 36, 0.14)", borderColor: "rgba(251, 191, 36, 0.3)", color: "#FDE68A" }
+                          ? { backgroundColor: "rgba(220, 38, 38, 0.08)", borderColor: "rgba(220, 38, 38, 0.25)", color: "#B91C1C" }
+                          : { backgroundColor: "rgba(217, 119, 6, 0.1)", borderColor: "rgba(217, 119, 6, 0.28)", color: "#92400E" }
                       }
                     >
                       {r.snapshot_point}
@@ -65,8 +65,8 @@ export function DueSnapshots({ rows, showCampaign = true, title = "Snapshots due
                     className="rounded-full border px-2.5 py-1 text-xs font-medium"
                     style={
                       late
-                        ? { backgroundColor: "rgba(201, 183, 154, 0.16)", borderColor: "rgba(201, 183, 154, 0.3)", color: CHARCOAL.accent }
-                        : { backgroundColor: "rgba(251, 191, 36, 0.14)", borderColor: "rgba(251, 191, 36, 0.25)", color: "#FDE68A" }
+                        ? { backgroundColor: "rgba(220, 38, 38, 0.08)", borderColor: "rgba(220, 38, 38, 0.25)", color: "#B91C1C" }
+                        : { backgroundColor: "rgba(217, 119, 6, 0.1)", borderColor: "rgba(217, 119, 6, 0.28)", color: "#92400E" }
                     }
                   >
                     {late ? (days > 0 ? `${days} day${days > 1 ? "s" : ""} overdue` : "due today") : "due within a day"}

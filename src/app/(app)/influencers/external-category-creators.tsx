@@ -80,10 +80,10 @@ export function ExternalCategoryCreators({
     <section aria-label={`Discover ${cap(niche)} creators from Instagram`} className="space-y-3 pt-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <h2 className="text-base font-medium text-zinc-100">
+          <h2 className="text-base font-medium text-[#18181B]">
             Discover {cap(niche)} creators from Instagram ({scopeParts.join(" · ")})
           </h2>
-          <p className="text-xs text-zinc-400">
+          <p className="text-xs text-[#64748B]">
             {loading
               ? `Finding ${cap(niche)} creators matching ${scopeParts.join(", ")}…`
               : source
@@ -91,7 +91,7 @@ export function ExternalCategoryCreators({
                 : "External creator discovery"}
           </p>
           {!loading && regionNote && (
-            <p className="mt-1 text-xs text-amber-300/90">{regionNote}</p>
+            <p className="mt-1 text-xs text-[#D97706]">{regionNote}</p>
           )}
         </div>
       </div>
@@ -101,14 +101,14 @@ export function ExternalCategoryCreators({
           {[0, 1, 2, 3].map((i) => (
             <div
               key={i}
-              className="glass-card h-28 animate-pulse border border-white/10 bg-white/[0.03] p-4"
+              className="glass-card h-28 animate-pulse border border-[#E4E4E7] bg-[#F8F9FB] p-4"
             />
           ))}
         </div>
       ) : error ? (
-        <p className="text-xs text-zinc-400">{error}</p>
+        <p className="text-xs text-[#64748B]">{error}</p>
       ) : creators.length === 0 ? (
-        <p className="text-xs text-zinc-400">
+        <p className="text-xs text-[#64748B]">
           {checkedCount > 0
             ? `Checked ${checkedCount} external ${cap(niche)} creators, but none matched ${scopeParts.join(" · ")}. Try adjusting the region or follower range, or search an exact @handle.`
             : `No external ${cap(niche)} creators found for ${scopeParts.join(" · ")}. Try broadening the region or searching an exact @handle.`}

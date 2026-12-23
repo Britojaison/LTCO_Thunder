@@ -187,6 +187,7 @@ describe("Mandatory targeting gates (Location, Followers, Niche)", () => {
         nicheTags: ["food"],
         city: "Chennai",
         state: "Tamil Nadu",
+        matchedHashtags: [],
       },
       chennaiCriteria,
     );
@@ -206,6 +207,7 @@ describe("Mandatory targeting gates (Location, Followers, Niche)", () => {
         nicheTags: ["food"],
         city: "Chennai",
         state: "Tamil Nadu",
+        matchedHashtags: [],
       },
       chennaiCriteria,
     );
@@ -226,6 +228,7 @@ describe("Mandatory targeting gates (Location, Followers, Niche)", () => {
         nicheTags: ["food"],
         city: "Chennai",
         state: "Tamil Nadu",
+        matchedHashtags: [],
       },
       chennaiCriteria,
     );

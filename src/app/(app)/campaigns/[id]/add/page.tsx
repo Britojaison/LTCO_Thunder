@@ -112,7 +112,7 @@ async function Picker({ params, searchParams }: { params: PageProps<"/campaigns/
             <div className="w-44">
               <Field label="Max reel rate ₹"><input name="rate_max" type="number" min={0} defaultValue={base.rate_max ?? ""} className={inputCls} /></Field>
             </div>
-            <label className="flex cursor-pointer items-center gap-2 pb-2 text-xs text-zinc-300">
+            <label className="flex cursor-pointer items-center gap-2 pb-2 text-xs text-[#475569]">
               <Checkbox name="competitors" value="show" defaultChecked={!hideCompetitors} />
               Include influencers who promoted {campaign.brand?.name}’s competitors in the last 90 days
             </label>
@@ -126,28 +126,28 @@ async function Picker({ params, searchParams }: { params: PageProps<"/campaigns/
 
       {source ? (
         <>
-          <p className="text-sm text-zinc-400">
-            {prevRows.length} from <span className="font-medium text-zinc-200">{source.brand} · {source.name}</span>
+          <p className="text-sm text-[#64748B]">
+            {prevRows.length} from <span className="font-medium text-[#18181B]">{source.brand} · {source.name}</span>
             {q && <> matching “{base.q}”</>}. Only name or handle applies here; other filters apply to the databank.
           </p>
           {prevRows.length === 0
-            ? <Card><p className="text-sm text-zinc-400">No influencers match in that campaign.</p></Card>
+            ? <Card><p className="text-sm text-[#64748B]">No influencers match in that campaign.</p></Card>
             : <PreviousPicker key={source.id} campaignId={id} sourceId={source.id} sourceName={source.name} rows={prevRows} inCampaign={[...inCampaign]} />}
         </>
       ) : (
         <>
-          <p className="text-sm text-zinc-400">
+          <p className="text-sm text-[#64748B]">
             {total.toLocaleString("en-IN")} {total === 1 ? "match" : "matches"}, best fit first. Not in the databank? Use Quick add above.
           </p>
           {rows.length === 0 ? (
-            <Card><p className="text-sm text-zinc-400">No influencers match. Add them with Quick add above, clear a filter, or include competitor promoters.</p></Card>
+            <Card><p className="text-sm text-[#64748B]">No influencers match. Add them with Quick add above, clear a filter, or include competitor promoters.</p></Card>
           ) : (
             <CampaignPicker campaignId={id} rows={rows} inCampaign={[...inCampaign]} />
           )}
           {pages > 1 && (
             <div className="flex items-center justify-between text-sm">
               {page > 1 ? <Link href={keep({ page: String(page - 1) })} className={btnSecondary}>Previous</Link> : <span />}
-              <span className="text-zinc-400">Page {page} of {pages}</span>
+              <span className="text-[#64748B]">Page {page} of {pages}</span>
               {page < pages ? <Link href={keep({ page: String(page + 1) })} className={btnSecondary}>Next</Link> : <span />}
             </div>
           )}

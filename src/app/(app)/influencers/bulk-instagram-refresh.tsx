@@ -249,7 +249,7 @@ export function InfluencersDirectoryProvider({ children }: { children: ReactNode
         typeof document !== "undefined" &&
         createPortal(
           <div
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-zinc-950/90 p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-[#FFFFFF] p-4 backdrop-blur-sm"
             onClick={() => {
               if (!deleting) setConfirmIds(null);
             }}
@@ -259,20 +259,20 @@ export function InfluencersDirectoryProvider({ children }: { children: ReactNode
               aria-modal="true"
               aria-labelledby="bulk-delete-influencers-title"
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md rounded-2xl border border-zinc-800 bg-[#111216] p-6 shadow-2xl"
+              className="w-full max-w-md rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] p-6 shadow-2xl"
             >
-              <h2 id="bulk-delete-influencers-title" className="text-lg font-semibold text-zinc-100">
+              <h2 id="bulk-delete-influencers-title" className="text-lg font-semibold text-[#18181B]">
                 Delete {confirmIds.length} selected influencer{confirmIds.length === 1 ? "" : "s"}?
               </h2>
-              <p className="mt-2 text-sm text-zinc-400">
+              <p className="mt-2 text-sm text-[#71717A]">
                 Selected profiles will be removed from your directory. You can restore them within 30 days if needed.
               </p>
 
               {checkingLinks ? (
-                <p className="mt-3 text-xs text-zinc-400">Checking linked campaigns and reels…</p>
+                <p className="mt-3 text-xs text-[#71717A]">Checking linked campaigns and reels…</p>
               ) : linkWarning && (linkWarning.linkedDeals > 0 || linkWarning.linkedReels > 0) ? (
-                <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
-                  <strong className="font-semibold text-amber-300">Linked activity detected:</strong>{" "}
+                <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-[#B45309]">
+                  <strong className="font-semibold text-[#B45309]">Linked activity detected:</strong>{" "}
                   These influencers are linked to{" "}
                   {linkWarning.linkedDeals > 0 && (
                     <span>
@@ -294,7 +294,7 @@ export function InfluencersDirectoryProvider({ children }: { children: ReactNode
                   type="button"
                   disabled={deleting}
                   onClick={() => setConfirmIds(null)}
-                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-2 text-sm font-medium text-zinc-200 transition-colors hover:bg-zinc-800 disabled:opacity-50"
+                  className="rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-4 py-2 text-sm font-medium text-[#18181B] transition-colors hover:bg-[#F4F4F5] disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -323,15 +323,15 @@ export function InfluencersDirectoryProvider({ children }: { children: ReactNode
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 10 }}
                 transition={{ duration: 0.2 }}
-                className={`fixed bottom-5 left-5 z-50 flex w-auto max-w-sm items-center gap-3 rounded-xl border bg-zinc-900/95 px-4 py-2.5 text-sm shadow-lg backdrop-blur-md ${
+                className={`fixed bottom-5 left-5 z-50 flex w-auto max-w-sm items-center gap-3 rounded-xl border bg-[#F8F9FB] px-4 py-2.5 text-sm shadow-lg backdrop-blur-md ${
                   deleteBanner.error
-                    ? "border-rose-500/40 text-rose-300"
-                    : "border-emerald-500/40 text-emerald-300"
+                    ? "border-rose-500/40 text-[#DC2626]"
+                    : "border-emerald-500/40 text-[#15803D]"
                 }`}
               >
                 {deleteBanner.error ? (
                   <svg
-                    className="h-4 w-4 shrink-0 text-rose-400"
+                    className="h-4 w-4 shrink-0 text-[#DC2626]"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
@@ -346,7 +346,7 @@ export function InfluencersDirectoryProvider({ children }: { children: ReactNode
                   </svg>
                 ) : (
                   <svg
-                    className="h-4 w-4 shrink-0 text-emerald-400"
+                    className="h-4 w-4 shrink-0 text-[#15803D]"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
@@ -400,8 +400,8 @@ export function BulkDeleteIconButton() {
       }
       className={`pointer-events-auto relative z-20 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-colors ${
         hasSelection
-          ? "cursor-pointer border-rose-500/40 bg-rose-500/15 text-rose-400 hover:bg-rose-500/25 disabled:opacity-50"
-          : "cursor-not-allowed border-zinc-800 bg-zinc-900/60 text-zinc-500 opacity-50"
+          ? "cursor-pointer border-rose-500/40 bg-rose-500/15 text-[#DC2626] hover:bg-rose-500/25 disabled:opacity-50"
+          : "cursor-not-allowed border-[#E4E4E7] bg-[#F8F9FB] text-[#71717A] opacity-50"
       }`}
     >
       <svg
@@ -429,6 +429,27 @@ export function BulkDeleteIconButton() {
   );
 }
 
+export function ClearSelectionButton() {
+  const { selected, setSelected, setSelectionMode, deleting } = useInfluencersDirectory();
+  if (selected.size === 0) return null;
+
+  return (
+    <button
+      type="button"
+      disabled={deleting}
+      onClick={() => {
+        setSelected(new Set());
+        setSelectionMode(false);
+      }}
+      title="Clear selection"
+      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white/90 px-3 text-xs font-medium text-[#18181B] shadow-xs transition-colors hover:bg-[#F8F9FB] disabled:opacity-50"
+    >
+      <span>Unselect</span>
+      <span className="tabular-nums text-[#64748B]">({selected.size})</span>
+    </button>
+  );
+}
+
 export function SelectModeButton() {
   const { selectionMode, setSelectionMode, setSelected, selected } = useInfluencersDirectory();
   const active = selectionMode || selected.size > 0;
@@ -444,7 +465,7 @@ export function SelectModeButton() {
           setSelectionMode(true);
         }
       }}
-      className={`creator-control ${active ? "!border-amber-500/50 !bg-amber-500/15 !text-amber-200" : ""}`}
+      className={`creator-control ${active ? "!border-amber-500/50 !bg-amber-500/15 !text-[#B45309]" : ""}`}
     >
       {active ? "Cancel select" : "Select"}
     </button>
@@ -495,15 +516,15 @@ export function BulkInstagramRefreshBanner() {
       <div
         role="status"
         aria-live="polite"
-        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm text-zinc-200"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4E4E7] bg-[#F8F9FB] px-4 py-2.5 text-sm text-[#18181B]"
       >
         <span>
           Updating {progress.completed} / {progress.total} from Instagram…
           {progress.failed.length > 0 && (
-            <span className="ml-2 text-amber-300">({progress.failed.length} failed)</span>
+            <span className="ml-2 text-[#B45309]">({progress.failed.length} failed)</span>
           )}
         </span>
-        <div className="h-1.5 w-36 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
+        <div className="h-1.5 w-36 overflow-hidden rounded-full bg-[#F4F4F5]" aria-hidden="true">
           <div
             className="h-full rounded-full bg-[#FA7929] transition-all duration-200"
             style={{ width: `${pct}%` }}
@@ -563,12 +584,12 @@ export function BulkInstagramRefreshBanner() {
       </div>
 
       {showFailed && summary.failed.length > 0 && (
-        <ul className="mt-2 space-y-1 border-t border-white/10 pt-2 text-xs text-zinc-200">
+        <ul className="mt-2 space-y-1 border-t border-[#E4E4E7] pt-2 text-xs text-[#18181B]">
           {summary.failed.map((item) => (
             <li key={item.id} className="flex flex-wrap gap-x-2">
               <span className="font-semibold">@{item.handle}</span>
-              <span className="text-zinc-400">({item.name})</span>
-              <span className="text-red-300">— {item.error}</span>
+              <span className="text-[#71717A]">({item.name})</span>
+              <span className="text-[#DC2626]">— {item.error}</span>
             </li>
           ))}
         </ul>

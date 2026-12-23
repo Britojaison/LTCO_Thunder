@@ -216,16 +216,16 @@ export function ForgotPasswordForm() {
           <span className="text-xs font-medium uppercase tracking-wider text-[#F97316]">
             Step {step} of 3
           </span>
-          <Link href="/login" className="text-xs text-[#A1A1AA] transition hover:text-white hover:underline">
+          <Link href="/login" className="text-xs text-[#71717A] transition hover:text-[#18181B] hover:underline">
             Back to sign in
           </Link>
         </div>
-        <h1 className="text-xl font-semibold text-[#F4F4F5]">
+        <h1 className="text-xl font-semibold text-[#18181B]">
           {step === 1 && "Forgot your password?"}
           {step === 2 && "Enter verification code"}
           {step === 3 && "Set a new password"}
         </h1>
-        <p className="text-sm text-[#A1A1AA]">
+        <p className="text-sm text-[#71717A]">
           {step === 1 && "Enter your email address and we’ll send a 6-digit verification code."}
           {step === 2 && `Enter the 6-digit code sent to ${email.trim()}.`}
           {step === 3 && "Choose a strong new password (at least 8 characters)."}
@@ -247,7 +247,7 @@ export function ForgotPasswordForm() {
       {error && (
         <div
           role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300"
+          className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-[#DC2626]"
         >
           {error}
         </div>
@@ -256,7 +256,7 @@ export function ForgotPasswordForm() {
       {info && (
         <div
           role="status"
-          className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300"
+          className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-[#15803D]"
         >
           {info}
         </div>
@@ -265,7 +265,7 @@ export function ForgotPasswordForm() {
       {step === 1 && (
         <form onSubmit={handleSendOtp} className="space-y-4">
           <label className="block">
-            <span className="text-sm font-medium text-[#E4E4E7]">Email</span>
+            <span className="text-sm font-medium text-[#18181B]">Email</span>
             <input
               type="email"
               required
@@ -273,13 +273,13 @@ export function ForgotPasswordForm() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@agency.com"
-              className="mt-1.5 w-full rounded-lg border border-[#262830] bg-[#0B0C0E] px-3 py-2.5 text-sm text-[#F4F4F5] placeholder:text-[#71717A] outline-none transition focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/25"
+              className="mt-1.5 w-full rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 py-2.5 text-sm text-[#18181B] placeholder:text-[#71717A] outline-none transition focus:border-[#FF7A1A] focus:ring-2 focus:ring-[#FF7A1A]/25"
             />
           </label>
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded-lg bg-[#F97316] px-4 py-2.5 text-sm font-semibold text-[#09090B] transition hover:bg-[#FB923C] disabled:opacity-50"
+            className="w-full rounded-lg bg-gradient-to-b from-[#FF952E] to-[#FF7A1A] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_2px_8px_rgba(255,122,26,0.28)] transition hover:from-[#FF7A1A] hover:to-[#F06B0C] disabled:opacity-50"
           >
             {busy ? "Sending code..." : "Send 6-Digit Code"}
           </button>
@@ -304,7 +304,7 @@ export function ForgotPasswordForm() {
                 onKeyDown={(e) => handleDigitKeyDown(idx, e)}
                 onPaste={handleDigitPaste}
                 aria-label={`Digit ${idx + 1}`}
-                className="h-12 w-11 rounded-lg border border-[#262830] bg-[#0B0C0E] text-center font-mono text-lg font-semibold text-[#F4F4F5] outline-none transition focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/25 sm:w-12"
+                className="h-12 w-11 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] text-center font-mono text-lg font-semibold text-[#18181B] outline-none transition focus:border-[#FF7A1A] focus:ring-2 focus:ring-[#FF7A1A]/25 sm:w-12"
               />
             ))}
           </div>
@@ -312,12 +312,12 @@ export function ForgotPasswordForm() {
           <button
             type="submit"
             disabled={busy || digits.join("").length !== 6}
-            className="w-full rounded-lg bg-[#F97316] px-4 py-2.5 text-sm font-semibold text-[#09090B] transition hover:bg-[#FB923C] disabled:opacity-50"
+            className="w-full rounded-lg bg-gradient-to-b from-[#FF952E] to-[#FF7A1A] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_2px_8px_rgba(255,122,26,0.28)] transition hover:from-[#FF7A1A] hover:to-[#F06B0C] disabled:opacity-50"
           >
             {busy ? "Verifying..." : "Verify Code"}
           </button>
 
-          <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
+          <div className="flex items-center justify-between text-xs text-[#71717A]">
             <button
               type="button"
               onClick={() => {
@@ -326,7 +326,7 @@ export function ForgotPasswordForm() {
                 setError(null);
                 setInfo(null);
               }}
-              className="transition hover:text-white hover:underline"
+              className="transition hover:text-[#18181B] hover:underline"
             >
               Change email
             </button>
@@ -350,7 +350,7 @@ export function ForgotPasswordForm() {
       {step === 3 && (
         <form onSubmit={handleResetPassword} className="space-y-4">
           <label className="block">
-            <span className="text-sm font-medium text-[#E4E4E7]">New Password</span>
+            <span className="text-sm font-medium text-[#18181B]">New Password</span>
             <div className="relative mt-1.5">
               <input
                 type={showNew ? "text" : "password"}
@@ -360,13 +360,13 @@ export function ForgotPasswordForm() {
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="Minimum 8 characters"
-                className="w-full rounded-lg border border-[#262830] bg-[#0B0C0E] px-3 py-2.5 pr-10 text-sm text-[#F4F4F5] placeholder:text-[#71717A] outline-none transition focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/25"
+                className="w-full rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 py-2.5 pr-10 text-sm text-[#18181B] placeholder:text-[#71717A] outline-none transition focus:border-[#FF7A1A] focus:ring-2 focus:ring-[#FF7A1A]/25"
               />
               <button
                 type="button"
                 onClick={() => setShowNew((v) => !v)}
                 aria-label={showNew ? "Hide new password" : "Show new password"}
-                className="absolute inset-y-0 right-0 flex items-center px-3 text-[#A1A1AA] transition hover:text-white"
+                className="absolute inset-y-0 right-0 flex items-center px-3 text-[#71717A] transition hover:text-[#18181B]"
               >
                 <EyeIcon open={showNew} />
               </button>
@@ -374,7 +374,7 @@ export function ForgotPasswordForm() {
           </label>
 
           <label className="block">
-            <span className="text-sm font-medium text-[#E4E4E7]">Confirm Password</span>
+            <span className="text-sm font-medium text-[#18181B]">Confirm Password</span>
             <div className="relative mt-1.5">
               <input
                 type={showConfirm ? "text" : "password"}
@@ -384,13 +384,13 @@ export function ForgotPasswordForm() {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Re-enter your new password"
-                className="w-full rounded-lg border border-[#262830] bg-[#0B0C0E] px-3 py-2.5 pr-10 text-sm text-[#F4F4F5] placeholder:text-[#71717A] outline-none transition focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/25"
+                className="w-full rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 py-2.5 pr-10 text-sm text-[#18181B] placeholder:text-[#71717A] outline-none transition focus:border-[#FF7A1A] focus:ring-2 focus:ring-[#FF7A1A]/25"
               />
               <button
                 type="button"
                 onClick={() => setShowConfirm((v) => !v)}
                 aria-label={showConfirm ? "Hide confirm password" : "Show confirm password"}
-                className="absolute inset-y-0 right-0 flex items-center px-3 text-[#A1A1AA] transition hover:text-white"
+                className="absolute inset-y-0 right-0 flex items-center px-3 text-[#71717A] transition hover:text-[#18181B]"
               >
                 <EyeIcon open={showConfirm} />
               </button>
@@ -400,7 +400,7 @@ export function ForgotPasswordForm() {
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded-lg bg-[#F97316] px-4 py-2.5 text-sm font-semibold text-[#09090B] transition hover:bg-[#FB923C] disabled:opacity-50"
+            className="w-full rounded-lg bg-gradient-to-b from-[#FF952E] to-[#FF7A1A] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_2px_8px_rgba(255,122,26,0.28)] transition hover:from-[#FF7A1A] hover:to-[#F06B0C] disabled:opacity-50"
           >
             {busy ? "Updating password..." : "Reset Password"}
           </button>

@@ -22,7 +22,7 @@ function InfluencerMiniAvatar({ id, name }: { id: string; name: string }) {
         src={`/api/influencers/${id}/cover`}
         alt=""
         onError={() => setFailed(true)}
-        className="h-6 w-6 shrink-0 rounded-full border border-white/10 object-cover"
+        className="h-9 w-9 shrink-0 rounded-full object-cover object-top ring-1 ring-black/10"
       />
     );
   }
@@ -30,7 +30,7 @@ function InfluencerMiniAvatar({ id, name }: { id: string; name: string }) {
   return (
     <span
       aria-hidden="true"
-      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-[10px] font-semibold text-zinc-200"
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/80 text-xs font-semibold text-[#18181B] ring-1 ring-black/10"
     >
       {initials}
     </span>
@@ -44,18 +44,19 @@ export function CampaignInfluencersPreview({
 }) {
   const [expanded, setExpanded] = useState(false);
   const total = influencers.length;
-  const hasMore = total > 4;
-  const visible = expanded ? influencers : hasMore ? influencers.slice(0, 3) : influencers;
+  const remaining = Math.max(0, total - 4);
+  const hasMore = remaining > 0;
+  const visible = expanded ? influencers : influencers.slice(0, 4);
 
   return (
     <div
-      className="relative z-10 mt-3 border-t border-zinc-800/80 pt-3"
+      className="relative z-10 mt-2 border-t border-[#E9E3D9] pt-2.5"
       onClick={(e) => e.stopPropagation()}
     >
       <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <span className="text-xs font-medium text-zinc-300">Influencers</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-xs font-medium tabular-nums text-zinc-300">
+        <div className="flex items-baseline gap-1.5">
+          <span className="text-xs font-medium text-[#475569]">Influencers</span>
+          <span className="text-xs font-medium tabular-nums text-[#64748B]">
             {total}
           </span>
         </div>
@@ -66,41 +67,71 @@ export function CampaignInfluencersPreview({
               e.stopPropagation();
               setExpanded((prev) => !prev);
             }}
-            className="text-xs font-medium text-zinc-300 underline-offset-2 transition-colors hover:text-white hover:underline"
+            className="group/view inline-flex items-center gap-1 text-xs font-medium text-[#475569] transition-colors duration-150 hover:text-[#18181B]"
           >
-            {expanded ? "Show less" : "View all"}
+            <span>{expanded ? "Show less" : "View all"}</span>
+            <svg
+              className="h-3 w-3 transition-transform duration-150 group-hover/view:translate-x-0.5"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3.5 8h9" />
+              <path d="m8.5 4 4 4-4 4" />
+            </svg>
           </button>
         )}
       </div>
 
       {total === 0 ? (
-        <p className="text-xs text-zinc-400">No influencers added yet.</p>
+        <p className="text-xs text-[#64748B]">No influencers added yet.</p>
       ) : (
-        <div
-          className={
-            expanded
-              ? "max-h-48 space-y-1.5 overflow-y-auto overscroll-contain pr-1 [color-scheme:dark]"
-              : "space-y-1.5"
-          }
-        >
-          {visible.map((inf) => (
-            <Link
-              key={inf.id}
-              href={`/influencers/${inf.id}`}
-              onClick={(e) => e.stopPropagation()}
-              className="flex min-w-0 items-center gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-white/[0.06]"
-            >
-              <InfluencerMiniAvatar id={inf.id} name={inf.name} />
-              <span className="min-w-0 flex-1 truncate text-xs font-medium text-zinc-200">
-                {inf.name}
-              </span>
-              {inf.handle && (
-                <span className="max-w-[42%] shrink-0 truncate text-[11px] text-zinc-400">
-                  @{inf.handle}
-                </span>
-              )}
-            </Link>
-          ))}
+        <>
+          <div
+            className={
+              expanded
+                ? "grid max-h-52 grid-cols-1 gap-x-4 gap-y-2 overflow-y-auto overscroll-contain pr-1 sm:grid-cols-2 [color-scheme:light]"
+                : "grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2"
+            }
+          >
+            {visible.map((inf) => (
+              <Link
+                key={inf.id}
+                href={`/influencers/${inf.id}`}
+                onClick={(e) => e.stopPropagation()}
+                className="group/row -mx-1.5 flex min-w-0 items-center gap-2.5 rounded-lg px-1.5 py-1 transition-colors duration-150 hover:bg-white/45"
+              >
+                <InfluencerMiniAvatar id={inf.id} name={inf.name} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[13px] font-semibold leading-tight text-[#18181B]">
+                    {inf.name}
+                  </div>
+                  {inf.handle && (
+                    <div className="mt-0.5 truncate text-[11px] leading-tight text-[#64748B]">
+                      @{inf.handle}
+                    </div>
+                  )}
+                </div>
+                <svg
+                  className="h-3.5 w-3.5 shrink-0 -translate-x-1 text-[#64748B] opacity-0 transition-all duration-150 group-hover/row:translate-x-0 group-hover/row:opacity-100"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M5 11 11 5" />
+                  <path d="M6 5h5v5" />
+                </svg>
+              </Link>
+            ))}
+          </div>
 
           {!expanded && hasMore && (
             <button
@@ -109,12 +140,12 @@ export function CampaignInfluencersPreview({
                 e.stopPropagation();
                 setExpanded(true);
               }}
-              className="inline-flex items-center rounded-md border border-zinc-700/70 bg-zinc-800/70 px-2 py-0.5 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-zinc-700 hover:text-white"
+              className="mt-2 inline-flex items-center text-xs font-medium text-[#475569] transition-colors duration-150 hover:text-[#18181B]"
             >
-              +{total - 3} more
+              +{remaining} more influencer{remaining === 1 ? "" : "s"}
             </button>
           )}
-        </div>
+        </>
       )}
     </div>
   );

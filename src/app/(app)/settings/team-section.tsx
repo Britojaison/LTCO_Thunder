@@ -60,7 +60,7 @@ export function TeamSection({ members, invites, me, siteUrl, agency }: { members
                 <button className="text-zinc-500" onClick={() => setConfirm(undefined)}>Cancel</button>
               </span>
             ) : (
-              <button onClick={() => setConfirm(m.user_id)} className="text-xs text-zinc-400 hover:text-red-600">Remove</button>
+              <button onClick={() => setConfirm(m.user_id)} className="text-xs text-[#64748B] hover:text-red-600">Remove</button>
             ))}
           </li>
         ))}
@@ -93,16 +93,16 @@ export function TeamSection({ members, invites, me, siteUrl, agency }: { members
             {invites.map((i) => (
               <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                 <span>
-                  {i.email} {i.expired ? <Badge tone="red">Expired</Badge> : <span className="text-xs text-zinc-400">expires {new Date(i.expires_at).toLocaleDateString("en-IN")}</span>}
+                  {i.email} {i.expired ? <Badge tone="red">Expired</Badge> : <span className="text-xs text-[#64748B]">expires {new Date(i.expires_at).toLocaleDateString("en-IN")}</span>}
                 </span>
                 <span className="flex items-center gap-3">
                   {!i.expired && <CopyLink link={`${siteUrl}/invite/${i.token}`} email={i.email} agency={agency} />}
-                  <form action={revokeInviteAction}><input type="hidden" name="id" value={i.id} /><SubmitButton className="text-xs text-zinc-400 hover:text-red-600">Revoke</SubmitButton></form>
+                  <form action={revokeInviteAction}><input type="hidden" name="id" value={i.id} /><SubmitButton className="text-xs text-[#64748B] hover:text-red-600">Revoke</SubmitButton></form>
                 </span>
               </li>
             ))}
           </ul>
-          <p className="text-xs text-zinc-400">To renew an expired invite, create it again for the same email.</p>
+          <p className="text-xs text-[#64748B]">To renew an expired invite, create it again for the same email.</p>
         </div>
       )}
     </Card>

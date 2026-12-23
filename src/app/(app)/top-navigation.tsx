@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { LayoutGroup, motion } from "framer-motion";
 
 const links = [
   ["/campaigns", "Campaigns"],
@@ -29,10 +30,10 @@ export function SettingsNavLink() {
       aria-label="Settings"
       title="Settings"
       aria-current={active ? "page" : undefined}
-      className={`flex size-9 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FA7929] ${
+      className={`flex size-9 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A1A] ${
         active
-          ? "bg-[#FA7929]/20 text-[#FA7929]"
-          : "text-[#FA7929] hover:bg-white/10 hover:text-[#FA7929]"
+          ? "bg-[#FFF3E8] text-[#FF7A1A]"
+          : "text-[#71717A] hover:bg-[#F8F9FB] hover:text-[#FF7A1A]"
       }`}
     >
       <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -45,24 +46,34 @@ export function SettingsNavLink() {
 
 function NavigationLinks({ pathname }: { pathname?: string }) {
   return (
-    <nav aria-label="Main navigation" className="flex min-h-9 min-w-0 items-center gap-1 rounded-full">
-      {links.map(([href, label]) => {
-        const active = pathname === href || pathname?.startsWith(`${href}/`);
-        return (
-          <Link
-            key={href}
-            href={href}
-            aria-current={active ? "page" : undefined}
-            className={`relative inline-flex h-9 shrink-0 items-center rounded-full px-3.5 py-1.5 text-[15px] font-normal transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#FA7929] ${
-              active
-                ? "text-[#FA7929]"
-                : "text-zinc-200 hover:bg-white/10 hover:text-[#FA7929]"
-            }`}
-          >
-            {label}
-          </Link>
-        );
-      })}
-    </nav>
+    <LayoutGroup id="top-navigation">
+      <nav aria-label="Main navigation" className="flex min-h-9 min-w-0 items-center justify-center gap-1 rounded-full">
+        {links.map(([href, label]) => {
+          const active = pathname === href || pathname?.startsWith(`${href}/`);
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              className={`relative inline-flex h-9 shrink-0 items-center rounded-full px-3.5 py-1.5 text-[15px] font-medium transition-[color,background-color,box-shadow] duration-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#FF7A1A] ${
+                active
+                  ? "text-[#FF7A1A]"
+                  : "text-[#18181B] hover:bg-white/60 hover:text-[#FF7A1A] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.88)]"
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="top-nav-active-pill"
+                  transition={{ type: "spring", stiffness: 460, damping: 36, mass: 0.8 }}
+                  aria-hidden="true"
+                  className="absolute inset-0 -z-10 rounded-full border border-[#FF7A1A]/20 bg-gradient-to-b from-white/90 via-[#FFF6EE]/80 to-[#FFF3E8]/75 shadow-[0_2px_10px_rgba(255,122,26,0.14),inset_0_1px_0_rgba(255,255,255,0.96),inset_0_-1px_0_rgba(255,122,26,0.1)] backdrop-blur-md"
+                />
+              )}
+              <span className="relative z-10">{label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+    </LayoutGroup>
   );
 }

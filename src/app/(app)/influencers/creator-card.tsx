@@ -37,7 +37,7 @@ export function CreatorImage({
 }
 
 export function CreatorCard({
-  row, images, index, checked, onToggle, rate, rateFormat,
+  row, images, index, checked, selectionMode = false, onToggle, rate, rateFormat,
 }: {
   row: SearchRow; images?: CreatorCardImages; index: number; checked: boolean; selectionMode?: boolean;
   onToggle: () => void; rate: number | null; rateFormat: string;
@@ -51,9 +51,7 @@ export function CreatorCard({
 
   return (
     <article
-      className={`creator-card group relative transition hover:border-white/25 ${
-        checked ? "ring-2 ring-rose-500" : ""
-      }`}
+      className="creator-card group relative"
       data-selected={checked || undefined}
     >
       <button
@@ -66,10 +64,12 @@ export function CreatorCard({
           e.stopPropagation();
           onToggle();
         }}
-        className={`pointer-events-auto absolute top-2.5 left-2.5 z-30 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border backdrop-blur-sm transition-colors ${
+        className={`pointer-events-auto absolute top-2.5 left-2.5 z-30 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border backdrop-blur-sm transition-all duration-150 ${
           checked
-            ? "border-rose-500 bg-rose-500 text-white shadow-sm"
-            : "border-white/40 bg-zinc-950/75 text-white hover:border-rose-400"
+            ? "border-[#FF7A1A] bg-[#FF7A1A] text-white opacity-100 shadow-xs"
+            : selectionMode
+              ? "border-[#E4E4E7] bg-[#FFFFFF]/90 text-[#18181B] opacity-100 shadow-xs hover:border-[#FF7A1A]"
+              : "border-[#E4E4E7] bg-[#FFFFFF]/90 text-[#18181B] opacity-0 shadow-xs group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 hover:border-[#FF7A1A]"
         }`}
       >
         {checked ? (
@@ -86,7 +86,7 @@ export function CreatorCard({
             <polyline points="20 6 9 17 4 12" />
           </svg>
         ) : (
-          <span className="h-3 w-3 rounded-full border border-white/70" aria-hidden="true" />
+          <span className="h-3 w-3 rounded-full border border-[#71717A]" aria-hidden="true" />
         )}
       </button>
 
@@ -99,10 +99,10 @@ export function CreatorCard({
 
       <div className="creator-card-details">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="min-w-0 truncate text-sm font-medium text-zinc-100">
+          <h2 className="min-w-0 truncate text-sm font-semibold text-[#18181B]" title={row.name}>
             <Link
               href={`/influencers/${row.id}`}
-              className="transition-colors after:absolute after:inset-0 after:z-10 group-hover:text-[#FA7929]"
+              className="transition-colors after:absolute after:inset-0 after:z-10 group-hover:text-[#FF7A1A]"
             >
               {row.name}
             </Link>
@@ -112,7 +112,7 @@ export function CreatorCard({
               Blacklisted
             </span>
           ) : location ? (
-            <span className="shrink-0 truncate max-w-28 text-[11px] text-zinc-400" title={location}>
+            <span className="shrink-0 truncate max-w-28 text-[11px] font-normal text-[#64748B]" title={location}>
               {location}
             </span>
           ) : null}

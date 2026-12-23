@@ -116,15 +116,15 @@ export function RefreshPostsButton({
           role={msg.error ? "alert" : "status"}
           className={
             compact
-              ? "glass-card pointer-events-none absolute left-0 top-full z-20 mt-2 w-80 space-y-1.5 bg-[#121117]/95 p-3"
+              ? "glass-card pointer-events-none absolute left-0 top-full z-20 mt-2 w-80 space-y-1.5 bg-[#FFFFFF]/95 p-3"
               : "space-y-1"
           }
         >
           {(msg.ok || msg.error) && (
-            <p className={`text-xs ${msg.error ? "text-red-400" : "text-emerald-400"}`}>{msg.error ?? msg.ok}</p>
+            <p className={`text-xs ${msg.error ? "text-[#DC2626]" : "text-[#047857]"}`}>{msg.error ?? msg.ok}</p>
           )}
           {msg.detail && msg.detail.length > 0 && (
-            <ul className="list-disc pl-4 text-xs text-amber-400">{msg.detail.slice(0, 6).map((d) => <li key={d} className="break-all">{d}</li>)}</ul>
+            <ul className="list-disc pl-4 text-xs text-[#92400E]">{msg.detail.slice(0, 6).map((d) => <li key={d} className="break-all">{d}</li>)}</ul>
           )}
         </div>
       )}

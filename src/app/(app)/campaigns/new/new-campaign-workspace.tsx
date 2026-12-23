@@ -372,7 +372,7 @@ export function NewCampaignWorkspace({
                 <textarea rows={4} value={brief} onChange={(e) => setBrief(e.target.value)} className={inputCls} />
               </Field>
             </div>
-            <div className="mt-4 border-t border-white/10 pt-4">
+            <div className="mt-4 border-t border-[#E4E4E7] pt-4">
               <CardColorPicker value={cardColor} onChange={setCardColor} />
             </div>
           </Card>

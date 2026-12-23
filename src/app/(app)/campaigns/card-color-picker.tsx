@@ -34,8 +34,8 @@ export function CardColorPicker({
     <div className="space-y-2">
       <input type="hidden" name={name} value={current ?? ""} />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-medium text-zinc-300">Card Color</span>
-        <span className="text-xs text-zinc-400">
+        <span className="text-xs font-medium text-[#475569]">Card Color</span>
+        <span className="text-xs text-[#64748B]">
           {activePreset ? activePreset.label : "Auto (default rotation)"}
         </span>
       </div>
@@ -89,7 +89,7 @@ export function CardColorPicker({
 
         {/* Subtle live glow preview pill */}
         <div
-          className="ml-auto hidden items-center gap-2 rounded-xl border border-white/15 px-3 py-1.5 text-xs sm:flex"
+          className="ml-auto hidden items-center gap-2 rounded-xl border border-[#E4E4E7] px-3 py-1.5 text-xs sm:flex"
           style={{
             background: `linear-gradient(135deg, ${previewPalette.deep}, ${previewPalette.mid})`,
             boxShadow: `0 0 18px -6px ${previewPalette.glow}`,

@@ -173,7 +173,14 @@ export async function listWorkspaceReels(
     if (!campaign || !influencer) continue;
 
     const brand = campaign.brand_id ? brandMap.get(campaign.brand_id) : undefined;
-    const m = metricMap.get(post.id) ?? {};
+    const m: {
+      views?: number | null;
+      likes?: number | null;
+      comments?: number | null;
+      shares?: number | null;
+      saves?: number | null;
+      reach?: number | null;
+    } = metricMap.get(post.id) ?? {};
     const views = m.views ?? null;
     const likes = m.likes ?? null;
     const derived = derive(m, null);

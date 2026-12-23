@@ -2,8 +2,8 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
-const BEZEL_PX = 20;
-const DISPLACEMENT_SCALE = 28;
+const BEZEL_PX = 24;
+const DISPLACEMENT_SCALE = 36;
 
 /**
  * Generates a convex-lens SDF pill bevel normal map for SVG feDisplacementMap.
@@ -76,9 +76,11 @@ export function LiquidGlassBar({
   className?: string;
 }) {
   const barRef = useRef<HTMLElement>(null);
+  const sheenRef = useRef<HTMLDivElement>(null);
   const rawId = useId();
   const filterId = `liquid-glass-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const [mapUrl, setMapUrl] = useState("");
+  const rafRef = useRef<number | null>(null);
 
   useEffect(() => {
     const el = barRef.current;
@@ -97,11 +99,45 @@ export function LiquidGlassBar({
     return () => ro.disconnect();
   }, []);
 
+  useEffect(() => {
+    const el = barRef.current;
+    const sheen = sheenRef.current;
+    if (!el || !sheen) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) return;
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === "touch") return;
+      const rect = el.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100;
+      const y = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 100;
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      rafRef.current = requestAnimationFrame(() => {
+        sheen.style.setProperty("--lg-x", `${x.toFixed(2)}%`);
+        sheen.style.setProperty("--lg-y", `${y.toFixed(2)}%`);
+        sheen.style.opacity = "1";
+      });
+    };
+
+    const onPointerLeave = () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      sheen.style.opacity = "0";
+    };
+
+    el.addEventListener("pointermove", onPointerMove, { passive: true });
+    el.addEventListener("pointerleave", onPointerLeave, { passive: true });
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      el.removeEventListener("pointermove", onPointerMove);
+      el.removeEventListener("pointerleave", onPointerLeave);
+    };
+  }, []);
+
   return (
     <header
       ref={barRef}
       data-gsap-enter
-      className={`app-header-surface relative flex h-14 items-center justify-between gap-2 rounded-full px-4 shadow-[0_14px_34px_rgba(0,0,0,0.45)] lg:grid lg:grid-cols-[1fr_auto_1fr] lg:gap-4 lg:px-5 ${className}`}
+      className={`app-header-surface relative flex min-h-14 flex-wrap items-center justify-between gap-2 rounded-3xl bg-transparent px-4 py-2 shadow-[0_14px_34px_-10px_rgba(24,24,27,0.16),0_3px_10px_rgba(24,24,27,0.06)] lg:grid lg:h-14 lg:flex-nowrap lg:grid-cols-[1fr_auto_1fr] lg:gap-4 lg:rounded-full lg:px-5 lg:py-0 ${className}`}
     >
       {mapUrl && (
         <svg aria-hidden="true" className="pointer-events-none absolute h-0 w-0 overflow-hidden">
@@ -113,19 +149,57 @@ export function LiquidGlassBar({
           </defs>
         </svg>
       )}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-full">
-        {mapUrl && (
-          <div
-            className="absolute inset-0"
-            style={{ backdropFilter: `url(#${filterId})` }}
-          />
-        )}
-        <div className="absolute inset-0 backdrop-blur-[3px] backdrop-saturate-[200%]" />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl lg:rounded-full">
+        {/* Background optical refraction & light frost layer (isolated from foreground text/icons) */}
         <div
-          className="absolute inset-0 rounded-full p-[1.25px]"
+          className="absolute inset-0 backdrop-blur-[5px] backdrop-saturate-[165%]"
+          style={
+            mapUrl
+              ? { backdropFilter: `url(#${filterId}) blur(4px) saturate(165%)` }
+              : undefined
+          }
+        />
+        {/* Ultra-sheer optical glass tint so scrolling cards & photos remain clearly visible */}
+        <div
+          className="absolute inset-0"
           style={{
             background:
-              "linear-gradient(135deg, rgba(255,255,255,0.62) 0%, rgba(255,255,255,0.16) 24%, rgba(255,255,255,0.06) 50%, rgba(255,255,255,0.18) 76%, rgba(255,255,255,0.58) 100%)",
+              "linear-gradient(180deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0.08) 45%, rgba(255,255,255,0.04) 70%, rgba(255,255,255,0.22) 100%)",
+            boxShadow:
+              "inset 0 1.5px 0 rgba(255,255,255,0.95), inset 0 -1.5px 0 rgba(255,255,255,0.72), inset 0 0 0 1px rgba(255,255,255,0.38)",
+          }}
+        />
+        {/* Strong refined upper-edge specular highlight */}
+        <div
+          className="absolute inset-x-5 top-0 h-[1.5px] rounded-full"
+          style={{
+            background:
+              "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.92) 18%, rgba(255,255,255,1) 50%, rgba(255,255,255,0.92) 82%, transparent 100%)",
+          }}
+        />
+        {/* Soft secondary bottom-edge specular reflection */}
+        <div
+          className="absolute inset-x-8 bottom-0 h-[1px] rounded-full"
+          style={{
+            background:
+              "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.7) 25%, rgba(255,255,255,0.9) 50%, rgba(255,255,255,0.7) 75%, transparent 100%)",
+          }}
+        />
+        {/* Cursor-responsive specular sheen */}
+        <div
+          ref={sheenRef}
+          className="absolute inset-0 opacity-0 transition-opacity duration-300"
+          style={{
+            background:
+              "radial-gradient(220px circle at var(--lg-x, 50%) var(--lg-y, 20%), rgba(255,255,255,0.52) 0%, rgba(255,255,255,0.14) 45%, transparent 72%)",
+          }}
+        />
+        {/* Thin inner reflective rim simulating curved glass thickness */}
+        <div
+          className="absolute inset-0 rounded-3xl p-[1.5px] lg:rounded-full"
+          style={{
+            background:
+              "linear-gradient(145deg, rgba(255,255,255,0.98) 0%, rgba(255,255,255,0.28) 24%, rgba(24,24,27,0.12) 50%, rgba(255,255,255,0.28) 76%, rgba(255,255,255,0.94) 100%)",
             WebkitMask: "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
             WebkitMaskComposite: "xor",
             mask: "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",

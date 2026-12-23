@@ -10,6 +10,7 @@ import {
   parseUploadedBytes,
 } from "@/lib/import/parser";
 import { listMappingTemplates, requireImportPermission } from "@/lib/services/imports";
+import { inferImportContext, loadWorkspaceMappingKnowledge } from "@/lib/services/mapping-knowledge";
 
 export async function POST(request: NextRequest) {
   try {
@@ -40,8 +41,12 @@ export async function POST(request: NextRequest) {
         maxRows: DEFAULT_MAX_ROWS,
       });
 
-      const suggestions = suggestColumnMappings(parsed.headers, parsed.rows);
-      const templates = await listMappingTemplates(db, workspace.id);
+      const importContext = inferImportContext(parsed.headers);
+      const [{ customSynonyms, conflictingHeaders }, templates] = await Promise.all([
+        loadWorkspaceMappingKnowledge(db, workspace.id, importContext),
+        listMappingTemplates(db, workspace.id),
+      ]);
+      const suggestions = suggestColumnMappings(parsed.headers, parsed.rows, customSynonyms, conflictingHeaders);
       return NextResponse.json({
         sourceType: parsed.fileType,
         fileName: file.name,
@@ -63,13 +68,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Provide a file upload or a Google Sheets URL." }, { status: 400 });
     }
 
-    const templates = await listMappingTemplates(db, workspace.id);
     const { csvText, ref } = await fetchGoogleSheetCsv(body.googleSheetUrl, DEFAULT_MAX_FILE_BYTES);
     const parsed = parseCsvText(csvText, {
       headerRow: typeof body.headerRow === "number" ? body.headerRow : undefined,
       maxRows: DEFAULT_MAX_ROWS,
     });
-    const suggestions = suggestColumnMappings(parsed.headers, parsed.rows);
+    const importContext = inferImportContext(parsed.headers);
+    const [{ customSynonyms, conflictingHeaders }, templates] = await Promise.all([
+      loadWorkspaceMappingKnowledge(db, workspace.id, importContext),
+      listMappingTemplates(db, workspace.id),
+    ]);
+    const suggestions = suggestColumnMappings(parsed.headers, parsed.rows, customSynonyms, conflictingHeaders);
 
     return NextResponse.json({
       sourceType: "google_sheets",

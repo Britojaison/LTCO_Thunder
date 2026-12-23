@@ -19,15 +19,15 @@ export function WelcomeGreeting({
   );
 
   return (
-    <div data-gsap-enter className="mb-6">
+    <div data-gsap-enter className="mb-3">
       <h1
         suppressHydrationWarning
         style={{
-          fontFamily: "var(--font-manrope), Manrope, sans-serif",
+          fontFamily: "var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif",
           fontSize: "32px",
-          fontWeight: 300,
+          fontWeight: 700,
           lineHeight: "48px",
-          color: "#fff",
+          color: "var(--text-primary, #18181B)",
         }}
       >
         {heading}

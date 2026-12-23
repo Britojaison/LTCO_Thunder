@@ -1,6 +1,4 @@
 import Link from "next/link";
-import { RimGlassOverlays, rimGlassSurfaceStyle } from "@/components/rim-glass";
-import TiltCard from "@/components/TiltCard";
 import { resolveCampaignPalette } from "@/lib/campaign-colors";
 import type { CampaignInfluencerItem, listCampaigns, PipelineMix } from "@/lib/services/campaigns";
 import { CampaignInfluencersPreview } from "./campaign-influencers-preview";
@@ -36,7 +34,7 @@ function MixBar({ m, mainColor, secondaryColor }: { m: PipelineMix; mainColor: s
   if (active > 0 && m.confirmed === active && m.working === 0 && m.done === 0) {
     return (
       <p className="text-xs" style={{ color: secondaryColor }}>
-        <span style={{ color: mainColor }}>{active}</span> influencer{active === 1 ? "" : "s"} · all confirmed
+        <span className="font-semibold" style={{ color: mainColor }}>{active}</span> influencer{active === 1 ? "" : "s"} · all confirmed
       </p>
     );
   }
@@ -48,7 +46,7 @@ function MixBar({ m, mainColor, secondaryColor }: { m: PipelineMix; mainColor: s
   ].filter((x) => x.n > 0);
   return (
     <p className="text-xs" style={{ color: secondaryColor }}>
-      <span style={{ color: mainColor }}>{active}</span> influencer{active === 1 ? "" : "s"}
+      <span className="font-semibold" style={{ color: mainColor }}>{active}</span> influencer{active === 1 ? "" : "s"}
       {seg.map((x) => (
         <span key={x.label}> · {x.n} {x.label}</span>
       ))}
@@ -56,94 +54,101 @@ function MixBar({ m, mainColor, secondaryColor }: { m: PipelineMix; mainColor: s
   );
 }
 
-export function CampaignCard({ c, mix, due, today, colorIndex = 0, influencers }: {
-  c: Row; mix: PipelineMix; due: number; today: string; colorIndex?: number; influencers?: CampaignInfluencerItem[];
+export function CampaignCard({ c, mix, today, colorIndex = 0, influencers }: {
+  c: Row; mix: PipelineMix; today: string; colorIndex?: number; influencers?: CampaignInfluencerItem[];
 }) {
   const palette = resolveCampaignPalette(c.card_color, colorIndex);
   const tl = c.status === "live" || c.status === "planning" ? timeline(c.start_date, c.end_date, today) : null;
   const ended = isCampaignAwaitingClosure(c.status, c.end_date, today);
+  const primaryText = "#1C1917";
+  const secondaryText = "#6B7280";
   const statusText = ended ? "Ended" : STATUS_LABELS[c.status] ?? c.status;
+  const statusBadgeCls = ended
+    ? "border-amber-200 bg-amber-50 text-amber-800"
+    : c.status === "live"
+      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+      : c.status === "completed"
+        ? "border-sky-200 bg-sky-50 text-sky-700"
+        : "border-[#E4DCCD] bg-white text-[#6B7280]";
   const f = c.fin;
   const clientBudget = inr(f.cost_to_client);
   const allMissing = f.influencer_count > 0 && f.missing_payout === f.influencer_count;
   const progressPct = tl?.pct ?? (c.status === "completed" ? 100 : 0);
 
   return (
-    <TiltCard
-      as="article"
-      style={rimGlassSurfaceStyle(palette)}
-      className="group flex h-full min-h-[266px] min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-[22px] p-6 font-normal"
+    <article
+      style={{ backgroundColor: "#FFFCF6", borderColor: "#E4DCCD" }}
+      className="group relative flex h-full min-w-0 flex-col justify-between gap-2.5 overflow-hidden rounded-[20px] border p-5 font-normal shadow-[0_2px_4px_rgba(28,25,23,0.03),0_8px_24px_rgba(28,25,23,0.05)] transition-shadow duration-200 hover:shadow-[0_4px_10px_rgba(28,25,23,0.05),0_12px_30px_rgba(28,25,23,0.08)]"
     >
-      <RimGlassOverlays palette={palette} />
-      <div className="relative z-10 space-y-2.5">
-        <div className="flex items-baseline justify-between gap-3">
-          <h3 className="min-w-0 truncate text-base font-semibold transition-opacity group-hover:opacity-85" style={{ color: palette.main }}>
-            <Link href={`/campaigns/${c.id}`} className="after:absolute after:inset-0">
-              {c.name}
-            </Link>
-          </h3>
-          <p className="shrink-0 truncate text-sm" style={{ color: palette.secondary }}>{c.brand}</p>
+      <div className="relative z-10 space-y-2">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="min-w-0 truncate text-base font-bold transition-opacity group-hover:opacity-85" style={{ color: primaryText }}>
+              <Link href={`/campaigns/${c.id}`} className="after:absolute after:inset-0">
+                {c.name}
+              </Link>
+            </h3>
+            <p className="mt-0.5 truncate text-xs" style={{ color: secondaryText }}>
+              {c.start_date ? `${dateIN(c.start_date)} – ${dateIN(c.end_date)}` : c.end_date ? `End date ${dateIN(c.end_date)}` : "No dates set"}
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            <p className="max-w-36 truncate text-sm font-medium" style={{ color: secondaryText }}>{c.brand}</p>
+            <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none ${statusBadgeCls}`}>
+              {statusText}
+            </span>
+          </div>
         </div>
 
-        <div className="flex items-center justify-between gap-3 text-xs" style={{ color: palette.secondary }}>
-          <span className="truncate">
-            {c.start_date ? `${dateIN(c.start_date)} – ${dateIN(c.end_date)}` : c.end_date ? `End date ${dateIN(c.end_date)}` : "No dates set"}
-          </span>
-          <span className="shrink-0">{statusText}</span>
-        </div>
-
-        <div className="h-[2.5px] w-full overflow-hidden rounded-full bg-white/15">
+        <div className="h-[2.5px] w-full overflow-hidden rounded-full bg-[#E9E3D9]">
           <div className="h-full rounded-full" style={{ width: `${progressPct}%`, backgroundColor: palette.accent }} />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: palette.secondary }}>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: secondaryText }}>
           <span>{tl?.text ?? (c.status === "completed" ? "Completed" : "")}</span>
-          <MixBar m={mix} mainColor={palette.main} secondaryColor={palette.secondary} />
+          <MixBar m={mix} mainColor={primaryText} secondaryColor={secondaryText} />
         </div>
-
-        {due > 0 && (
-          <p className="text-xs text-[#fda4af]">
-            {due} snapshot{due > 1 ? "s" : ""} due
-          </p>
-        )}
 
         <CampaignInfluencersPreview influencers={influencers} />
       </div>
 
-      <footer style={{ borderTopColor: "rgba(255, 255, 255, 0.14)" }} className="relative z-10 flex items-center justify-between gap-3 border-t pt-3 text-xs">
+      <footer style={{ borderTopColor: "#E9E3D9" }} className="relative z-10 flex items-center justify-between gap-3 border-t pt-2.5 text-xs">
         <div className="min-w-0 space-y-0.5">
           {f.influencer_count === 0 ? null : allMissing ? (
-            <p className="text-[#fda4af]">Payouts missing</p>
+            <p className="font-medium text-[#DC2626]">Payouts missing</p>
           ) : (
-            <p style={{ color: palette.secondary }}>
+            <p style={{ color: secondaryText }}>
               Profit{" "}
-              <span className="tabular-nums" style={{ color: f.profit < 0 ? "#fda4af" : palette.main }}>
+              <span
+                className="font-bold tabular-nums"
+                style={{ color: f.profit < 0 ? "#DC2626" : f.profit > 0 ? "#047857" : primaryText }}
+              >
                 {inr(f.profit)}
               </span>
               {f.profit_pct !== null && <span> · {f.profit_pct}%</span>}
-              {f.missing_payout > 0 && <span className="text-[#fda4af]"> · partial</span>}
+              {f.missing_payout > 0 && <span className="font-medium text-[#D97706]"> · partial</span>}
             </p>
           )}
-          <p className="truncate" style={{ color: palette.secondary }} title={`Client budget ${clientBudget}`}>
-            Client <span className="tabular-nums" style={{ color: palette.main }}>{clientBudget}</span>
+          <p className="truncate" style={{ color: secondaryText }} title={`Client budget ${clientBudget}`}>
+            Client <span className="font-bold tabular-nums" style={{ color: primaryText }}>{clientBudget}</span>
           </p>
         </div>
 
         <div className="relative z-10 flex shrink-0 items-center gap-2.5">
           <Link
             href={`/campaigns/${c.id}/report`}
-            style={{ borderColor: `${palette.accent}55`, color: palette.main }}
-            className="whitespace-nowrap rounded-full border bg-white/[0.08] px-3.5 py-1 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] backdrop-blur-md transition hover:bg-white/[0.14]"
+            style={{ borderColor: "#E4DCCD", color: primaryText }}
+            className="whitespace-nowrap rounded-full border bg-white px-3.5 py-1 text-xs font-medium shadow-xs transition-colors hover:bg-[#F5F1E8]/60"
           >
             Client report
           </Link>
           <span
             title={c.poc ? `POC: ${c.poc}` : "No POC"}
             className="flex items-center gap-1.5 text-xs"
-            style={{ color: palette.secondary }}
+            style={{ color: secondaryText }}
           >
             <span
-              style={c.poc ? { backgroundColor: palette.accent, color: "#18181b" } : undefined}
+              style={c.poc ? { backgroundColor: palette.accent, color: "#FFFFFF" } : undefined}
               className={`flex size-7 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${
                 c.poc ? "" : "bg-amber-200 text-amber-900"
               }`}
@@ -154,6 +159,6 @@ export function CampaignCard({ c, mix, due, today, colorIndex = 0, influencers }
           </span>
         </div>
       </footer>
-    </TiltCard>
+    </article>
   );
 }

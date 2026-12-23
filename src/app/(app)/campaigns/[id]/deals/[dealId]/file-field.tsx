@@ -31,8 +31,8 @@ export function FileField({ dealId, kind, label, url }: { dealId: string; kind: 
         <>
           <a href={url} target="_blank" rel="noreferrer" className="text-zinc-800 underline">View</a>
           <button type="button" disabled={busy} onClick={() => start(async () => setError((await removeFileAction(dealId, kind)).error))}
-            className="text-xs text-zinc-400 hover:text-red-600">Remove</button>
-          <span className="text-zinc-300">·</span>
+            className="text-xs text-[#64748B] hover:text-red-600">Remove</button>
+          <span className="text-[#475569]">·</span>
         </>
       ) : null}
       <label className="cursor-pointer text-zinc-600 underline">
@@ -40,7 +40,7 @@ export function FileField({ dealId, kind, label, url }: { dealId: string; kind: 
         <input ref={input} type="file" accept="application/pdf,image/png,image/jpeg,image/webp" className="hidden" disabled={busy}
           onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} />
       </label>
-      <span className="text-xs text-zinc-400">PDF or image, up to 10 MB</span>
+      <span className="text-xs text-[#64748B]">PDF or image, up to 10 MB</span>
       {error && <span className="basis-full text-xs text-red-600">{error}</span>}
     </div>
   );

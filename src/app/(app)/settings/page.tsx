@@ -17,7 +17,7 @@ export default function SettingsPage() {
     <section className="w-full space-y-4">
       <div className="flex max-w-5xl flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight text-[#18191c]">Settings</h1>
+          <h1 className="text-3xl font-bold tracking-tight text-[#18191c]">Settings</h1>
           <p className="mt-1 text-sm text-[#6b7280]">Manage your workspace, team, and client branding.</p>
         </div>
         <SignOutControl variant="button" />
@@ -79,13 +79,13 @@ async function Settings({
           <ol className="space-y-1.5 text-sm">
             {history.map((h, i) => (
               <li key={i} className="flex gap-3">
-                <span className="w-32 shrink-0 text-xs tabular-nums text-zinc-400">{dateTimeIN(h.at)}</span>
+                <span className="w-32 shrink-0 text-xs tabular-nums text-[#64748B]">{dateTimeIN(h.at)}</span>
                 <span>{h.text}</span>
               </li>
             ))}
           </ol>
         )}
-        <p className="mt-3 text-xs text-zinc-400">Removed members keep their name in all campaign and deal history. Their campaigns stay; reassign a POC from each campaign.</p>
+        <p className="mt-3 text-xs text-[#64748B]">Removed members keep their name in all campaign and deal history. Their campaigns stay; reassign a POC from each campaign.</p>
         </Card>
       </div>
       <div data-animate="card">

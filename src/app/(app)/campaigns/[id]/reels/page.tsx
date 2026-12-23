@@ -43,7 +43,7 @@ async function CampaignReelsLoader({
           <RefreshPostsButton campaignId={id} label="Refresh posts" compact />
         </div>
 
-        <h1 className="text-center text-3xl font-medium leading-none tracking-normal text-zinc-100 sm:text-[36px] md:justify-self-center">
+        <h1 className="text-center text-3xl font-medium leading-none tracking-normal text-[#18181B] sm:text-[36px] md:justify-self-center">
           {campaign.name}
         </h1>
 
@@ -51,7 +51,7 @@ async function CampaignReelsLoader({
           {campaign.brand?.name && (
             <Link
               href={`/brands/${campaign.brand_id}`}
-              className="text-sm font-medium leading-none text-zinc-200 transition hover:text-[#FA7929] sm:text-base"
+              className="text-sm font-medium leading-none text-[#18181B] transition hover:text-[#FA7929] sm:text-base"
             >
               {campaign.brand.name}
             </Link>

@@ -7,9 +7,10 @@ import { ServiceError, fromDb, isMissingColumn } from "./errors";
 import {
   EXPORT_TEMPLATE_COLUMNS,
   THUNDER_FIELDS,
+  type ThunderFieldKey,
 } from "@/lib/import/fields";
 import { buildCsvDocument, DEFAULT_MAX_ROWS } from "@/lib/import/parser";
-import type { ColumnMappingRecord } from "@/lib/import/mapper";
+import { findMappingConflicts, isCustomFieldTarget, type ColumnMappingRecord } from "@/lib/import/mapper";
 import {
   analyzeImportDataset,
   buildDbInsertPayload,
@@ -199,6 +200,14 @@ export async function prepareImportPreview(
     throw new ServiceError(`Maximum ${DEFAULT_MAX_ROWS} rows per import.`, "validation");
   }
 
+  const conflicts = findMappingConflicts(input.mapping);
+  if (conflicts.length > 0) {
+    throw new ServiceError(
+      `Duplicate destination mappings: ${conflicts.map((c) => `${c.label} (${c.columns.join(", ")})`).join("; ")}`,
+      "validation",
+    );
+  }
+
   const existing = await loadExistingInfluencersForDedupe(db, workspaceId);
   return analyzeImportDataset(input.rows, input.mapping, existing, input.options);
 }
@@ -238,11 +247,20 @@ export async function saveMappingTemplate(
   const parsedName = z.string().trim().min(1, "Template name is required").max(120).safeParse(input.name);
   if (!parsedName.success) throw new ServiceError(parsedName.error.issues[0].message, "validation");
 
-  const validKeys = new Set(THUNDER_FIELDS.map((f) => f.key));
+  const validKeys = new Set<string>(THUNDER_FIELDS.map((f) => f.key));
   const sanitizedMapping: ColumnMappingRecord = {};
   for (const [col, target] of Object.entries(input.mapping ?? {})) {
     if (target === null) sanitizedMapping[col] = null;
-    else if (validKeys.has(target)) sanitizedMapping[col] = target;
+    else if (isCustomFieldTarget(target)) sanitizedMapping[col] = target;
+    else if (typeof target === "string" && validKeys.has(target)) sanitizedMapping[col] = target as ThunderFieldKey;
+  }
+
+  const conflicts = findMappingConflicts(sanitizedMapping);
+  if (conflicts.length > 0) {
+    throw new ServiceError(
+      `Duplicate destination mappings: ${conflicts.map((c) => `${c.label} (${c.columns.join(", ")})`).join("; ")}`,
+      "validation",
+    );
   }
 
   const { data: existing } = await db
@@ -369,6 +387,14 @@ export async function executeImportJob(
         failedRows: [],
       };
     }
+  }
+
+  const execConflicts = findMappingConflicts(input.mapping);
+  if (execConflicts.length > 0) {
+    throw new ServiceError(
+      `Duplicate destination mappings: ${execConflicts.map((c) => `${c.label} (${c.columns.join(", ")})`).join("; ")}`,
+      "validation",
+    );
   }
 
   await checkImportRateLimit(db, workspaceId);

@@ -95,22 +95,22 @@ export function StepUpload({
                   onClick={() => onMethodChange(key)}
                   className={`group flex flex-col items-start gap-2 rounded-xl border p-3.5 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A1A] ${
                     active
-                      ? "border-[#FF7A1A] bg-[#1C1C21]"
-                      : "border-[#27272A] bg-[#141418] hover:border-zinc-600 hover:bg-[#1C1C21]/60"
+                      ? "border-[#FF7A1A] bg-[#FFFFFF]"
+                      : "border-[#E4E4E7] bg-[#FFFFFF] hover:border-zinc-600 hover:bg-[#FFFFFF]"
                   }`}
                 >
                   <span
                     className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
                       active
                         ? "border-[#FF7A1A]/40 bg-[#FF7A1A]/15 text-[#FF7A1A]"
-                        : "border-[#27272A] bg-[#0C0C0F] text-[#A1A1AA] group-hover:text-[#F4F4F5]"
+                        : "border-[#E4E4E7] bg-[#FAFAFA] text-[#64748B] group-hover:text-[#18181B]"
                     }`}
                   >
                     <Icon className="h-4 w-4" />
                   </span>
                   <div className="min-w-0">
-                    <div className="text-[13px] font-semibold text-[#F4F4F5]">{title}</div>
-                    <div className="text-xs text-[#A1A1AA]">{subtitle}</div>
+                    <div className="text-[13px] font-semibold text-[#18181B]">{title}</div>
+                    <div className="text-xs text-[#64748B]">{subtitle}</div>
                   </div>
                 </button>
               );
@@ -119,7 +119,7 @@ export function StepUpload({
         </section>
 
         {/* Source Input Area */}
-        <section className="rounded-xl border border-[#27272A] bg-[#141418] p-5">
+        <section className="rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] p-5">
           {(method === "csv" || method === "excel") && (
             <div className="space-y-4">
               <div
@@ -137,13 +137,13 @@ export function StepUpload({
                 className={`flex flex-col items-center justify-center rounded-lg border border-dashed px-6 py-9 text-center transition-colors duration-150 ${
                   dragActive
                     ? "border-[#FF7A1A] bg-[#FF7A1A]/10"
-                    : "border-[#27272A] bg-[#0C0C0F]/60 hover:border-zinc-600"
+                    : "border-[#E4E4E7] bg-[#FAFAFA] hover:border-zinc-600"
                 }`}
               >
-                <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg border border-[#27272A] bg-[#1C1C21] text-[#FF7A1A]">
+                <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] text-[#FF7A1A]">
                   <IconUploadCloud className="h-5 w-5" />
                 </div>
-                <p className="text-sm font-medium text-[#F4F4F5]">
+                <p className="text-sm font-medium text-[#18181B]">
                   Drop your {method === "csv" ? "CSV" : "Excel"} file here, or{" "}
                   <button
                     type="button"
@@ -154,7 +154,7 @@ export function StepUpload({
                     browse files
                   </button>
                 </p>
-                <p className="mt-1 text-xs text-[#A1A1AA]">
+                <p className="mt-1 text-xs text-[#64748B]">
                   {method === "csv" ? ".csv, .tsv" : ".xlsx, .xls"} · Max {maxMbLabel} MB · Up to{" "}
                   {maxRows.toLocaleString("en-IN")} rows
                 </p>
@@ -171,14 +171,14 @@ export function StepUpload({
               </div>
 
               {selectedFile && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#27272A] bg-[#1C1C21] px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-4 py-3">
                   <div className="flex min-w-0 items-center gap-3">
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#22C55E]/15 text-[#22C55E]">
                       <IconCheck className="h-4 w-4" />
                     </span>
                     <div className="min-w-0">
-                      <div className="truncate text-sm font-medium text-[#F4F4F5]">{selectedFile.name}</div>
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#A1A1AA] tabular-nums">
+                      <div className="truncate text-sm font-medium text-[#18181B]">{selectedFile.name}</div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B] tabular-nums">
                         <span>
                           {selectedFile.size >= 1024 * 1024
                             ? `${(selectedFile.size / (1024 * 1024)).toFixed(1)} MB`
@@ -197,7 +197,7 @@ export function StepUpload({
                       type="button"
                       disabled={busy || isViewer}
                       onClick={() => fileInputRef.current?.click()}
-                      className="rounded-lg border border-[#27272A] bg-[#141418] px-3 py-1.5 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-zinc-600 hover:bg-[#1C1C21] disabled:opacity-50"
+                      className="rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:border-zinc-600 hover:bg-[#FFFFFF] disabled:opacity-50"
                     >
                       Replace
                     </button>
@@ -208,7 +208,7 @@ export function StepUpload({
                         onRemoveFile();
                         if (fileInputRef.current) fileInputRef.current.value = "";
                       }}
-                      className="rounded-lg border border-[#27272A] bg-[#141418] px-3 py-1.5 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-[#EF4444]/40 hover:text-[#EF4444] disabled:opacity-50"
+                      className="rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#64748B] transition-colors hover:border-[#EF4444]/40 hover:text-[#EF4444] disabled:opacity-50"
                     >
                       Remove
                     </button>
@@ -218,9 +218,9 @@ export function StepUpload({
 
               {uploadProgress > 0 && (
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
+                  <div className="flex items-center justify-between text-xs text-[#64748B]">
                     <span>Uploading &amp; parsing spreadsheet…</span>
-                    <span className="tabular-nums font-medium text-[#F4F4F5]">{uploadProgress}%</span>
+                    <span className="tabular-nums font-medium text-[#18181B]">{uploadProgress}%</span>
                   </div>
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#27272A]">
                     <div
@@ -235,7 +235,7 @@ export function StepUpload({
 
           {method === "google_sheets" && (
             <div className="space-y-4">
-              <div className="flex items-start gap-2.5 rounded-lg border border-[#27272A] bg-[#1C1C21]/70 px-3.5 py-2.5 text-xs text-[#A1A1AA]">
+              <div className="flex items-start gap-2.5 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3.5 py-2.5 text-xs text-[#64748B]">
                 <IconInfo className="mt-0.5 h-4 w-4 shrink-0 text-[#38BDF8]" />
                 {googleApiConfigured ? (
                   <span>
@@ -243,13 +243,13 @@ export function StepUpload({
                   </span>
                 ) : (
                   <span>
-                    Share your sheet as <strong className="text-[#F4F4F5]">Anyone with the link</strong> or{" "}
-                    <strong className="text-[#F4F4F5]">Publish to web (CSV)</strong>, then paste the URL below.
+                    Share your sheet as <strong className="text-[#18181B]">Anyone with the link</strong> or{" "}
+                    <strong className="text-[#18181B]">Publish to web (CSV)</strong>, then paste the URL below.
                   </span>
                 )}
               </div>
               <div>
-                <label htmlFor="google-sheet-url" className="block text-xs font-medium text-[#F4F4F5]">
+                <label htmlFor="google-sheet-url" className="block text-xs font-medium text-[#18181B]">
                   Google Sheets URL
                 </label>
                 <input
@@ -258,7 +258,7 @@ export function StepUpload({
                   value={googleUrl}
                   onChange={(e) => onGoogleUrlChange(e.target.value)}
                   placeholder="https://docs.google.com/spreadsheets/d/..."
-                  className="mt-1.5 h-10 w-full rounded-lg border border-[#27272A] bg-[#0C0C0F] px-3 text-sm text-[#F4F4F5] placeholder:text-zinc-500 focus:border-[#FF7A1A] focus:outline-none"
+                  className="mt-1.5 h-10 w-full rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] px-3 text-sm text-[#18181B] placeholder:text-[#71717A] focus:border-[#FF7A1A] focus:outline-none"
                 />
               </div>
               <div className="flex flex-wrap items-center gap-2.5">
@@ -274,7 +274,7 @@ export function StepUpload({
                 <button
                   type="button"
                   onClick={() => onMethodChange("csv")}
-                  className="inline-flex h-9 items-center rounded-lg border border-[#27272A] bg-[#1C1C21] px-3.5 text-xs font-medium text-[#F4F4F5] transition hover:border-zinc-600"
+                  className="inline-flex h-9 items-center rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3.5 text-xs font-medium text-[#18181B] transition hover:border-zinc-600"
                 >
                   Upload CSV instead
                 </button>
@@ -286,10 +286,10 @@ export function StepUpload({
             <div className="space-y-4">
               <div>
                 <div className="flex items-center justify-between">
-                  <label htmlFor="bulk-urls-textarea" className="block text-xs font-medium text-[#F4F4F5]">
+                  <label htmlFor="bulk-urls-textarea" className="block text-xs font-medium text-[#18181B]">
                     Instagram &amp; Social Profile URLs
                   </label>
-                  <span className="text-xs text-[#A1A1AA]">One URL or @handle per line</span>
+                  <span className="text-xs text-[#64748B]">One URL or @handle per line</span>
                 </div>
                 <textarea
                   id="bulk-urls-textarea"
@@ -297,18 +297,18 @@ export function StepUpload({
                   value={bulkUrlsText}
                   onChange={(e) => onBulkUrlsTextChange(e.target.value)}
                   placeholder={"https://www.instagram.com/creator_one/\n@creator_two\nhttps://www.youtube.com/@techchannel"}
-                  className="mt-1.5 w-full rounded-lg border border-[#27272A] bg-[#0C0C0F] p-3 font-mono text-xs leading-relaxed text-[#F4F4F5] placeholder:text-zinc-500 focus:border-[#FF7A1A] focus:outline-none"
+                  className="mt-1.5 w-full rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] p-3 font-mono text-xs leading-relaxed text-[#18181B] placeholder:text-[#71717A] focus:border-[#FF7A1A] focus:outline-none"
                 />
-                <p className="mt-1.5 text-xs text-[#A1A1AA]">
+                <p className="mt-1.5 text-xs text-[#64748B]">
                   Thunder normalizes handles and links without fabricating missing metrics.
                 </p>
               </div>
 
               {bulkUrlPreview.length > 0 && (
-                <div className="rounded-lg border border-[#27272A] bg-[#0C0C0F]">
-                  <div className="flex flex-wrap items-center gap-4 border-b border-[#27272A] px-3.5 py-2 text-xs text-[#A1A1AA]">
+                <div className="rounded-lg border border-[#E4E4E7] bg-[#FAFAFA]">
+                  <div className="flex flex-wrap items-center gap-4 border-b border-[#E4E4E7] px-3.5 py-2 text-xs text-[#64748B]">
                     <span>
-                      Lines: <strong className="text-[#F4F4F5] tabular-nums">{bulkUrlPreview.length}</strong>
+                      Lines: <strong className="text-[#18181B] tabular-nums">{bulkUrlPreview.length}</strong>
                     </span>
                     <span>
                       Valid:{" "}
@@ -331,7 +331,7 @@ export function StepUpload({
                   </div>
                   <div className="max-h-44 overflow-y-auto">
                     <table className="w-full text-xs">
-                      <thead className="border-b border-[#27272A] bg-[#141418] text-left text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+                      <thead className="border-b border-[#E4E4E7] bg-[#FFFFFF] text-left text-[11px] uppercase tracking-wider text-[#64748B]">
                         <tr>
                           <th className="px-3 py-1.5">Line</th>
                           <th className="px-3 py-1.5">Platform</th>
@@ -347,9 +347,9 @@ export function StepUpload({
                               : null;
                           return (
                             <tr key={item.lineNumber}>
-                              <td className="px-3 py-1.5 tabular-nums text-[#A1A1AA]">#{item.lineNumber}</td>
-                              <td className="px-3 py-1.5 font-medium text-[#F4F4F5]">{cap(item.platform)}</td>
-                              <td className="max-w-xs truncate px-3 py-1.5 text-[#A1A1AA]">
+                              <td className="px-3 py-1.5 tabular-nums text-[#64748B]">#{item.lineNumber}</td>
+                              <td className="px-3 py-1.5 font-medium text-[#18181B]">{cap(item.platform)}</td>
+                              <td className="max-w-xs truncate px-3 py-1.5 text-[#64748B]">
                                 {item.canonicalUrl ?? media?.canonicalUrl ?? item.rawInput}
                               </td>
                               <td className="px-3 py-1.5">
@@ -358,7 +358,7 @@ export function StepUpload({
                                 ) : !item.valid ? (
                                   <span className="text-[#EF4444]">{item.error || "Invalid"}</span>
                                 ) : item.duplicateInPaste ? (
-                                  <span className="text-[#A1A1AA]">Duplicate</span>
+                                  <span className="text-[#64748B]">Duplicate</span>
                                 ) : (
                                   <span className="text-[#22C55E]">Ready</span>
                                 )}
@@ -389,11 +389,11 @@ export function StepUpload({
 
         {/* Recent Imports */}
         {recentJobs.length > 0 && (
-          <section className="rounded-xl border border-[#27272A] bg-[#141418]">
-            <div className="flex items-center justify-between border-b border-[#27272A] px-4 py-3">
+          <section className="rounded-xl border border-[#E4E4E7] bg-[#FFFFFF]">
+            <div className="flex items-center justify-between border-b border-[#E4E4E7] px-4 py-3">
               <div className="flex items-center gap-2">
-                <h2 className="text-sm font-semibold text-[#F4F4F5]">Recent Imports</h2>
-                <span className="rounded-md bg-[#1C1C21] px-2 py-0.5 text-xs tabular-nums text-[#A1A1AA]">
+                <h2 className="text-sm font-semibold text-[#18181B]">Recent Imports</h2>
+                <span className="rounded-md bg-[#FFFFFF] px-2 py-0.5 text-xs tabular-nums text-[#64748B]">
                   {recentJobs.length}
                 </span>
               </div>
@@ -412,20 +412,20 @@ export function StepUpload({
                   className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium text-[#F4F4F5]">
+                    <div className="truncate font-medium text-[#18181B]">
                       {job.file_name || "Untitled import"}
                     </div>
-                    <div className="truncate text-[#A1A1AA]">
+                    <div className="truncate text-[#64748B]">
                       {job.campaign?.name || job.campaign_name || "Directory only"} ·{" "}
                       {dateTimeIN(job.created_at)}
                     </div>
                   </div>
                   <div className="flex items-center gap-3 tabular-nums">
-                    <span className="text-[#A1A1AA]">{job.total_rows} rows</span>
+                    <span className="text-[#64748B]">{job.total_rows} rows</span>
                     <span className="rounded-md bg-[#22C55E]/10 px-2 py-0.5 font-medium text-[#22C55E]">
                       +{job.created_count}
                     </span>
-                    <span className="rounded-md border border-[#27272A] bg-[#1C1C21] px-2 py-0.5 capitalize text-[#A1A1AA]">
+                    <span className="rounded-md border border-[#E4E4E7] bg-[#FFFFFF] px-2 py-0.5 capitalize text-[#64748B]">
                       {job.status.replace(/_/g, " ")}
                     </span>
                   </div>
@@ -438,40 +438,40 @@ export function StepUpload({
 
       {/* Contextual Help Panel */}
       <aside className="space-y-4">
-        <div className="rounded-xl border border-[#27272A] bg-[#141418] p-4 space-y-3.5">
-          <h2 className="text-sm font-semibold text-[#F4F4F5]">Formatting Guide</h2>
-          <p className="text-xs leading-relaxed text-[#A1A1AA]">
+        <div className="rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] p-4 space-y-3.5">
+          <h2 className="text-sm font-semibold text-[#18181B]">Formatting Guide</h2>
+          <p className="text-xs leading-relaxed text-[#64748B]">
             Thunder auto-detects headers, normalizes Instagram handles, and separates permanent creator rates from campaign deal payouts.
           </p>
-          <div className="space-y-2 border-t border-[#27272A] pt-3">
-            <div className="text-xs font-medium text-[#F4F4F5]">Recommended columns</div>
+          <div className="space-y-2 border-t border-[#E4E4E7] pt-3">
+            <div className="text-xs font-medium text-[#18181B]">Recommended columns</div>
             <div className="flex flex-wrap gap-1.5">
               {["Name", "Instagram Handle", "Profile URL", "Followers", "City", "Category", "Reel Rate"].map((col) => (
                 <span
                   key={col}
-                  className="rounded-md border border-[#27272A] bg-[#1C1C21] px-2 py-0.5 text-[11px] text-[#A1A1AA]"
+                  className="rounded-md border border-[#E4E4E7] bg-[#FFFFFF] px-2 py-0.5 text-[11px] text-[#64748B]"
                 >
                   {col}
                 </span>
               ))}
             </div>
           </div>
-          <div className="space-y-2 border-t border-[#27272A] pt-3">
-            <div className="text-xs font-medium text-[#F4F4F5]">Download Templates</div>
+          <div className="space-y-2 border-t border-[#E4E4E7] pt-3">
+            <div className="text-xs font-medium text-[#18181B]">Download Templates</div>
             <div className="flex flex-col gap-2">
               <a
                 href="/api/imports/template?format=csv"
-                className="inline-flex items-center justify-between rounded-lg border border-[#27272A] bg-[#1C1C21] px-3 py-2 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-zinc-600"
+                className="inline-flex items-center justify-between rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-[#18181B] transition-colors hover:border-zinc-600"
               >
                 <span>Sample CSV Template</span>
-                <IconDownload className="h-3.5 w-3.5 text-[#A1A1AA]" />
+                <IconDownload className="h-3.5 w-3.5 text-[#64748B]" />
               </a>
               <a
                 href="/api/imports/template?format=xlsx"
-                className="inline-flex items-center justify-between rounded-lg border border-[#27272A] bg-[#1C1C21] px-3 py-2 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-zinc-600"
+                className="inline-flex items-center justify-between rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-[#18181B] transition-colors hover:border-zinc-600"
               >
                 <span>Sample Excel Template</span>
-                <IconDownload className="h-3.5 w-3.5 text-[#A1A1AA]" />
+                <IconDownload className="h-3.5 w-3.5 text-[#64748B]" />
               </a>
             </div>
           </div>

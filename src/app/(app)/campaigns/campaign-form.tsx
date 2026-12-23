@@ -78,7 +78,7 @@ export function CampaignForm({ action, deleteAction, brands, members, initial = 
         <div className="mt-3">
           <Field label="Brief" hint="Optional"><textarea name="brief" rows={5} defaultValue={s("brief")} className={inputCls} /></Field>
         </div>
-        <div className="mt-4 border-t border-white/10 pt-4">
+        <div className="mt-4 border-t border-[#E4E4E7] pt-4">
           <CardColorPicker name="card_color" defaultValue={s("card_color") || null} />
         </div>
       </Card>
@@ -89,7 +89,7 @@ export function CampaignForm({ action, deleteAction, brands, members, initial = 
           ))}
         </div>
       </Card>
-      <p className="text-xs text-zinc-500">Cost to client, cost to agency and profit are calculated from each influencer’s deal in this campaign.</p>
+      <p className="text-xs text-[#71717A]">Cost to client, cost to agency and profit are calculated from each influencer’s deal in this campaign.</p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <PendingButton pending={pending || deleting} className={btnPrimary}>{submitLabel}</PendingButton>
@@ -116,7 +116,7 @@ export function CampaignForm({ action, deleteAction, brands, members, initial = 
       </div>
 
       {deletedToast && (
-        <div role="status" className="fixed bottom-5 right-5 z-50 rounded-2xl border border-emerald-500/30 bg-[#18191D] px-4 py-3 text-sm text-[#4ADE80] shadow-xl">
+        <div role="status" className="fixed bottom-5 right-5 z-50 rounded-2xl border border-emerald-500/30 bg-[#F8F9FB] px-4 py-3 text-sm text-[#4ADE80] shadow-xl">
           Campaign deleted. Redirecting to Campaigns…
         </div>
       )}
@@ -127,21 +127,21 @@ export function CampaignForm({ action, deleteAction, brands, members, initial = 
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-campaign-title"
-            className="w-full max-w-md rounded-2xl border border-[#2A2C33] bg-[#18191D] p-6 shadow-2xl"
+            className="w-full max-w-md rounded-2xl border border-[#E4E4E7] bg-[#F8F9FB] p-6 shadow-2xl"
           >
-            <h2 id="delete-campaign-title" className="text-lg font-semibold text-[#F4F4F5]">
+            <h2 id="delete-campaign-title" className="text-lg font-semibold text-[#18181B]">
               Delete {initial.name || "this campaign"}?
             </h2>
-            <p className="mt-2 text-sm leading-relaxed text-[#A1A1AA]">
+            <p className="mt-2 text-sm leading-relaxed text-[#71717A]">
               Removing this campaign cannot be undone and will unlink its assigned influencers.
             </p>
-            {deleteError && <p role="alert" className="mt-3 text-sm text-red-400">{deleteError}</p>}
+            {deleteError && <p role="alert" className="mt-3 text-sm text-[#DC2626]">{deleteError}</p>}
             <div className="mt-5 flex items-center justify-end gap-3">
               <button
                 type="button"
                 disabled={deleting}
                 onClick={() => setConfirmOpen(false)}
-                className="rounded-full border border-[#3F3F46] bg-[#1F2026] px-4 py-2 text-sm font-medium text-[#F4F4F5] transition hover:bg-[#27272F] disabled:opacity-50"
+                className="rounded-full border border-[#E4E4E7] bg-[#F8F9FB] px-4 py-2 text-sm font-medium text-[#18181B] transition hover:bg-[#27272F] disabled:opacity-50"
               >
                 Cancel
               </button>

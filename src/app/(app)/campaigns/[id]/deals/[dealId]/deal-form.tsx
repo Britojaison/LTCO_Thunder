@@ -66,7 +66,7 @@ export function DealForm({ dealId, stages, members, required, rates, stats, prod
         </div>
 
         <p className="mt-4 text-xs font-medium text-zinc-600">
-          Deliverables{required.length > 0 && <span className="font-normal text-zinc-400"> · campaign asks for {required.map((r) => `${r.count} ${r.format}`).join(", ")}</span>}
+          Deliverables{required.length > 0 && <span className="font-normal text-[#64748B]"> · campaign asks for {required.map((r) => `${r.count} ${r.format}`).join(", ")}</span>}
         </p>
         <div className="mt-1 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {FORMATS.map(([f, label]) => (

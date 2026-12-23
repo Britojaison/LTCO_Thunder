@@ -41,9 +41,9 @@ export function InstagramDiscoveryCard({
   };
 
   return (
-    <div className="glass-card flex flex-wrap items-center justify-between gap-4 border border-[#FA7929]/35 bg-white/[0.04] p-4 sm:p-5">
+    <div className="glass-card flex flex-wrap items-center justify-between gap-4 border border-[#FA7929]/35 bg-[#F8F9FB] p-4 sm:p-5">
       <div className="flex min-w-0 flex-1 items-center gap-4">
-        <div className="relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/15 bg-white/10 text-base font-semibold text-zinc-200">
+        <div className="relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#E4E4E7] bg-[#F4F4F5] text-base font-semibold text-[#18181B]">
           {showImg ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -66,14 +66,14 @@ export function InstagramDiscoveryCard({
               href={`https://www.instagram.com/${profile.handle}/`}
               target="_blank"
               rel="noreferrer"
-              className="text-xs text-zinc-400 hover:text-zinc-200 hover:underline"
+              className="text-xs text-[#64748B] hover:text-[#18181B] hover:underline"
             >
               @{profile.handle} ↗
             </a>
           </div>
-          <p className="truncate text-base font-semibold text-zinc-100">{displayName}</p>
-          {profile.bio && <p className="line-clamp-1 text-xs text-zinc-400">{profile.bio}</p>}
-          <p className="text-xs text-zinc-300 tabular-nums">
+          <p className="truncate text-base font-semibold text-[#18181B]">{displayName}</p>
+          {profile.bio && <p className="line-clamp-1 text-xs text-[#64748B]">{profile.bio}</p>}
+          <p className="text-xs text-[#475569] tabular-nums">
             {profile.followers !== null ? `${compact(profile.followers)} followers` : "Live metrics fetched on add"}
             {profile.engagement_rate !== null ? ` · ${pct(profile.engagement_rate)} engagement` : ""}
             {profile.avg_reel_views !== null ? ` · ${compact(profile.avg_reel_views)} avg reel views` : ""}

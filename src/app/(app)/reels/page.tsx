@@ -10,12 +10,7 @@ export default function ReelsPage() {
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight text-zinc-100">Reels</h1>
-          <p className="mt-1 text-sm text-zinc-400">
-            Classify and rank campaign reels from best to worst performer across views, likes, and engagement.
-          </p>
-        </div>
+        <h1 className="font-display text-[clamp(2rem,2.8vw,2.5rem)] font-bold leading-[0.92] tracking-[-0.015em] text-[#18181B]">Reels</h1>
       </div>
       <ThunderLoadingBoundary message="Checking workspace...">
         <ReelsGate />

@@ -25,20 +25,20 @@ type SortBy = "score" | "followers" | "er" | "views";
 type EligibilityFilter = "all" | EligibilityStatus;
 
 const ELIGIBILITY_BADGE: Record<EligibilityStatus, { label: string; cls: string }> = {
-  eligible: { label: "Eligible", cls: "border-emerald-500/35 bg-emerald-500/15 text-emerald-300" },
-  unverified: { label: "Location unverified", cls: "border-amber-500/35 bg-amber-500/15 text-amber-300" },
-  rejected: { label: "Rejected", cls: "border-rose-500/35 bg-rose-500/15 text-rose-300" },
+  eligible: { label: "Eligible", cls: "border-emerald-500/35 bg-emerald-500/15 text-[#15803D]" },
+  unverified: { label: "Location unverified", cls: "border-amber-500/35 bg-amber-500/15 text-[#B45309]" },
+  rejected: { label: "Rejected", cls: "border-rose-500/35 bg-rose-500/15 text-[#DC2626]" },
 };
 
 const VERIFICATION_BADGE: Record<string, { label: string; cls: string }> = {
-  verified: { label: "Verified", cls: "border-emerald-500/35 bg-emerald-500/15 text-emerald-300" },
-  unverified: { label: "Unverified", cls: "border-amber-500/35 bg-amber-500/15 text-amber-300" },
-  rejected: { label: "Rejected", cls: "border-rose-500/35 bg-rose-500/15 text-rose-300" },
-  ineligible: { label: "Ineligible", cls: "border-rose-500/35 bg-rose-500/15 text-rose-300" },
+  verified: { label: "Verified", cls: "border-emerald-500/35 bg-emerald-500/15 text-[#15803D]" },
+  unverified: { label: "Unverified", cls: "border-amber-500/35 bg-amber-500/15 text-[#B45309]" },
+  rejected: { label: "Rejected", cls: "border-rose-500/35 bg-rose-500/15 text-[#DC2626]" },
+  ineligible: { label: "Ineligible", cls: "border-rose-500/35 bg-rose-500/15 text-[#DC2626]" },
 };
 
 const inputDarkCls =
-  "h-10 w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[#FA7929] focus:outline-none";
+  "h-10 w-full rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3 text-sm text-[#18181B] placeholder:text-[#71717A] focus:border-[#FA7929] focus:outline-none";
 
 export function SmartFinderClient({
   initialJob,
@@ -277,22 +277,22 @@ export function SmartFinderClient({
   return (
     <div className="space-y-6">
       {migrationMissing && (
-        <div role="alert" className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+        <div role="alert" className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-sm text-[#DC2626]">
           Database tables for Discovery Jobs are not applied yet. Run{" "}
           <code>supabase/migrations/20261222000030_discovery_jobs.sql</code> in your Supabase project (or{" "}
           <code>npx supabase db push</code>) and reload this page.
         </div>
       )}
       {!igEnabled && (
-        <div role="alert" className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+        <div role="alert" className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-sm text-[#B45309]">
           Meta Instagram credentials (<code>META_ACCESS_TOKEN</code> and <code>META_IG_USER_ID</code>) are not configured.
         </div>
       )}
 
       {/* Search Criteria Card */}
-      <div className="rounded-2xl border border-zinc-800/80 bg-[#111216]/90 p-5 space-y-4">
+      <div className="rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] p-5 space-y-4">
         <div>
-          <span className="mb-2 block text-xs font-semibold uppercase tracking-wider text-zinc-400">
+          <span className="mb-2 block text-xs font-semibold uppercase tracking-wider text-[#71717A]">
             Target Niches (Mandatory)
           </span>
           <div className="flex flex-wrap gap-1.5">
@@ -306,7 +306,7 @@ export function SmartFinderClient({
                   className={`rounded-full border px-3 py-1 text-xs font-medium capitalize transition-colors ${
                     active
                       ? "border-[#FA7929]/50 bg-[#FA7929]/15 text-[#FDBA74]"
-                      : "border-zinc-800 bg-zinc-900/70 text-zinc-300 hover:border-zinc-700"
+                      : "border-[#E4E4E7] bg-[#F8F9FB] text-[#3F3F46] hover:border-[#E4E4E7]"
                   }`}
                 >
                   {n}
@@ -318,15 +318,15 @@ export function SmartFinderClient({
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">City (Mandatory if set)</label>
+            <label className="mb-1 block text-xs text-[#71717A]">City (Mandatory if set)</label>
             <input value={city} onChange={(e) => setCity(e.target.value)} placeholder="e.g. Chennai" className={inputDarkCls} />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">State</label>
+            <label className="mb-1 block text-xs text-[#71717A]">State</label>
             <input value={stateName} onChange={(e) => setStateName(e.target.value)} placeholder="e.g. Tamil Nadu" className={inputDarkCls} />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">Keywords</label>
+            <label className="mb-1 block text-xs text-[#71717A]">Keywords</label>
             <input
               value={keywords}
               onChange={(e) => setKeywords(e.target.value)}
@@ -335,7 +335,7 @@ export function SmartFinderClient({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">Instagram Hashtags</label>
+            <label className="mb-1 block text-xs text-[#71717A]">Instagram Hashtags</label>
             <input
               value={hashtagsText}
               onChange={(e) => setHashtagsText(e.target.value)}
@@ -344,31 +344,31 @@ export function SmartFinderClient({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">Min Followers</label>
+            <label className="mb-1 block text-xs text-[#71717A]">Min Followers</label>
             <input type="number" min={0} value={minFollowers} onChange={(e) => setMinFollowers(e.target.value)} placeholder="10000" className={inputDarkCls} />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">Max Followers</label>
+            <label className="mb-1 block text-xs text-[#71717A]">Max Followers</label>
             <input type="number" min={0} value={maxFollowers} onChange={(e) => setMaxFollowers(e.target.value)} placeholder="100000" className={inputDarkCls} />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">Min Engagement Rate (%)</label>
+            <label className="mb-1 block text-xs text-[#71717A]">Min Engagement Rate (%)</label>
             <input type="number" min={0} step="0.1" value={minEr} onChange={(e) => setMinEr(e.target.value)} placeholder="2.0" className={inputDarkCls} />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">Min Avg Reel Views</label>
+            <label className="mb-1 block text-xs text-[#71717A]">Min Avg Reel Views</label>
             <input type="number" min={0} value={minViews} onChange={(e) => setMinViews(e.target.value)} placeholder="5000" className={inputDarkCls} />
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/80 pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E4E4E7] pt-3">
           <div className="flex items-center gap-2">
-            <label htmlFor="finder-limit" className="text-xs text-zinc-400">Discover up to</label>
+            <label htmlFor="finder-limit" className="text-xs text-[#71717A]">Discover up to</label>
             <select
               id="finder-limit"
               value={limit}
               onChange={(e) => setLimit(e.target.value)}
-              className="h-9 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 text-xs text-zinc-100"
+              className="h-9 rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-2.5 text-xs text-[#18181B]"
             >
               <option value="6">6 influencers</option>
               <option value="12">12 influencers</option>
@@ -390,16 +390,16 @@ export function SmartFinderClient({
 
       {/* Live Job Progress */}
       {activeJob && (activeJob.status === "queued" || activeJob.status === "running") && (
-        <div className="rounded-xl border border-[#FA7929]/30 bg-[#1a160c]/80 p-4 space-y-2">
-          <div className="flex items-center justify-between text-xs text-zinc-200">
+        <div className="rounded-xl border border-[#FA7929]/30 bg-[#FFFBEB] p-4 space-y-2">
+          <div className="flex items-center justify-between text-xs text-[#18181B]">
             <span className="font-medium">
               Background Discovery Job ({activeJob.status === "queued" ? "Queued" : "Processing candidates"})
             </span>
-            <span className="tabular-nums text-zinc-300">
+            <span className="tabular-nums text-[#3F3F46]">
               {activeJob.processed_candidates} / {activeJob.total_candidates || "?"} checked · {activeJob.eligible_count} eligible
             </span>
           </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#F4F4F5]">
             <div
               className="h-full bg-[#FA7929] transition-all duration-300"
               style={{ width: `${progressPct}%` }}
@@ -414,30 +414,30 @@ export function SmartFinderClient({
           role={statusMsg.tone === "error" ? "alert" : "status"}
           className={`rounded-xl border px-4 py-3 text-sm space-y-2 ${
             statusMsg.tone === "error"
-              ? "border-rose-500/35 bg-rose-500/10 text-rose-200"
+              ? "border-rose-500/35 bg-rose-500/10 text-[#DC2626]"
               : statusMsg.tone === "warn"
-                ? "border-amber-500/35 bg-amber-500/10 text-amber-200"
-                : "border-zinc-800 bg-zinc-900/70 text-zinc-200"
+                ? "border-amber-500/35 bg-amber-500/10 text-[#B45309]"
+                : "border-[#E4E4E7] bg-[#F8F9FB] text-[#18181B]"
           }`}
         >
           {statusMsg.text && <p>{statusMsg.text}</p>}
 
           <div className="flex flex-wrap gap-2 text-[11px]">
             {searchDiag && (
-              <span className="rounded-md border border-white/10 bg-black/30 px-2 py-0.5 text-zinc-300">
+              <span className="rounded-md border border-[#E4E4E7] bg-[#F8F9FB] px-2 py-0.5 text-[#3F3F46]">
                 Search Provider ({searchDiag.provider}): {searchDiag.available ? `${searchDiag.count} results` : "Not configured"}
                 {searchDiag.note ? ` · ${searchDiag.note}` : ""}
               </span>
             )}
             {hashtagDiags.map((d) => (
-              <span key={d.hashtag} className="rounded-md border border-white/10 bg-black/30 px-2 py-0.5 text-zinc-300">
+              <span key={d.hashtag} className="rounded-md border border-[#E4E4E7] bg-[#F8F9FB] px-2 py-0.5 text-[#3F3F46]">
                 #{d.hashtag}: {d.mediaReturned} media · {d.usernamesExtracted} usernames · HTTP {d.httpStatus ?? "err"} · {d.outcome}
               </span>
             ))}
           </div>
 
           {rejectionReasons.length > 0 && (
-            <details className="text-xs text-amber-300/90">
+            <details className="text-xs text-[#B45309]">
               <summary className="cursor-pointer font-medium">
                 Exclusion diagnostics ({rejectionReasons.length})
               </summary>
@@ -453,25 +453,25 @@ export function SmartFinderClient({
 
       {/* Hashtag Public Media Section */}
       {hashtagMedia.length > 0 && (
-        <div className="rounded-2xl border border-zinc-800/80 bg-[#111216]/85 p-5 space-y-3">
+        <div className="rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-zinc-100">
+            <h2 className="text-sm font-semibold text-[#18181B]">
               Hashtag Public Media ({hashtagMedia.length})
             </h2>
-            <span className="text-xs text-zinc-400">Public posts returned by Meta Hashtag Search API</span>
+            <span className="text-xs text-[#71717A]">Public posts returned by Meta Hashtag Search API</span>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {hashtagMedia.map((m) => (
-              <div key={m.id} className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-3 text-xs space-y-1.5">
+              <div key={m.id} className="rounded-xl border border-[#E4E4E7] bg-[#F8F9FB] p-3 text-xs space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">
+                  <span className="rounded bg-[#F4F4F5] px-1.5 py-0.5 text-[10px] font-medium text-[#3F3F46]">
                     #{m.hashtag} · {m.mediaType ?? "MEDIA"}
                     {m.username ? ` · @${m.username}` : ""}
                   </span>
-                  {m.timestamp && <span className="text-[11px] text-zinc-500">{dateIN(m.timestamp)}</span>}
+                  {m.timestamp && <span className="text-[11px] text-[#71717A]">{dateIN(m.timestamp)}</span>}
                 </div>
-                <p className="line-clamp-3 text-zinc-300">{m.caption || "No caption"}</p>
-                <div className="flex items-center justify-between pt-1 text-[11px] text-zinc-400">
+                <p className="line-clamp-3 text-[#3F3F46]">{m.caption || "No caption"}</p>
+                <div className="flex items-center justify-between pt-1 text-[11px] text-[#71717A]">
                   <span>
                     {m.likeCount !== null ? `${compact(m.likeCount)} likes` : "Likes N/A"}
                     {m.commentsCount !== null ? ` · ${compact(m.commentsCount)} comments` : ""}
@@ -489,7 +489,7 @@ export function SmartFinderClient({
       )}
 
       {/* Results Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800/80 bg-[#111216]/85 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
           {(["all", "eligible", "unverified", "rejected"] as const).map((status) => (
             <button
@@ -499,7 +499,7 @@ export function SmartFinderClient({
               className={`rounded-lg border px-2.5 py-1 text-xs font-medium capitalize transition-colors ${
                 eligibilityFilter === status
                   ? "border-[#FA7929]/50 bg-[#FA7929]/15 text-[#FDBA74]"
-                  : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
+                  : "border-[#E4E4E7] bg-[#F8F9FB] text-[#71717A] hover:text-[#18181B]"
               }`}
             >
               {status} ({counts[status]})
@@ -509,19 +509,19 @@ export function SmartFinderClient({
             value={filterLoc}
             onChange={(e) => setFilterLoc(e.target.value)}
             placeholder="Filter location…"
-            className="h-8 w-36 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 text-xs text-zinc-100 placeholder:text-zinc-500"
+            className="h-8 w-36 rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-2.5 text-xs text-[#18181B] placeholder:text-[#71717A]"
           />
           <input
             value={filterNiche}
             onChange={(e) => setFilterNiche(e.target.value)}
             placeholder="Filter niche…"
-            className="h-8 w-32 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 text-xs text-zinc-100 placeholder:text-zinc-500"
+            className="h-8 w-32 rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-2.5 text-xs text-[#18181B] placeholder:text-[#71717A]"
           />
           <select
             aria-label="Sort results"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as SortBy)}
-            className="h-8 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 text-xs text-zinc-200"
+            className="h-8 rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-2.5 text-xs text-[#18181B]"
           >
             <option value="score">Sort: Relevance score</option>
             <option value="followers">Sort: Followers</option>
@@ -541,15 +541,15 @@ export function SmartFinderClient({
               {savingBulk ? "Saving…" : `Save Selected (${selectedIds.size})`}
             </button>
           )}
-          <span className="text-xs text-zinc-400 tabular-nums">{displayed.length} shown</span>
+          <span className="text-xs text-[#71717A] tabular-nums">{displayed.length} shown</span>
         </div>
       </div>
 
       {/* Results List */}
       {displayed.length === 0 ? (
-        <div className="rounded-2xl border border-zinc-800/80 bg-[#111216]/80 p-10 text-center">
-          <p className="text-sm font-medium text-zinc-200">No discovered profiles match this view.</p>
-          <p className="mt-1 text-xs text-zinc-400">
+        <div className="rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] p-10 text-center">
+          <p className="text-sm font-medium text-[#18181B]">No discovered profiles match this view.</p>
+          <p className="mt-1 text-xs text-[#71717A]">
             Enter niche, location, keywords, or hashtags above and click Find Influencers to start a discovery job.
           </p>
         </div>
@@ -563,8 +563,8 @@ export function SmartFinderClient({
             return (
               <div
                 key={r.id}
-                className={`rounded-2xl border bg-[#111216]/90 p-4 transition-colors ${
-                  isSelected ? "border-[#FA7929]/60" : "border-zinc-800/80"
+                className={`rounded-2xl border bg-[#FFFFFF] p-4 transition-colors ${
+                  isSelected ? "border-[#FA7929]/60" : "border-[#E4E4E7]"
                 }`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-4">
@@ -589,16 +589,16 @@ export function SmartFinderClient({
                         src={r.profile_image_url}
                         alt={r.full_name ?? r.instagram_username}
                         referrerPolicy="no-referrer"
-                        className="h-12 w-12 shrink-0 rounded-full border border-white/10 object-cover"
+                        className="h-12 w-12 shrink-0 rounded-full border border-[#E4E4E7] object-cover"
                       />
                     ) : (
-                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-zinc-700 bg-zinc-800 text-xs font-semibold text-zinc-200">
+                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[#E4E4E7] bg-[#F4F4F5] text-xs font-semibold text-[#18181B]">
                         {(r.full_name || r.instagram_username).slice(0, 2).toUpperCase()}
                       </span>
                     )}
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-zinc-100">{r.full_name || `@${r.instagram_username}`}</span>
+                        <span className="font-semibold text-[#18181B]">{r.full_name || `@${r.instagram_username}`}</span>
                         <a
                           href={r.profile_url}
                           target="_blank"
@@ -607,7 +607,7 @@ export function SmartFinderClient({
                         >
                           @{r.instagram_username} ↗
                         </a>
-                        <span className="rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold tabular-nums text-emerald-300">
+                        <span className="rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold tabular-nums text-[#15803D]">
                           {r.relevance_score}% score
                         </span>
                         <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${eligMeta.cls}`}>
@@ -617,24 +617,24 @@ export function SmartFinderClient({
                           {verMeta.label}
                         </span>
                       </div>
-                      {r.bio && <p className="line-clamp-2 text-xs text-zinc-400">{r.bio}</p>}
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
+                      {r.bio && <p className="line-clamp-2 text-xs text-[#71717A]">{r.bio}</p>}
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#71717A]">
                         <span>
                           IG ID:{" "}
-                          <strong className="font-mono text-zinc-200">
+                          <strong className="font-mono text-[#18181B]">
                             {r.instagram_account_id ?? "Unavailable"}
                           </strong>
                         </span>
                         <span>·</span>
                         <span>
                           Location:{" "}
-                          <strong className="text-zinc-200">
+                          <strong className="text-[#18181B]">
                             {[r.city, r.state].filter(Boolean).join(", ") || "Unverified"}
                           </strong>
                         </span>
                         <span>·</span>
                         <span>
-                          Niches: <strong className="text-zinc-200">{r.niche_tags.join(", ") || "None"}</strong>
+                          Niches: <strong className="text-[#18181B]">{r.niche_tags.join(", ") || "None"}</strong>
                         </span>
                         <span>·</span>
                         <span>Source: {r.discovery_source}</span>
@@ -642,13 +642,13 @@ export function SmartFinderClient({
                         <span>Fetched {dateIN(r.last_fetched_at)}</span>
                       </div>
                       {r.rejection_reason && (
-                        <p className="text-[11px] text-rose-300/90">Excluded: {r.rejection_reason}</p>
+                        <p className="text-[11px] text-[#DC2626]">Excluded: {r.rejection_reason}</p>
                       )}
                       {r.match_reasons.length > 0 && (
-                        <p className="text-[11px] text-emerald-300/90">Matches: {r.match_reasons.join(" · ")}</p>
+                        <p className="text-[11px] text-[#15803D]">Matches: {r.match_reasons.join(" · ")}</p>
                       )}
                       {r.missing_fields.length > 0 && (
-                        <p className="text-[11px] text-amber-300/80">Unavailable: {r.missing_fields.join(", ")}</p>
+                        <p className="text-[11px] text-[#B45309]">Unavailable: {r.missing_fields.join(", ")}</p>
                       )}
                     </div>
                   </div>
@@ -656,16 +656,16 @@ export function SmartFinderClient({
                   <div className="flex flex-col items-end gap-3">
                     <div className="flex items-center gap-4 text-right text-xs tabular-nums">
                       <div>
-                        <div className="font-semibold text-zinc-100">{compact(r.followers_count)}</div>
-                        <div className="text-[10px] text-zinc-500">Followers</div>
+                        <div className="font-semibold text-[#18181B]">{compact(r.followers_count)}</div>
+                        <div className="text-[10px] text-[#71717A]">Followers</div>
                       </div>
                       <div>
-                        <div className="font-semibold text-zinc-100">{pct(r.engagement_rate)}</div>
-                        <div className="text-[10px] text-zinc-500">Engagement</div>
+                        <div className="font-semibold text-[#18181B]">{pct(r.engagement_rate)}</div>
+                        <div className="text-[10px] text-[#71717A]">Engagement</div>
                       </div>
                       <div>
-                        <div className="font-semibold text-zinc-100">{compact(r.avg_reel_views)}</div>
-                        <div className="text-[10px] text-zinc-500">Avg Reels</div>
+                        <div className="font-semibold text-[#18181B]">{compact(r.avg_reel_views)}</div>
+                        <div className="text-[10px] text-[#71717A]">Avg Reels</div>
                       </div>
                     </div>
 
@@ -673,12 +673,12 @@ export function SmartFinderClient({
                       {r.saved_influencer_id && r.saved_influencer_id !== "saved" ? (
                         <Link
                           href={`/influencers/${r.saved_influencer_id}`}
-                          className="rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25"
+                          className="rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-[#15803D] hover:bg-emerald-500/25"
                         >
                           View Details ↗
                         </Link>
                       ) : r.saved_influencer_id === "saved" ? (
-                        <span className="rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-300">
+                        <span className="rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-[#15803D]">
                           Saved
                         </span>
                       ) : (

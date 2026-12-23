@@ -27,7 +27,7 @@ export function ImportStepper({
   return (
     <nav
       aria-label="Import progress"
-      className="rounded-xl border border-[#27272A] bg-[#141418] px-4 py-3"
+      className="rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] px-4 py-3"
     >
       <ol className="flex items-center justify-between gap-2 overflow-x-auto">
         {WIZARD_STEPS.map((step, idx) => {
@@ -46,7 +46,7 @@ export function ImportStepper({
                   ? "bg-[#22C55E]/15 text-[#22C55E] ring-1 ring-[#22C55E]/40"
                   : active
                     ? "bg-[#FF7A1A] text-[#0C0C0F]"
-                    : "border border-[#27272A] bg-[#1C1C21] text-[#A1A1AA]"
+                    : "border border-[#E4E4E7] bg-[#FFFFFF] text-[#64748B]"
               }`}
             >
               {completed ? <IconCheck className="h-3.5 w-3.5" /> : step.num}
@@ -59,10 +59,10 @@ export function ImportStepper({
               <span
                 className={`whitespace-nowrap text-[13px] transition-colors duration-200 ${
                   active
-                    ? "font-semibold text-[#F4F4F5]"
+                    ? "font-semibold text-[#18181B]"
                     : completed
-                      ? "font-medium text-[#F4F4F5]"
-                      : "font-normal text-[#A1A1AA]"
+                      ? "font-medium text-[#18181B]"
+                      : "font-normal text-[#64748B]"
                 }`}
               >
                 <span className="hidden sm:inline">{step.label}</span>
@@ -77,7 +77,7 @@ export function ImportStepper({
                 <button
                   type="button"
                   onClick={() => onSelectStep(step.num)}
-                  className="flex shrink-0 cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-left transition-colors duration-150 hover:bg-[#1C1C21] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A1A]"
+                  className="flex shrink-0 cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-left transition-colors duration-150 hover:bg-[#FFFFFF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A1A]"
                 >
                   {inner}
                 </button>
@@ -85,7 +85,7 @@ export function ImportStepper({
                 <div
                   aria-current={active ? "step" : undefined}
                   className={`flex shrink-0 items-center gap-2 rounded-lg px-2 py-1 ${
-                    active ? "bg-[#1C1C21]/90" : ""
+                    active ? "bg-[#FFFFFF]" : ""
                   }`}
                 >
                   {inner}

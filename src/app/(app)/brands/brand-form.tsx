@@ -54,7 +54,7 @@ export function BrandForm({ action, initial = {}, logoUrl, cancelHref, submitLab
               <input placeholder="Role" value={c.role} onChange={(e) => set(i, "role", e.target.value)} className={inputCls} />
               <input placeholder="Email" value={c.email} onChange={(e) => set(i, "email", e.target.value)} className={inputCls} />
               <input placeholder="Phone" value={c.phone} onChange={(e) => set(i, "phone", e.target.value)} className={inputCls} />
-              <button type="button" aria-label="Remove contact" onClick={() => setContacts((x) => x.filter((_, j) => j !== i))} className="px-2 text-zinc-400 hover:text-red-600">×</button>
+              <button type="button" aria-label="Remove contact" onClick={() => setContacts((x) => x.filter((_, j) => j !== i))} className="px-2 text-[#64748B] hover:text-red-600">×</button>
             </div>
           ))}
         </div>

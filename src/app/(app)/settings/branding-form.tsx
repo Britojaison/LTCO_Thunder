@@ -41,7 +41,7 @@ export function BrandingForm({ name, color, logoUrl, presets }: { name: string; 
               // eslint-disable-next-line @next/next/no-img-element
               ? <img src={preview} alt="" className="h-8 max-w-[60%] object-contain" />
               : <span className="text-xs font-semibold" style={{ color: c }}>{agency}</span>}
-            <div className="mt-16 text-[9px] uppercase tracking-wide text-zinc-400">Brand</div>
+            <div className="mt-16 text-[9px] uppercase tracking-wide text-[#64748B]">Brand</div>
             <div className="text-base font-semibold leading-tight">Campaign report</div>
             <div className="mt-2 h-1 w-10 rounded" style={{ backgroundColor: c }} />
             <div className="mt-6 text-[10px] font-semibold" style={{ color: c }}>Summary</div>

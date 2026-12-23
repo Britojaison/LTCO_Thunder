@@ -62,7 +62,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     return notFoundResponse();
   }
 
-  const row = data as {
+  const row = data as unknown as {
     id: string;
     handle?: string | null;
     portrait_path?: string | null;

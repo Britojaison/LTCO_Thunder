@@ -84,7 +84,8 @@ export function verifyResetSessionToken(
 }
 
 export async function findAuthUserByEmail(
-  admin: SupabaseClient,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  admin: SupabaseClient<any, any>,
   email: string,
 ): Promise<{ id: string; email: string } | null> {
   const target = normalizeResetEmail(email);

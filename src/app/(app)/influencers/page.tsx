@@ -26,6 +26,7 @@ import {
   BulkDeleteIconButton,
   BulkInstagramRefreshBanner,
   BulkInstagramRefreshButton,
+  ClearSelectionButton,
   InfluencersDirectoryProvider,
   SelectModeButton,
 } from "./bulk-instagram-refresh";
@@ -201,6 +202,7 @@ async function SearchView({
     <InfluencersDirectoryProvider>
       <div className="creator-directory-content">
         <div className="creator-heading">
+          <h1 className="creator-display">Influencers</h1>
           <div className="creator-heading-actions">
             <Link href="/influencers/new" className="creator-control creator-primary">
               Add influencer <span aria-hidden="true" className="text-lg leading-none">+</span>
@@ -214,16 +216,16 @@ async function SearchView({
             <BulkInstagramRefreshButton filters={effectiveFilters} />
             <SelectModeButton />
           </div>
-          <h1 className="creator-display">Influencers</h1>
         </div>
 
-      <div className="creator-toolbar justify-between" key={link()}>
+      <div className="creator-toolbar flex flex-wrap items-center justify-between gap-2.5" key={link()}>
         <CreatorSearchBar
           defaultQuery={filters.q}
           hiddenParams={Array.from(new URLSearchParams(filtersToQuery(withoutKeys(filters, ["q"]), { sort, view: viewParam })))}
           igEnabled={igEnabled}
         />
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <ClearSelectionButton />
           <BulkDeleteIconButton />
           <ToolPanel label={<>Filters{chips.some((chip) => chip.key !== "q") && <span className="creator-count">{chips.filter((chip) => chip.key !== "q").length}</span>}</>}>
             <FilterPanel filters={filters} vocab={vocab} sort={sort} view={viewParam} />
@@ -279,11 +281,11 @@ async function SearchView({
         <div className="creator-empty">
           <h2>{chips.length ? "No influencers match these filters" : "No influencers yet"}</h2>
           {filters.niches?.length ? (
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-[#64748B]">
               No influencers are tagged with {filters.niches.map(cap).join(", ")} yet. Open an influencer profile → Edit to add niche tags{igEnabled ? ", or search an exact @handle to add from Instagram." : "."}
             </p>
           ) : igEnabled && filters.q && !igMatch ? (
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-[#64748B]">
               {igQuery
                 ? `Couldn't find @${igQuery.handle} as a public Instagram Creator or Business account.`
                 : "No local profiles match yet (tag creators under Edit → Niche tags to find them by category, or search an exact @handle to add from Instagram)."}

@@ -1,25 +1,14 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { Bebas_Neue, Manrope, Space_Grotesk } from "next/font/google";
+import { DM_Sans } from "next/font/google";
 import { MotionShell } from "@/components/motion-shell";
 import { NavigationLoader } from "@/components/navigation-loader";
 import "./globals.css";
 
-const spaceGrotesk = Space_Grotesk({
+const dmSans = DM_Sans({
   subsets: ["latin"],
-  variable: "--font-space-grotesk",
-});
-
-const bebasNeue = Bebas_Neue({
-  weight: "400",
-  subsets: ["latin"],
-  variable: "--font-bebas-neue",
-});
-
-const manrope = Manrope({
-  weight: ["300", "400", "500"],
-  subsets: ["latin"],
-  variable: "--font-manrope",
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-dm-sans",
 });
 
 export const metadata: Metadata = {
@@ -29,8 +18,8 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${spaceGrotesk.variable} ${bebasNeue.variable} ${manrope.variable} h-full overflow-x-clip antialiased`}>
-      <body className="min-h-full flex flex-col overflow-x-clip font-sans text-zinc-100 antialiased">
+    <html lang="en" className={`${dmSans.variable} h-full overflow-x-clip antialiased`}>
+      <body className="min-h-full flex flex-col overflow-x-clip font-sans text-[#18181B] antialiased">
         <Suspense fallback={null}>
           <NavigationLoader />
         </Suspense>

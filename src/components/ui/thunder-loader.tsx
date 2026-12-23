@@ -30,7 +30,7 @@ export function ThunderLoader({
   const inline = variant === "inline";
   const layout = inline
     ? "inline-grid shrink-0 place-items-center align-middle"
-    : `mx-auto flex w-full flex-1 flex-col items-center justify-center bg-white text-center ${variant === "fullscreen" ? "min-h-dvh" : "thunder-loader-page"}`;
+    : `mx-auto flex w-full flex-1 flex-col items-center justify-center bg-transparent text-center ${variant === "fullscreen" ? "min-h-dvh" : "thunder-loader-page"}`;
   const hasMeasuredProgress = progress !== undefined && Number.isFinite(progress);
   const measuredPct = hasMeasuredProgress ? Math.round(Math.max(0, Math.min(100, progress))) : undefined;
   const [initialPct] = useState(() => measuredPct ?? 0);

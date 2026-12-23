@@ -28,8 +28,136 @@ export interface ColumnMappingSuggestion {
 }
 
 export const CUSTOM_FIELD_TARGET = "__custom__" as const;
-export type ColumnMappingTarget = ThunderFieldKey | typeof CUSTOM_FIELD_TARGET | null;
+export const CUSTOM_FIELD_PREFIX = "__custom__:" as const;
+export type CustomFieldTarget = typeof CUSTOM_FIELD_TARGET | `${typeof CUSTOM_FIELD_PREFIX}${string}`;
+export type ColumnMappingTarget = ThunderFieldKey | CustomFieldTarget | null;
 export type ColumnMappingRecord = Record<string, ColumnMappingTarget>;
+
+export function isCustomFieldTarget(target: unknown): target is CustomFieldTarget {
+  return (
+    target === CUSTOM_FIELD_TARGET ||
+    (typeof target === "string" && target.startsWith(CUSTOM_FIELD_PREFIX))
+  );
+}
+
+export function getCustomFieldName(sourceColumn: string, target: ColumnMappingTarget): string {
+  if (typeof target === "string" && target.startsWith(CUSTOM_FIELD_PREFIX)) {
+    const customName = target.slice(CUSTOM_FIELD_PREFIX.length).trim();
+    if (customName) return customName;
+  }
+  return sourceColumn.trim() || "custom_field";
+}
+
+export function makeCustomFieldTarget(fieldName: string): CustomFieldTarget {
+  const clean = fieldName.trim();
+  return clean ? `${CUSTOM_FIELD_PREFIX}${clean}` : CUSTOM_FIELD_TARGET;
+}
+
+export interface MappingConflict {
+  field: string;
+  label: string;
+  columns: string[];
+  isCustom: boolean;
+}
+
+/**
+ * Validates mapping uniqueness:
+ * - Skipped (`null`) columns are excluded.
+ * - Standard Thunder fields cannot be claimed by multiple columns.
+ * - Custom fields are allowed across multiple columns, as long as their confirmed
+ *   custom field names are unique (case-insensitive).
+ */
+export function findMappingConflicts(mapping: ColumnMappingRecord): MappingConflict[] {
+  const standardClaims = new Map<ThunderFieldKey, string[]>();
+  const customClaims = new Map<string, { displayName: string; columns: string[] }>();
+
+  for (const [col, target] of Object.entries(mapping)) {
+    if (!target) continue;
+    if (isCustomFieldTarget(target)) {
+      const displayName = getCustomFieldName(col, target);
+      const norm = displayName.toLowerCase();
+      const entry = customClaims.get(norm);
+      if (entry) {
+        entry.columns.push(col);
+      } else {
+        customClaims.set(norm, { displayName, columns: [col] });
+      }
+    } else {
+      const list = standardClaims.get(target);
+      if (list) list.push(col);
+      else standardClaims.set(target, [col]);
+    }
+  }
+
+  const conflicts: MappingConflict[] = [];
+  for (const [field, columns] of standardClaims.entries()) {
+    if (columns.length > 1) {
+      conflicts.push({
+        field,
+        label: FIELD_BY_KEY.get(field)?.label ?? field,
+        columns,
+        isCustom: false,
+      });
+    }
+  }
+  for (const [norm, { displayName, columns }] of customClaims.entries()) {
+    if (columns.length > 1) {
+      conflicts.push({
+        field: `${CUSTOM_FIELD_PREFIX}${norm}`,
+        label: `Custom field "${displayName}"`,
+        columns,
+        isCustom: true,
+      });
+    }
+  }
+  return conflicts;
+}
+
+const SKIP_HEADER_PATTERN = /^(row\s*(no|num|number|id|index|#)|s\s*no|sr\s*no|sl\s*no|serial\s*(no|num|number)|index|idx|row)$/i;
+
+/** Returns true for spreadsheet row-index/serial headers that should default to Skip. */
+export function isDeterministicSkipHeader(header: string): boolean {
+  const norm = normalizeHeader(header);
+  if (!norm) return true;
+  if (/^#+$/.test(header.trim())) return true;
+  return SKIP_HEADER_PATTERN.test(norm);
+}
+
+/** Validates that non-empty sample values are plausible for a destination field. */
+export function validateSampleValuesForField(
+  field: ThunderFieldKey,
+  sampleValues: string[],
+): { valid: boolean; reason?: string } {
+  const nonEmpty = sampleValues.map((v) => v.trim()).filter(Boolean);
+  if (nonEmpty.length === 0) return { valid: true };
+
+  if (field === "phone" || field === "whatsapp") {
+    const hasPlausiblePhone = nonEmpty.some((val) => {
+      if (/@|instagram\.com|youtube\.com|https?:\/\//i.test(val)) return false;
+      const digits = val.replace(/\D/g, "");
+      return digits.length >= 7 && digits.length <= 15;
+    });
+    if (!hasPlausiblePhone) {
+      return {
+        valid: false,
+        reason: "Sample values are too short or invalid for a phone number",
+      };
+    }
+  }
+
+  if (field === "email") {
+    if (nonEmpty.every((v) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))) {
+      return { valid: false, reason: "Sample values do not look like email addresses" };
+    }
+  }
+
+  const meta = FIELD_BY_KEY.get(field);
+  if (meta?.isNumeric && nonEmpty.every((v) => !/\d/.test(v))) {
+    return { valid: false, reason: `Sample values are text, not numeric ${meta.label}` };
+  }
+
+  return { valid: true };
+}
 
 function normalizeHeader(header: string): string {
   return header
@@ -77,6 +205,7 @@ export function suggestColumnMappings(
   headers: string[],
   rows: Record<string, string>[],
   customSynonyms?: Record<string, ThunderFieldKey>,
+  conflictingHeaders?: Set<string>,
 ): ColumnMappingSuggestion[] {
   const customLookup = new Map<string, ThunderFieldKey>();
   if (customSynonyms) {
@@ -103,6 +232,32 @@ export function suggestColumnMappings(
         matchKind: "unmapped" as MappingMatchKind,
         needsReview: false,
         reason: "Empty column heading",
+      };
+    }
+
+    if (isDeterministicSkipHeader(sourceColumn)) {
+      return {
+        sourceColumn,
+        normalizedHeader: norm,
+        sampleValues,
+        targetField: null as ThunderFieldKey | null,
+        confidence: 0,
+        matchKind: "unmapped" as MappingMatchKind,
+        needsReview: false,
+        reason: "Row/serial index column — skipped by default",
+      };
+    }
+
+    if (conflictingHeaders?.has(norm)) {
+      return {
+        sourceColumn,
+        normalizedHeader: norm,
+        sampleValues,
+        targetField: null,
+        confidence: 0.5,
+        matchKind: "unmapped" as MappingMatchKind,
+        needsReview: true,
+        reason: "Conflicting learned mappings in workspace — review manually",
       };
     }
 
@@ -175,8 +330,8 @@ export function suggestColumnMappings(
         };
       }
 
-      const targetMeta = FIELD_BY_KEY.get(top.item.fieldKey);
-      if (targetMeta?.isNumeric && sampleValues.length > 0 && sampleValues.every((v) => !/\d/.test(v))) {
+      const sampleCheck = validateSampleValuesForField(top.item.fieldKey, sampleValues);
+      if (!sampleCheck.valid) {
         return {
           sourceColumn,
           normalizedHeader: norm,
@@ -185,7 +340,7 @@ export function suggestColumnMappings(
           confidence: 0,
           matchKind: "unmapped" as MappingMatchKind,
           needsReview: false,
-          reason: `Sample values are text, not numeric ${targetMeta.label} — left unmapped`,
+          reason: `${sampleCheck.reason} — left unmapped`,
         };
       }
 

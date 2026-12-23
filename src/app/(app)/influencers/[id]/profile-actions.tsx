@@ -62,7 +62,7 @@ export function DirectoryImageCardBody({
 
   return (
     <div className="flex flex-1 flex-col justify-between gap-3">
-      <div className="relative aspect-[4/5] min-h-[260px] max-h-72 w-full overflow-hidden rounded-xl border border-zinc-800/80 bg-zinc-900">
+      <div className="relative aspect-[4/5] min-h-[260px] max-h-72 w-full overflow-hidden rounded-xl border border-[#E4E4E7] bg-[#F8F9FB]">
         {activeUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -80,19 +80,19 @@ export function DirectoryImageCardBody({
             className="h-full w-full object-cover object-top"
           />
         ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-zinc-500">
-            <span className="flex h-16 w-16 items-center justify-center rounded-full border border-zinc-700/70 bg-zinc-800/80 text-xl font-semibold text-zinc-200">
+          <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-[#71717A]">
+            <span className="flex h-16 w-16 items-center justify-center rounded-full border border-[#E4E4E7] bg-[#F4F4F5] text-xl font-semibold text-[#18181B]">
               {initials}
             </span>
-            <span className="text-xs text-zinc-400">No portrait yet</span>
+            <span className="text-xs text-[#71717A]">No portrait yet</span>
           </div>
         )}
       </div>
 
       <div className="space-y-2">
         <form action={action} className="flex items-center gap-2">
-          <label className="flex h-9 min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3 text-xs font-medium text-zinc-300 transition-colors hover:border-zinc-700 hover:text-zinc-100">
-            <svg className="h-3.5 w-3.5 shrink-0 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <label className="flex h-9 min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3 text-xs font-medium text-[#3F3F46] transition-colors hover:border-[#E4E4E7] hover:text-[#18181B]">
+            <svg className="h-3.5 w-3.5 shrink-0 text-[#71717A]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <polyline points="17 8 12 3 7 8" />
               <line x1="12" x2="12" y1="3" y2="15" />
@@ -125,20 +125,20 @@ export function DirectoryImageCardBody({
             Save portrait
           </PendingButton>
         </form>
-        <p id={`portrait-help-${id}`} className="text-[11px] text-zinc-400">
+        <p id={`portrait-help-${id}`} className="text-[11px] text-[#71717A]">
           JPG, PNG or WebP up to 800 KB. Uploaded portrait overrides the Instagram cover.
         </p>
         {hasPortrait && (
           <form action={action}>
             <input type="hidden" name="remove" value="true" />
-            <button type="submit" disabled={pending} className="text-xs font-medium text-rose-400 underline underline-offset-2 hover:text-rose-300">
+            <button type="submit" disabled={pending} className="text-xs font-medium text-[#DC2626] underline underline-offset-2 hover:text-[#DC2626]">
               Remove portrait
             </button>
           </form>
         )}
-        {state.error && <p role="alert" className="text-xs text-rose-400">{state.error}</p>}
-        {state.ok && <p role="status" className="text-xs text-emerald-400">{state.ok}</p>}
-        {handle && <p className="text-[11px] text-zinc-400">Use Update from Instagram to refresh the cover.</p>}
+        {state.error && <p role="alert" className="text-xs text-[#DC2626]">{state.error}</p>}
+        {state.ok && <p role="status" className="text-xs text-[#15803D]">{state.ok}</p>}
+        {handle && <p className="text-[11px] text-[#71717A]">Use Update from Instagram to refresh the cover.</p>}
       </div>
     </div>
   );
@@ -150,8 +150,8 @@ export function CreatorPortraitControl({ id, hasPortrait }: { id: string; hasPor
   return (
     <div className="space-y-2">
       <form action={action} className="flex items-center gap-2">
-        <label className="flex h-9 min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3 text-xs font-medium text-zinc-300 transition-colors hover:border-zinc-700 hover:text-zinc-100">
-          <svg className="h-3.5 w-3.5 shrink-0 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <label className="flex h-9 min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3 text-xs font-medium text-[#3F3F46] transition-colors hover:border-[#E4E4E7] hover:text-[#18181B]">
+          <svg className="h-3.5 w-3.5 shrink-0 text-[#71717A]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
             <polyline points="17 8 12 3 7 8" />
             <line x1="12" x2="12" y1="3" y2="15" />
@@ -177,19 +177,19 @@ export function CreatorPortraitControl({ id, hasPortrait }: { id: string; hasPor
           Save portrait
         </PendingButton>
       </form>
-      <p id={`portrait-help-${id}`} className="text-[11px] text-zinc-400">
+      <p id={`portrait-help-${id}`} className="text-[11px] text-[#71717A]">
         JPG, PNG or WebP up to 800 KB. Uploaded portrait overrides the Instagram cover.
       </p>
       {hasPortrait && (
         <form action={action}>
           <input type="hidden" name="remove" value="true" />
-          <button type="submit" disabled={pending} className="text-xs font-medium text-rose-400 underline underline-offset-2 hover:text-rose-300">
+          <button type="submit" disabled={pending} className="text-xs font-medium text-[#DC2626] underline underline-offset-2 hover:text-[#DC2626]">
             Remove portrait
           </button>
         </form>
       )}
-      {state.error && <p role="alert" className="text-xs text-rose-400">{state.error}</p>}
-      {state.ok && <p role="status" className="text-xs text-emerald-400">{state.ok}</p>}
+      {state.error && <p role="alert" className="text-xs text-[#DC2626]">{state.error}</p>}
+      {state.ok && <p role="status" className="text-xs text-[#15803D]">{state.ok}</p>}
     </div>
   );
 }
@@ -241,14 +241,14 @@ export function DeleteControl({ id, deleted }: { id: string; deleted: boolean })
 export function AddPromoForm({ influencerId }: { influencerId: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(addPromoAction.bind(null, influencerId), {});
   const promoInputCls =
-    "h-10 w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[#FA7929] focus:outline-none";
+    "h-10 w-full rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3 text-sm text-[#18181B] placeholder:text-[#71717A] focus:border-[#FA7929] focus:outline-none";
   return (
     <form action={action} key={JSON.stringify(state)} className="mt-3 grid items-center gap-2.5 sm:grid-cols-[1fr_160px_1fr_auto]">
       <input name="brand_name" required placeholder="Brand promoted" defaultValue={(state.values?.brand_name as string) ?? ""} className={promoInputCls} />
-      <input name="promoted_on" type="date" required defaultValue={(state.values?.promoted_on as string) ?? ""} className={`${promoInputCls} [color-scheme:dark]`} />
+      <input name="promoted_on" type="date" required defaultValue={(state.values?.promoted_on as string) ?? ""} className={`${promoInputCls} [color-scheme:light]`} />
       <input name="post_url" placeholder="Post link (optional)" defaultValue={(state.values?.post_url as string) ?? ""} className={promoInputCls} />
       <PendingButton pending={pending} className={`${btnPrimary} !h-10 !min-h-10 px-5`}>Add</PendingButton>
-      {state.error && <p className="text-xs text-rose-400 sm:col-span-4">{state.error}</p>}
+      {state.error && <p className="text-xs text-[#DC2626] sm:col-span-4">{state.error}</p>}
     </form>
   );
 }

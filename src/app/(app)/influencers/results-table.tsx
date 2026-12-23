@@ -50,9 +50,9 @@ export function ResultsTable({
   return (
     <div>
       {selectedIds.length > 0 && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900/90 px-4 py-2.5 backdrop-blur-md">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4E4E7] bg-[#F8F9FB] px-4 py-2.5 backdrop-blur-md">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-sm font-semibold text-zinc-100 tabular-nums">
+            <span className="text-sm font-semibold text-[#18181B] tabular-nums">
               {selectedIds.length} selected
             </span>
             <button
@@ -61,7 +61,7 @@ export function ResultsTable({
               onClick={() =>
                 setSelected(allOn ? new Set() : new Set(visibleRows.map((r) => r.id)))
               }
-              className="rounded-lg border border-zinc-700/80 bg-zinc-800/80 px-2.5 py-1 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-700 hover:text-white"
+              className="rounded-lg border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-1 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#E4E4E7] hover:text-[#18181B]"
             >
               {allOn ? "Clear" : "Select all"}
             </button>
@@ -111,7 +111,7 @@ export function ResultsTable({
               type="button"
               disabled={pending || deleting}
               onClick={() => void openDeleteModal(selectedIds)}
-              className="rounded-lg border border-rose-500/30 bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-400 transition-colors hover:bg-rose-500/25 disabled:opacity-50"
+              className="rounded-lg border border-rose-500/30 bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-[#DC2626] transition-colors hover:bg-rose-500/25 disabled:opacity-50"
             >
               Delete
             </button>
@@ -122,7 +122,7 @@ export function ResultsTable({
       {(result.ok || result.error) && (
         <p
           role={result.error ? "alert" : "status"}
-          className={`creator-selection-message ${result.error ? "text-red-400" : "text-emerald-400"}`}
+          className={`creator-selection-message ${result.error ? "text-[#DC2626]" : "text-[#15803D]"}`}
         >
           {result.error ?? result.ok}
         </p>

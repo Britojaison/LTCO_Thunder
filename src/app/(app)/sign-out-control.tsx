@@ -67,7 +67,7 @@ export function SignOutControl({ variant = "sidebar" }: { variant?: "sidebar" | 
       {variant === "button" ? (
         <button ref={triggerRef} type="button" aria-haspopup="dialog" aria-expanded={mounted}
           onClick={show}
-          className="inline-flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm font-medium text-red-300 shadow-xs transition hover:bg-red-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400/30">
+          className="inline-flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm font-medium text-[#DC2626] shadow-xs transition hover:bg-red-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400/30">
           <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5" /><path d="M14 16l4-4-4-4M18 12H9" />
           </svg>
@@ -92,17 +92,17 @@ export function SignOutControl({ variant = "sidebar" }: { variant?: "sidebar" | 
           onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
           <section role="dialog" aria-modal="true" aria-labelledby="signout-title" aria-describedby="signout-description"
             onKeyDown={onDialogKeyDown}
-            className={`w-full max-w-[400px] rounded-2xl border border-white/15 bg-[#16151c] p-6 text-center shadow-2xl transition-[opacity,transform] duration-[180ms] ease-out ${open ? "scale-100 opacity-100" : "scale-95 opacity-0"}`}>
+            className={`w-full max-w-[400px] rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] p-6 text-center shadow-2xl transition-[opacity,transform] duration-[180ms] ease-out ${open ? "scale-100 opacity-100" : "scale-95 opacity-0"}`}>
             <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[#FA7929]/15 text-[#FA7929]">
               <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5" /><path d="M14 16l4-4-4-4M18 12H9" />
               </svg>
             </div>
-            <h2 id="signout-title" className="mt-4 text-lg font-semibold text-zinc-100">Sign out of Thunder?</h2>
-            <p id="signout-description" className="mt-2 text-sm leading-6 text-zinc-400">Are you sure you want to sign out?</p>
+            <h2 id="signout-title" className="mt-4 text-lg font-semibold text-[#18181B]">Sign out of Thunder?</h2>
+            <p id="signout-description" className="mt-2 text-sm leading-6 text-[#71717A]">Are you sure you want to sign out?</p>
             <div className="mt-6 flex justify-center gap-2">
               <button ref={cancelRef} type="button" onClick={close}
-                className="inline-flex h-10 items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] px-4 text-sm font-medium text-zinc-200 transition hover:bg-white/[0.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/20">No</button>
+                className="inline-flex h-10 items-center justify-center rounded-xl border border-[#E4E4E7] bg-[#F8F9FB] px-4 text-sm font-medium text-[#18181B] transition hover:bg-white/[0.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/20">No</button>
               <form action="/auth/signout" method="post">
                 <button ref={confirmRef} type="submit"
                   className="inline-flex h-10 items-center justify-center rounded-xl bg-[#FA7929] px-4 text-sm font-semibold text-white transition hover:bg-[#e5681c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FA7929]/40">Yes, sign out</button>

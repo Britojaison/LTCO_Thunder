@@ -10,15 +10,31 @@ export type RimPalette = {
   rim: string;
 };
 
-/** Returns the outer radial dark-glass background and colored ambient shadow for a rim-lit card. */
-export function rimGlassSurfaceStyle(palette: Pick<RimPalette, "deep" | "mid" | "glow">): CSSProperties {
+/**
+ * Returns a translucent white glass surface with layered radial glows
+ * (top-left crisp white, top-right primary glow, bottom-center secondary glow)
+ * and soft neutral + ambient glass depth shadows.
+ */
+export function rimGlassSurfaceStyle(palette: Pick<RimPalette, "deep" | "mid" | "glow" | "rim">): CSSProperties {
   return {
-    background: `radial-gradient(120% 100% at 72% 105%, ${palette.mid} 0%, ${palette.deep} 56%, #07080D 100%)`,
-    boxShadow: `0 20px 44px -14px rgba(0, 0, 0, 0.55), 0 12px 30px -16px ${palette.glow}45`,
+    backgroundColor: "rgba(255, 255, 255, 0.78)",
+    backgroundImage: [
+      `radial-gradient(62% 66% at 94% 6%, ${palette.glow}66 0%, ${palette.mid}aa 38%, transparent 74%)`,
+      `radial-gradient(70% 58% at 54% 106%, ${palette.rim}44 0%, ${palette.glow}2e 40%, transparent 76%)`,
+      `radial-gradient(55% 55% at 10% 10%, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.72) 65%, transparent 100%)`,
+    ].join(", "),
+    backdropFilter: "blur(20px) saturate(140%)",
+    WebkitBackdropFilter: "blur(20px) saturate(140%)",
+    border: `1px solid ${palette.glow}55`,
+    boxShadow: [
+      "0 1px 3px rgba(24, 24, 27, 0.05)",
+      `0 8px 20px -10px ${palette.glow}35`,
+      "0 14px 32px -16px rgba(24, 24, 27, 0.08)",
+    ].join(", "),
   };
 }
 
-/** Bottom-right aurora bloom, top-right diagonal light beam, micro-starlight, and frosted border overlays. */
+/** Reflective inner glass edge, diagonal light sheen, and dynamic pointer-tracked specular highlight. */
 export function RimGlassOverlays({ palette }: { palette: Pick<RimPalette, "glow" | "rim"> }) {
   return (
     <>
@@ -26,50 +42,22 @@ export function RimGlassOverlays({ palette }: { palette: Pick<RimPalette, "glow"
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 rounded-[inherit]"
         style={{
-          background: [
-            `radial-gradient(58% 70% at 68% 106%, ${palette.rim}cc 0%, ${palette.glow}80 28%, ${palette.glow}24 54%, transparent 78%)`,
-            `radial-gradient(38% 42% at 84% -4%, ${palette.rim}52 0%, ${palette.glow}22 42%, transparent 74%)`,
-          ].join(", "),
-          boxShadow: `inset 0 1px 0 0 rgba(255, 255, 255, 0.14), inset 0 -10px 26px -8px ${palette.glow}55`,
+          boxShadow: `inset 0 1.5px 0 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 0 ${palette.rim}44, inset 0 0 0 1px rgba(255, 255, 255, 0.35)`,
         }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-12 right-8 h-56 w-28 rotate-[30deg] opacity-55 blur-xl"
+        className="pointer-events-none absolute inset-0 rounded-[inherit] opacity-0 transition-opacity duration-200 group-hover:opacity-100"
         style={{
-          background: `linear-gradient(180deg, ${palette.rim}99 0%, ${palette.glow}44 45%, transparent 100%)`,
+          background:
+            "radial-gradient(46% 46% at var(--tilt-x, 78%) var(--tilt-y, 18%), rgba(255, 255, 255, 0.7) 0%, rgba(255, 255, 255, 0.12) 48%, transparent 75%)",
         }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-10 right-14 h-44 w-10 rotate-[30deg] opacity-40 blur-md"
+        className="pointer-events-none absolute -top-12 right-8 h-52 w-24 rotate-[30deg] opacity-35 blur-xl"
         style={{
-          background: `linear-gradient(180deg, #ffffffaa 0%, ${palette.rim}55 48%, transparent 100%)`,
-        }}
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-[inherit] opacity-35"
-        style={{
-          backgroundImage: [
-            "radial-gradient(1px 1px at 16% 24%, rgba(255,255,255,0.65), transparent)",
-            "radial-gradient(1px 1px at 42% 18%, rgba(255,255,255,0.5), transparent)",
-            "radial-gradient(1px 1px at 66% 32%, rgba(255,255,255,0.6), transparent)",
-            "radial-gradient(1px 1px at 28% 58%, rgba(255,255,255,0.45), transparent)",
-            "radial-gradient(1px 1px at 54% 46%, rgba(255,255,255,0.4), transparent)",
-          ].join(", "),
-          backgroundSize: "180px 140px",
-        }}
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-[inherit] p-[1px]"
-        style={{
-          background: `linear-gradient(135deg, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.06) 36%, ${palette.glow}75 74%, ${palette.rim}d8 100%)`,
-          WebkitMask: "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
-          WebkitMaskComposite: "xor",
-          mask: "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
-          maskComposite: "exclude",
+          background: `linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, ${palette.glow}40 48%, transparent 100%)`,
         }}
       />
     </>

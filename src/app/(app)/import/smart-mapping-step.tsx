@@ -1,10 +1,18 @@
 "use client";
 
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type { CountryCode } from "libphonenumber-js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { PendingButton } from "@/components/ui/pending-button";
 import { THUNDER_FIELDS, type ThunderFieldDef } from "@/lib/import/fields";
+import {
+  getCustomFieldName,
+  isCustomFieldTarget,
+  makeCustomFieldTarget,
+  type ColumnMappingTarget,
+  type MappingConflict,
+} from "@/lib/import/mapper";
 import type {
   ColumnMappingRecord,
   ColumnMappingSuggestion,
@@ -105,174 +113,253 @@ function SearchableDestinationSelect({
   value,
   mappedTargetsColumns,
   isDealColumn,
+  isOpen,
+  onToggleOpen,
+  onClose,
   onFocusColumn,
   onChange,
 }: {
   header: string;
-  value: ThunderFieldKey | "__custom__" | null;
+  value: ColumnMappingTarget;
   mappedTargetsColumns: Map<ThunderFieldKey, string[]>;
   isDealColumn: boolean;
+  isOpen: boolean;
+  onToggleOpen: () => void;
+  onClose: () => void;
   onFocusColumn: () => void;
-  onChange: (next: ThunderFieldKey | "__custom__" | null) => void;
+  onChange: (next: ColumnMappingTarget) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [menuPos, setMenuPos] = useState<{
+    left: number;
+    width: number;
+    top?: number;
+    bottom?: number;
+  } | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const computeMenuPosition = () => {
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (!rect) return null;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    const openUpward = spaceBelow < 320 && spaceAbove > spaceBelow;
+    return {
+      left: rect.left,
+      width: rect.width,
+      ...(openUpward
+        ? { bottom: window.innerHeight - rect.top + 6 }
+        : { top: rect.bottom + 6 }),
+    };
+  };
 
   useEffect(() => {
-    if (!open) return;
+    if (!isOpen) return;
+
+    const updatePosition = () => {
+      const next = computeMenuPosition();
+      if (next) setMenuPos(next);
+    };
+
     const onDocClick = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
+      const targetNode = e.target as Node;
+      if (
+        triggerRef.current?.contains(targetNode) ||
+        menuRef.current?.contains(targetNode)
+      ) {
+        return;
       }
+      onClose();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") onClose();
     };
+
     window.addEventListener("mousedown", onDocClick);
     window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
     return () => {
       window.removeEventListener("mousedown", onDocClick);
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
     };
-  }, [open]);
+  }, [isOpen, onClose]);
 
-  const currentLabel =
-    value === "__custom__"
-      ? "Save as Custom Field"
-      : value
-        ? (THUNDER_FIELDS.find((f) => f.key === value)?.label ?? value)
-        : "Skip this column";
+  const isCustom = isCustomFieldTarget(value);
+  const currentLabel = isCustom
+    ? `Custom: ${getCustomFieldName(header, value)}`
+    : value
+      ? (THUNDER_FIELDS.find((f) => f.key === value)?.label ?? value)
+      : "Skip this column";
 
   const q = query.trim().toLowerCase();
 
   return (
-    <div ref={containerRef} className="relative w-full">
+    <div className="relative w-full">
       <button
+        ref={triggerRef}
         type="button"
         aria-label={`Import as for ${header}`}
-        aria-expanded={open}
+        aria-expanded={isOpen}
+        aria-haspopup="listbox"
         onClick={() => {
           onFocusColumn();
-          setOpen((v) => !v);
           setQuery("");
+          if (!isOpen) {
+            setMenuPos(computeMenuPosition());
+          }
+          onToggleOpen();
         }}
         className={`flex h-9 w-full items-center justify-between gap-2 rounded-lg border px-3 text-left text-xs font-medium transition-colors duration-150 focus:border-[#FF7A1A] focus:outline-none ${
           value
-            ? "border-[#27272A] bg-[#1C1C21] text-[#F4F4F5] hover:border-zinc-600"
+            ? "border-[#E4E4E7] bg-[#F8F9FB] text-[#18181B] hover:border-zinc-600"
             : isDealColumn
-              ? "border-amber-500/35 bg-[#1C1C21] text-amber-200 hover:border-amber-400/50"
-              : "border-[#27272A] bg-[#141418] text-[#A1A1AA] hover:border-zinc-700 hover:text-[#F4F4F5]"
+              ? "border-amber-500/35 bg-[#F8F9FB] text-[#B45309] hover:border-amber-400/50"
+              : "border-[#E4E4E7] bg-[#FFFFFF] text-[#71717A] hover:border-[#E4E4E7] hover:text-[#18181B]"
         }`}
       >
         <span className="truncate">{currentLabel}</span>
-        <svg className="h-3.5 w-3.5 shrink-0 text-[#A1A1AA]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <svg
+          className={`h-3.5 w-3.5 shrink-0 text-[#71717A] transition-transform duration-150 ${isOpen ? "rotate-180" : ""}`}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
           <path d="m6 9 6 6 6-6" />
         </svg>
       </button>
 
-      {open && (
-        <div className="absolute left-0 top-full z-40 mt-1.5 w-80 overflow-hidden rounded-xl border border-[#27272A] bg-[#1C1C21] shadow-2xl">
-          <div className="border-b border-[#27272A] p-2">
-            <input
-              type="search"
-              autoFocus
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search destination fields…"
-              className="h-8 w-full rounded-lg border border-[#27272A] bg-[#141418] px-2.5 text-xs text-[#F4F4F5] placeholder:text-[#A1A1AA] focus:border-[#FF7A1A] focus:outline-none"
-            />
-          </div>
-          <div className="max-h-72 overflow-y-auto p-1.5 text-xs [color-scheme:dark]">
-            <button
-              type="button"
-              onClick={() => {
-                onChange(null);
-                setOpen(false);
-              }}
-              className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition-colors ${
-                value === null ? "bg-[#FF7A1A]/15 text-[#FF7A1A]" : "text-[#A1A1AA] hover:bg-white/5 hover:text-[#F4F4F5]"
-              }`}
-            >
-              <div>
-                <div className="font-medium">Skip this column</div>
-                <div className="text-[11px] text-[#A1A1AA]/80">Do not import values from this column</div>
-              </div>
-              {value === null && <span>✓</span>}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onChange("__custom__");
-                setOpen(false);
-              }}
-              className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition-colors ${
-                value === "__custom__" ? "bg-[#FF7A1A]/15 text-[#FF7A1A]" : "text-[#F4F4F5] hover:bg-white/5"
-              }`}
-            >
-              <div>
-                <div className="font-medium">Save as Custom Field</div>
-                <div className="text-[11px] text-[#A1A1AA]">Store as custom metadata on the profile</div>
-              </div>
-              {value === "__custom__" && <span>✓</span>}
-            </button>
-
-            {SMART_GROUPS.map((groupName) => {
-              const fields = THUNDER_FIELDS.filter(
-                (f) =>
-                  getSmartGroup(f) === groupName &&
-                  (!q ||
-                    f.label.toLowerCase().includes(q) ||
-                    f.description.toLowerCase().includes(q)),
-              );
-              if (fields.length === 0) return null;
-              return (
-                <div key={groupName} className="mt-2 border-t border-[#27272A]/70 pt-2">
-                  <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
-                    {groupName}
-                  </div>
-                  {groupName === "Creator Pricing" && (
-                    <p className="px-2.5 pb-1 text-[11px] text-amber-300/80">
-                      Permanent creator rate card — avoid mapping one-off campaign payouts here.
-                    </p>
-                  )}
-                  {fields.map((f) => {
-                    const claimedByOther = (mappedTargetsColumns.get(f.key) ?? []).filter((c) => c !== header);
-                    const isTakenElsewhere = claimedByOther.length > 0;
-                    const selected = value === f.key;
-                    return (
-                      <button
-                        key={f.key}
-                        type="button"
-                        disabled={isTakenElsewhere}
-                        onClick={() => {
-                          onChange(f.key);
-                          setOpen(false);
-                        }}
-                        className={`flex w-full items-start justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors ${
-                          selected
-                            ? "bg-[#FF7A1A]/15 text-[#FF7A1A]"
-                            : isTakenElsewhere
-                              ? "cursor-not-allowed text-zinc-600"
-                              : "text-[#F4F4F5] hover:bg-white/5"
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <div className="truncate font-medium">{f.label}</div>
-                          <div className="truncate text-[11px] text-[#A1A1AA]">{f.description}</div>
-                        </div>
-                        {isTakenElsewhere && (
-                          <span className="shrink-0 text-[10px] text-zinc-500">Used</span>
-                        )}
-                      </button>
-                    );
-                  })}
+      {isOpen &&
+        menuPos &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="listbox"
+            aria-label={`Destination options for ${header}`}
+            style={{
+              position: "fixed",
+              left: menuPos.left,
+              width: menuPos.width,
+              ...(menuPos.top !== undefined ? { top: menuPos.top } : {}),
+              ...(menuPos.bottom !== undefined ? { bottom: menuPos.bottom } : {}),
+              zIndex: 9999,
+              opacity: 1,
+              backgroundColor: "#FFFFFF",
+              border: "1px solid #E4E4E7",
+              borderRadius: "10px",
+              maxHeight: "320px",
+              boxShadow: "0 12px 32px rgba(24, 24, 27, 0.12)",
+            }}
+            className="flex flex-col overflow-hidden"
+          >
+            <div className="shrink-0 border-b border-[#E4E4E7] bg-[#F8F9FB] p-2">
+              <input
+                type="search"
+                autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search destination fields…"
+                className="h-8 w-full rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-2.5 text-xs text-[#18181B] placeholder:text-[#71717A] focus:border-[#FF7A1A] focus:outline-none"
+              />
+            </div>
+            <div className="flex-1 overflow-y-auto bg-[#F8F9FB] p-1.5 text-xs [color-scheme:light]">
+              <button
+                type="button"
+                onClick={() => {
+                  onChange(null);
+                  onClose();
+                }}
+                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition-colors ${
+                  value === null ? "bg-[#FF7A1A]/15 text-[#FF7A1A]" : "text-[#71717A] hover:bg-[#F8F9FB] hover:text-[#18181B]"
+                }`}
+              >
+                <div>
+                  <div className="font-medium">Skip this column</div>
+                  <div className="text-[11px] text-[#71717A]">Do not import values from this column</div>
                 </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+                {value === null && <span>✓</span>}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onChange(makeCustomFieldTarget(header));
+                  onClose();
+                }}
+                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition-colors ${
+                  isCustom ? "bg-[#FF7A1A]/15 text-[#FF7A1A]" : "text-[#18181B] hover:bg-[#F8F9FB]"
+                }`}
+              >
+                <div>
+                  <div className="font-medium">Save as Custom Field</div>
+                  <div className="text-[11px] text-[#71717A]">
+                    Store separately as &ldquo;{header}&rdquo;
+                  </div>
+                </div>
+                {isCustom && <span>✓</span>}
+              </button>
+
+              {SMART_GROUPS.map((groupName) => {
+                const fields = THUNDER_FIELDS.filter(
+                  (f) =>
+                    getSmartGroup(f) === groupName &&
+                    (!q ||
+                      f.label.toLowerCase().includes(q) ||
+                      f.description.toLowerCase().includes(q)),
+                );
+                if (fields.length === 0) return null;
+                return (
+                  <div key={groupName} className="mt-2 border-t border-[#E4E4E7] pt-2">
+                    <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
+                      {groupName}
+                    </div>
+                    {groupName === "Creator Pricing" && (
+                      <p className="px-2.5 pb-1 text-[11px] text-[#B45309]">
+                        Permanent creator rate card — avoid mapping one-off campaign payouts here.
+                      </p>
+                    )}
+                    {fields.map((f) => {
+                      const claimedByOther = (mappedTargetsColumns.get(f.key) ?? []).filter((c) => c !== header);
+                      const isTakenElsewhere = claimedByOther.length > 0;
+                      const selected = value === f.key;
+                      return (
+                        <button
+                          key={f.key}
+                          type="button"
+                          disabled={isTakenElsewhere}
+                          onClick={() => {
+                            onChange(f.key);
+                            onClose();
+                          }}
+                          className={`flex w-full items-start justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors ${
+                            selected
+                              ? "bg-[#FF7A1A]/15 text-[#FF7A1A]"
+                              : isTakenElsewhere
+                                ? "cursor-not-allowed text-zinc-600"
+                                : "text-[#18181B] hover:bg-[#F8F9FB]"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate font-medium">{f.label}</div>
+                            <div className="truncate text-[11px] text-[#71717A]">{f.description}</div>
+                          </div>
+                          {isTakenElsewhere && (
+                            <span className="shrink-0 text-[10px] text-[#71717A]">Used</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
@@ -326,23 +413,43 @@ export function SmartMappingStep({
   savingMapping: boolean;
   busy: boolean;
   maxRows: number;
-  duplicateMappingConflicts: { field: ThunderFieldKey; columns: string[] }[];
+  duplicateMappingConflicts: MappingConflict[];
   mappedTargetsColumns: Map<ThunderFieldKey, string[]>;
   onFileParse: (file: File, opts?: { sheetName?: string; headerRow?: number }) => Promise<void>;
   onGoogleSheetParse: (headerRow?: number) => Promise<void>;
   onApplyTemplate: (templateId: string) => void;
   onSaveTemplate: () => void;
   onAutoMap: () => void;
-  onUpdateColumnMapping: (sourceColumn: string, target: ThunderFieldKey | "__custom__" | null) => void;
+  onUpdateColumnMapping: (sourceColumn: string, target: ColumnMappingTarget) => void;
   onBack: () => void;
   onCancel: () => void;
   onContinue: () => void;
 }) {
+  const prefersReducedMotion = useReducedMotion();
   const [focusedColumn, setFocusedColumn] = useState<string | null>(null);
+  const [highlightedColumn, setHighlightedColumn] = useState<string | null>(null);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
   const [showSavePopover, setShowSavePopover] = useState(false);
   const [showFullSheetModal, setShowFullSheetModal] = useState(false);
   const [templateFeedback, setTemplateFeedback] = useState<string | null>(null);
+  const [dockDismissed, setDockDismissed] = useState(false);
+  const [sawUnresolved, setSawUnresolved] = useState(false);
+  const [openDropdownHeader, setOpenDropdownHeader] = useState<string | null>(null);
+  const [flaggedForAi, setFlaggedForAi] = useState<Set<string>>(() => new Set());
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiRetryable, setAiRetryable] = useState(false);
+  const [aiSuggestions, setAiSuggestions] = useState<Array<{
+    sourceColumn: string;
+    destinationField: ThunderFieldKey | "__custom__" | null;
+    confidence: number;
+    reason: string;
+    sensitiveFinancialWarning?: boolean;
+  }> | null>(null);
+  const [aiSelected, setAiSelected] = useState<Set<string>>(() => new Set());
+  const [rememberMappings, setRememberMappings] = useState(true);
+  const rowRefs = useRef<Map<string, HTMLTableRowElement>>(new Map());
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const stats = useMemo(() => {
     let autoMatched = 0;
@@ -383,6 +490,203 @@ export function SmartMappingStep({
     });
   }, [parseData.parsed.headers, mapping, suggestions, mappingFilter]);
 
+  const unresolvedHeaders = useMemo(() => {
+    return parseData.parsed.headers.filter((header) => {
+      const target = mapping[header] ?? null;
+      const sug = suggestions.find((s) => s.sourceColumn === header);
+      return target === null && Boolean(sug?.needsReview);
+    });
+  }, [parseData.parsed.headers, mapping, suggestions]);
+
+  useEffect(() => {
+    if (stats.needsReview > 0) {
+      const t = setTimeout(() => {
+        setSawUnresolved(true);
+        setDockDismissed(false);
+      }, 0);
+      return () => clearTimeout(t);
+    }
+    if (sawUnresolved && !dockDismissed) {
+      const t = setTimeout(() => {
+        setDockDismissed(true);
+      }, prefersReducedMotion ? 500 : 1600);
+      return () => clearTimeout(t);
+    }
+    return undefined;
+  }, [stats.needsReview, sawUnresolved, dockDismissed, prefersReducedMotion]);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+    };
+  }, []);
+
+  function jumpToNextUnresolved() {
+    if (unresolvedHeaders.length === 0) return;
+    const currentIdx = focusedColumn ? unresolvedHeaders.indexOf(focusedColumn) : -1;
+    const nextHeader = unresolvedHeaders[(currentIdx + 1) % unresolvedHeaders.length];
+    if (mappingFilter !== "all" && mappingFilter !== "review") {
+      setMappingFilter("all");
+    }
+    setFocusedColumn(nextHeader);
+    setHighlightedColumn(nextHeader);
+    if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = setTimeout(() => setHighlightedColumn(null), 1800);
+
+    requestAnimationFrame(() => {
+      const el = rowRefs.current.get(nextHeader);
+      el?.scrollIntoView({
+        behavior: prefersReducedMotion ? "auto" : "smooth",
+        block: "center",
+      });
+    });
+  }
+
+  const aiTargetHeaders = useMemo(() => {
+    return parseData.parsed.headers.filter((header) => {
+      if (flaggedForAi.has(header)) return true;
+      const target = mapping[header] ?? null;
+      return target === null;
+    });
+  }, [parseData.parsed.headers, mapping, flaggedForAi]);
+
+  const inferredContext = useMemo(() => {
+    const joined = parseData.parsed.headers.map((h) => h.toLowerCase()).join(" ");
+    if (/(campaign|cost to client|client price|payout|deal|invoice|payment status|profit)/.test(joined)) {
+      return "campaign" as const;
+    }
+    if (/(rate card|reel rate|story rate|carousel rate|barter|gst)/.test(joined)) {
+      return "rate_card" as const;
+    }
+    return "general" as const;
+  }, [parseData.parsed.headers]);
+
+  async function handleAiAssist() {
+    if (aiBusy || aiTargetHeaders.length === 0) return;
+    setAiBusy(true);
+    setAiError(null);
+    setAiRetryable(false);
+    try {
+      const columns = aiTargetHeaders.slice(0, 30).map((header) => {
+        const sug = suggestions.find((s) => s.sourceColumn === header);
+        const sampleValues = (sug?.sampleValues ?? []).slice(0, 3);
+        const icon = inferDataTypeIcon(header, sampleValues.join(" · "));
+        return {
+          sourceColumn: header,
+          dataType: icon.label.toLowerCase(),
+          sampleValues,
+          currentMapping: mapping[header] ?? null,
+          flaggedByUser: flaggedForAi.has(header),
+        };
+      });
+
+      const res = await fetch("/api/imports/ai-assist", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          importContext: inferredContext,
+          neighborHeaders: parseData.parsed.headers.slice(0, 40),
+          columns,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.available) {
+        setAiRetryable(Boolean(data.retryable));
+        setAiError(data.message || "AI assistance is currently unavailable. You can continue mapping manually.");
+        return;
+      }
+
+      const validSuggestions = (data.suggestions ?? []) as NonNullable<typeof aiSuggestions>;
+      if (validSuggestions.length === 0) {
+        setAiRetryable(false);
+        setAiError("No additional column suggestions found. You can map or skip remaining columns manually.");
+        return;
+      }
+
+      setAiSuggestions(validSuggestions);
+      setAiSelected(new Set(validSuggestions.filter((s) => s.destinationField !== null).map((s) => s.sourceColumn)));
+    } catch {
+      setAiRetryable(true);
+      setAiError("AI assistance is currently unavailable. You can continue mapping manually.");
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
+  async function applyAiSuggestions() {
+    if (!aiSuggestions) return;
+    const approved = aiSuggestions.filter((s) => aiSelected.has(s.sourceColumn));
+    const entriesToLearn: Array<{
+      sourceColumn: string;
+      destinationField: string;
+      importContext: "general" | "campaign" | "rate_card";
+      dataType: string;
+      mappingSource: "ai_confirmed";
+    }> = [];
+
+    for (const s of approved) {
+      const resolvedTarget: ColumnMappingTarget =
+        s.destinationField === "__custom__"
+          ? makeCustomFieldTarget(s.sourceColumn)
+          : s.destinationField;
+      onUpdateColumnMapping(s.sourceColumn, resolvedTarget);
+      if (resolvedTarget && !isCustomFieldTarget(resolvedTarget) && s.destinationField && s.destinationField !== "__custom__") {
+        const sug = suggestions.find((x) => x.sourceColumn === s.sourceColumn);
+        const icon = inferDataTypeIcon(s.sourceColumn, (sug?.sampleValues ?? []).join(" "));
+        entriesToLearn.push({
+          sourceColumn: s.sourceColumn,
+          destinationField: s.destinationField,
+          importContext: inferredContext,
+          dataType: icon.label.toLowerCase(),
+          mappingSource: "ai_confirmed",
+        });
+      }
+    }
+
+    if (rememberMappings && entriesToLearn.length > 0) {
+      await fetch("/api/imports/mapping-knowledge", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ remember: true, entries: entriesToLearn }),
+      }).catch(() => null);
+    }
+
+    setFlaggedForAi(new Set());
+    setAiSuggestions(null);
+    setAiSelected(new Set());
+  }
+
+  function handleContinueWithLearning() {
+    if (rememberMappings) {
+      const manualEntries = parseData.parsed.headers
+        .map((header) => {
+          const target = mapping[header] ?? null;
+          const sug = suggestions.find((s) => s.sourceColumn === header);
+          if (!target || isCustomFieldTarget(target)) return null;
+          // Learn when user confirmed/changed a previously unmapped, fuzzy, or review column
+          if (sug?.matchKind === "exact" && sug.targetField === target) return null;
+          const icon = inferDataTypeIcon(header, (sug?.sampleValues ?? []).join(" "));
+          return {
+            sourceColumn: header,
+            destinationField: target,
+            importContext: inferredContext,
+            dataType: icon.label.toLowerCase(),
+            mappingSource: "manual" as const,
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+
+      if (manualEntries.length > 0) {
+        void fetch("/api/imports/mapping-knowledge", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ remember: true, entries: manualEntries }),
+        }).catch(() => null);
+      }
+    }
+    onContinue();
+  }
+
   const isExcel = parseData.sourceType === "excel" || /\.xlsx?$/i.test(parseData.fileName);
   const fileSizeLabel =
     parseData.fileSize && parseData.fileSize > 0
@@ -396,17 +700,17 @@ export function SmartMappingStep({
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         {/* LEFT SECTION (~70% -> 8/12 cols): Smart Mapping */}
         <div className="min-w-0 space-y-4 lg:col-span-8">
-          <div className="overflow-hidden rounded-xl border border-[#27272A] bg-[#141418]">
+          <div className="overflow-hidden rounded-xl border border-[#E4E4E7] bg-[#FFFFFF]">
             {/* Smart Mapping Header */}
             <div className="flex flex-wrap items-start justify-between gap-4 px-6 pt-5 pb-4">
               <div>
-                <h2 className="text-[19px] font-semibold tracking-tight text-[#F4F4F5]">
+                <h2 className="text-[19px] font-semibold tracking-tight text-[#18181B]">
                   Match your spreadsheet columns
                 </h2>
-                <p className="mt-1 text-[13px] text-[#A1A1AA]">
+                <p className="mt-1 text-[13px] text-[#71717A]">
                   Thunder automatically matched{" "}
-                  <span className="font-semibold tabular-nums text-[#F4F4F5]">{stats.autoMatched}</span> of your{" "}
-                  <span className="font-semibold tabular-nums text-[#F4F4F5]">{stats.total}</span> columns.{" "}
+                  <span className="font-semibold tabular-nums text-[#18181B]">{stats.autoMatched}</span> of your{" "}
+                  <span className="font-semibold tabular-nums text-[#18181B]">{stats.total}</span> columns.{" "}
                   {stats.needsReview > 0
                     ? "Review the remaining fields before continuing."
                     : "All columns are reviewed and ready for validation."}
@@ -419,11 +723,41 @@ export function SmartMappingStep({
                   <button
                     type="button"
                     onClick={onAutoMap}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#27272A] bg-[#1C1C21] px-3 text-xs font-medium text-[#F4F4F5] transition-colors duration-150 hover:border-zinc-600"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3 text-xs font-medium text-[#18181B] transition-colors duration-150 hover:border-zinc-600"
                   >
                     Auto-map
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  disabled={aiBusy || aiTargetHeaders.length === 0}
+                  onClick={() => void handleAiAssist()}
+                  title={
+                    aiTargetHeaders.length === 0
+                      ? "All columns are mapped."
+                      : `Analyze ${aiTargetHeaders.length} unresolved or flagged column(s) with AI`
+                  }
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#FF7A1A]/40 bg-[#FF7A1A]/12 px-3 text-xs font-medium text-[#FF7A1A] transition-colors duration-150 hover:bg-[#FF7A1A]/20 disabled:cursor-not-allowed disabled:border-[#E4E4E7] disabled:bg-[#F8F9FB] disabled:text-[#71717A]"
+                >
+                  {aiBusy ? (
+                    <>
+                      <svg className="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                        <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+                      </svg>
+                      <span>Analyzing columns...</span>
+                    </>
+                  ) : (
+                    <>
+                      <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
+                      </svg>
+                      <span>
+                        AI Assist{aiTargetHeaders.length > 0 ? ` (${aiTargetHeaders.length})` : ""}
+                      </span>
+                    </>
+                  )}
+                </button>
 
                 {templates.length > 0 && (
                   <select
@@ -435,7 +769,7 @@ export function SmartMappingStep({
                       setTemplateFeedback("Template applied");
                       setTimeout(() => setTemplateFeedback(null), 2500);
                     }}
-                    className="h-8 rounded-lg border border-[#27272A] bg-[#1C1C21] px-2.5 text-xs font-medium text-[#F4F4F5] focus:border-[#FF7A1A] focus:outline-none"
+                    className="h-8 rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-2.5 text-xs font-medium text-[#18181B] focus:border-[#FF7A1A] focus:outline-none"
                   >
                     <option value="">Use Template</option>
                     {templates.map((t) => (
@@ -452,7 +786,7 @@ export function SmartMappingStep({
                     setShowSavePopover((v) => !v);
                     setShowMoreOptions(false);
                   }}
-                  className="inline-flex h-8 items-center rounded-lg border border-[#27272A] bg-[#1C1C21] px-3 text-xs font-medium text-[#F4F4F5] transition-colors duration-150 hover:border-zinc-600"
+                  className="inline-flex h-8 items-center rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3 text-xs font-medium text-[#18181B] transition-colors duration-150 hover:border-zinc-600"
                 >
                   Save as Template
                 </button>
@@ -464,20 +798,20 @@ export function SmartMappingStep({
                     setShowMoreOptions((v) => !v);
                     setShowSavePopover(false);
                   }}
-                  className="inline-flex h-8 items-center rounded-lg border border-[#27272A] bg-[#1C1C21] px-3 text-xs font-medium text-[#A1A1AA] transition-colors duration-150 hover:border-zinc-600 hover:text-[#F4F4F5]"
+                  className="inline-flex h-8 items-center rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3 text-xs font-medium text-[#71717A] transition-colors duration-150 hover:border-zinc-600 hover:text-[#18181B]"
                 >
                   More Options
                 </button>
 
                 {showSavePopover && (
-                  <div className="absolute right-0 top-10 z-30 w-72 rounded-xl border border-[#27272A] bg-[#1C1C21] p-3 shadow-2xl">
-                    <label className="block text-xs font-medium text-[#F4F4F5]">Template name</label>
+                  <div className="absolute right-0 top-10 z-30 w-72 rounded-xl border border-[#E4E4E7] bg-[#F8F9FB] p-3 shadow-2xl">
+                    <label className="block text-xs font-medium text-[#18181B]">Template name</label>
                     <div className="mt-2 flex items-center gap-2">
                       <input
                         value={templateName}
                         onChange={(e) => setTemplateName(e.target.value)}
                         placeholder="e.g. Agency Master Sheet"
-                        className="h-8 flex-1 rounded-lg border border-[#27272A] bg-[#141418] px-2.5 text-xs text-[#F4F4F5] placeholder:text-[#A1A1AA]/60 focus:border-[#FF7A1A] focus:outline-none"
+                        className="h-8 flex-1 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-2.5 text-xs text-[#18181B] placeholder:text-[#71717A] focus:border-[#FF7A1A] focus:outline-none"
                       />
                       <PendingButton
                         type="button"
@@ -488,7 +822,7 @@ export function SmartMappingStep({
                           setTemplateFeedback("Template saved");
                           setTimeout(() => setTemplateFeedback(null), 2500);
                         }}
-                        className="h-8 rounded-lg bg-[#FF7A1A] px-3 text-xs font-semibold text-[#0C0C0F] hover:bg-[#fb8c3c]"
+                        className="h-8 rounded-lg bg-[#FF7A1A] px-3 text-xs font-semibold text-white hover:bg-[#fb8c3c]"
                       >
                         Save
                       </PendingButton>
@@ -499,20 +833,47 @@ export function SmartMappingStep({
             </div>
 
             {templateFeedback && (
-              <p className="px-6 pb-2 text-xs text-emerald-400" role="status">
+              <p className="px-6 pb-2 text-xs text-[#15803D]" role="status">
                 {templateFeedback}
               </p>
+            )}
+            {aiError && (
+              <div role="status" className="mx-6 mb-3 flex items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-[#B45309]">
+                <span>{aiError}</span>
+                <div className="flex shrink-0 items-center gap-2">
+                  {aiRetryable && (
+                    <button
+                      type="button"
+                      disabled={aiBusy}
+                      onClick={() => void handleAiAssist()}
+                      className="rounded-md border border-[#FF7A1A]/40 bg-[#FFF3E8] px-2.5 py-1 text-[11px] font-semibold text-[#F06B0C] transition-colors hover:bg-[#FF7A1A]/20 disabled:opacity-50"
+                    >
+                      Retry
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAiError(null);
+                      setAiRetryable(false);
+                    }}
+                    className="text-[#71717A] hover:text-[#18181B]"
+                  >
+                    ×
+                  </button>
+                </div>
+              </div>
             )}
 
             {/* Collapsible Advanced Settings (Import Defaults) */}
             {showMoreOptions && (
-              <div className="mx-6 mb-4 space-y-3 rounded-xl border border-[#27272A] bg-[#1C1C21]/60 p-4">
+              <div className="mx-6 mb-4 space-y-3 rounded-xl border border-[#E4E4E7] bg-[#F8F9FB] p-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-[#F4F4F5]">Import Defaults &amp; Parsing Options</span>
+                  <span className="text-xs font-semibold text-[#18181B]">Import Defaults &amp; Parsing Options</span>
                   <button
                     type="button"
                     onClick={() => setShowMoreOptions(false)}
-                    className="text-xs text-[#A1A1AA] hover:text-[#F4F4F5]"
+                    className="text-xs text-[#71717A] hover:text-[#18181B]"
                   >
                     Close
                   </button>
@@ -520,11 +881,11 @@ export function SmartMappingStep({
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   {parseData.parsed.sheetNames.length > 1 && (
                     <label className="block text-xs">
-                      <span className="text-[#A1A1AA]">Excel Worksheet</span>
+                      <span className="text-[#71717A]">Excel Worksheet</span>
                       <select
                         value={parseData.parsed.selectedSheet}
                         onChange={(e) => selectedFile && onFileParse(selectedFile, { sheetName: e.target.value })}
-                        className="mt-1 h-9 w-full rounded-lg border border-[#27272A] bg-[#141418] px-2.5 text-xs text-[#F4F4F5]"
+                        className="mt-1 h-9 w-full rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-2.5 text-xs text-[#18181B]"
                       >
                         {parseData.parsed.sheetNames.map((s) => (
                           <option key={s} value={s}>{s}</option>
@@ -533,7 +894,7 @@ export function SmartMappingStep({
                     </label>
                   )}
                   <label className="block text-xs">
-                    <span className="text-[#A1A1AA]">Header Row (Auto: {parseData.parsed.detectedHeaderRow + 1})</span>
+                    <span className="text-[#71717A]">Header Row (Auto: {parseData.parsed.detectedHeaderRow + 1})</span>
                     <select
                       value={parseData.parsed.headerRow}
                       onChange={(e) => {
@@ -541,7 +902,7 @@ export function SmartMappingStep({
                         if (parseData.sourceType === "google_sheets") void onGoogleSheetParse(nextRow);
                         else if (selectedFile) void onFileParse(selectedFile, { sheetName: parseData.parsed.selectedSheet, headerRow: nextRow });
                       }}
-                      className="mt-1 h-9 w-full rounded-lg border border-[#27272A] bg-[#141418] px-2.5 text-xs text-[#F4F4F5]"
+                      className="mt-1 h-9 w-full rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-2.5 text-xs text-[#18181B]"
                     >
                       {Array.from({ length: Math.min(10, Math.max(1, parseData.parsed.rawPreviewRows.length)) }, (_, i) => (
                         <option key={i} value={i}>Row {i + 1}</option>
@@ -549,11 +910,11 @@ export function SmartMappingStep({
                     </select>
                   </label>
                   <label className="block text-xs">
-                    <span className="text-[#A1A1AA]">Default Phone Country</span>
+                    <span className="text-[#71717A]">Default Phone Country</span>
                     <select
                       value={defaultCountry}
                       onChange={(e) => setDefaultCountry(e.target.value as CountryCode)}
-                      className="mt-1 h-9 w-full rounded-lg border border-[#27272A] bg-[#141418] px-2.5 text-xs text-[#F4F4F5]"
+                      className="mt-1 h-9 w-full rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-2.5 text-xs text-[#18181B]"
                     >
                       <option value="IN">India (+91)</option>
                       <option value="US">United States (+1)</option>
@@ -563,11 +924,11 @@ export function SmartMappingStep({
                     </select>
                   </label>
                   <label className="block text-xs">
-                    <span className="text-[#A1A1AA]">Default Pricing Currency</span>
+                    <span className="text-[#71717A]">Default Pricing Currency</span>
                     <select
                       value={defaultCurrency}
                       onChange={(e) => setDefaultCurrency(e.target.value)}
-                      className="mt-1 h-9 w-full rounded-lg border border-[#27272A] bg-[#141418] px-2.5 text-xs text-[#F4F4F5]"
+                      className="mt-1 h-9 w-full rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-2.5 text-xs text-[#18181B]"
                     >
                       <option value="INR">INR (₹)</option>
                       <option value="USD">USD ($)</option>
@@ -577,7 +938,7 @@ export function SmartMappingStep({
                     </select>
                   </label>
                 </div>
-                <label className="flex items-center gap-2 text-xs text-[#A1A1AA]">
+                <label className="flex items-center gap-2 text-xs text-[#71717A]">
                   <input
                     type="checkbox"
                     checked={autoCategorize}
@@ -589,48 +950,24 @@ export function SmartMappingStep({
               </div>
             )}
 
-            {/* Attention Banner when Needs Review > 0 */}
-            {stats.needsReview > 0 && (
-              <div className="mx-6 mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
-                <span className="leading-snug">
-                  <strong className="font-semibold text-amber-300">
-                    {stats.needsReview} {stats.needsReview === 1 ? "column needs" : "columns need"} your attention.
-                  </strong>{" "}
-                  Choose where to import them or skip them.
-                </span>
-                {mappingFilter !== "review" && (
-                  <button
-                    type="button"
-                    onClick={() => setMappingFilter("review")}
-                    className="shrink-0 rounded-md border border-amber-500/40 bg-[#1C1C21] px-2.5 py-1 text-xs font-medium text-amber-200 transition-colors hover:bg-amber-500/20"
-                  >
-                    Review unmatched columns
-                  </button>
-                )}
-              </div>
-            )}
-
             {parseData.parsed.truncated && (
-              <p className="mx-6 mb-3 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
+              <p className="mx-6 mb-3 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-2 text-xs text-[#B45309]">
                 File contains {parseData.parsed.totalRowsBeforeLimit.toLocaleString("en-IN")} rows; bounded to the first{" "}
                 {maxRows.toLocaleString("en-IN")} rows.
               </p>
             )}
 
             {duplicateMappingConflicts.length > 0 && (
-              <div role="alert" className="mx-6 mb-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs text-rose-200">
-                Each destination field can only be mapped once. Resolve:{" "}
+              <div role="alert" className="mx-6 mb-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs text-[#DC2626]">
+                Each destination field name can only be mapped once. Resolve:{" "}
                 {duplicateMappingConflicts
-                  .map(
-                    (c) =>
-                      `${THUNDER_FIELDS.find((f) => f.key === c.field)?.label ?? c.field} (${c.columns.join(", ")})`,
-                  )
+                  .map((c) => `${c.label} (${c.columns.join(", ")})`)
                   .join("; ")}
               </div>
             )}
 
             {/* Filter Tabs */}
-            <div className="flex flex-wrap items-center gap-1.5 border-b border-[#27272A] px-6 pb-3">
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-[#E4E4E7] px-6 pb-3">
               {(
                 [
                   ["all", "All Columns", stats.total],
@@ -648,7 +985,7 @@ export function SmartMappingStep({
                     className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A1A]/60 ${
                       active
                         ? "border-[#FF7A1A]/40 bg-[#FF7A1A]/12 text-[#FF7A1A]"
-                        : "border-transparent text-[#A1A1AA] hover:bg-white/5 hover:text-[#F4F4F5]"
+                        : "border-transparent text-[#71717A] hover:bg-[#F8F9FB] hover:text-[#18181B]"
                     }`}
                   >
                     <span>{label}</span>
@@ -667,7 +1004,7 @@ export function SmartMappingStep({
                   <col className="w-[34%]" />
                   <col className="w-[14%]" />
                 </colgroup>
-                <thead className="border-b border-[#27272A] text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                <thead className="border-b border-[#E4E4E7] text-[11px] font-semibold uppercase tracking-wider text-[#71717A]">
                   <tr>
                     <th className="py-3 pl-6 pr-2 align-middle">Your Spreadsheet</th>
                     <th className="px-2 py-3 align-middle">Sample Data</th>
@@ -675,7 +1012,7 @@ export function SmartMappingStep({
                     <th className="py-3 pl-2 pr-6 text-right align-middle">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#27272A]/70">
+                <tbody className="divide-y divide-[#E4E4E7]">
                   {visibleHeaders.map((header) => {
                     const sug = suggestions.find((s) => s.sourceColumn === header);
                     const target = mapping[header] ?? null;
@@ -688,21 +1025,21 @@ export function SmartMappingStep({
                     const isFocused = focusedColumn === header;
 
                     let statusLabel = "Ignored";
-                    let statusCls = "text-[#A1A1AA]";
+                    let statusCls = "text-[#71717A]";
                     let showCheckIcon = false;
                     if (isNeedsReview) {
                       statusLabel = "Needs Review";
-                      statusCls = "text-amber-400";
+                      statusCls = "text-[#B45309]";
                     } else if (isAutoMatched) {
                       statusLabel = "Matched";
-                      statusCls = "text-emerald-400";
+                      statusCls = "text-[#15803D]";
                       showCheckIcon = true;
                     } else if (isSuggested) {
                       statusLabel = "Suggested";
-                      statusCls = "text-sky-400";
+                      statusCls = "text-sky-700";
                     } else if (target !== null) {
                       statusLabel = "Matched";
-                      statusCls = "text-emerald-400";
+                      statusCls = "text-[#15803D]";
                       showCheckIcon = true;
                     }
 
@@ -710,35 +1047,51 @@ export function SmartMappingStep({
                       ? `Auto-match confidence: ${Math.round(sug.confidence * 100)}%`
                       : undefined;
 
+                    const isRowHighlighted = highlightedColumn === header;
+                    const isIgnoredRow = target === null && !isNeedsReview;
+
                     return (
                       <tr
                         key={header}
+                        ref={(el) => {
+                          if (el) rowRefs.current.set(header, el);
+                          else rowRefs.current.delete(header);
+                        }}
                         onMouseEnter={() => setFocusedColumn(header)}
-                        className={`h-[62px] transition-colors duration-150 ${
-                          isNeedsReview
-                            ? "bg-amber-500/[0.04] hover:bg-amber-500/[0.07]"
-                            : isFocused
-                              ? "bg-white/[0.03]"
-                              : "hover:bg-white/[0.02]"
-                        } ${target === null && !isNeedsReview ? "opacity-60" : ""}`}
+                        className={`h-[62px] transition-colors duration-200 ${
+                          isRowHighlighted
+                            ? "bg-[#FF7A1A]/12 ring-1 ring-inset ring-[#FF7A1A]/50"
+                            : isNeedsReview
+                              ? "bg-amber-500/[0.04] hover:bg-amber-500/[0.07]"
+                              : isFocused
+                                ? "bg-[#F8F9FB]"
+                                : "hover:bg-[#F8F9FB]"
+                        }`}
                       >
                         <td className="py-3 pl-6 pr-2 align-middle">
                           <div className="flex min-w-0 items-center gap-2.5">
                             <span
                               title={icon.label}
                               aria-hidden="true"
-                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#27272A] bg-[#1C1C21] text-[#A1A1AA]"
+                              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] ${
+                                isIgnoredRow ? "text-zinc-600" : "text-[#71717A]"
+                              }`}
                             >
                               <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                 <path d={icon.path} />
                               </svg>
                             </span>
                             <div className="min-w-0">
-                              <div className="truncate text-[13px] font-medium text-[#F4F4F5]" title={header}>
+                              <div
+                                className={`truncate text-[13px] font-medium ${
+                                  isIgnoredRow ? "text-[#71717A]" : "text-[#18181B]"
+                                }`}
+                                title={header}
+                              >
                                 {header}
                               </div>
                               {isNeedsReview && (
-                                <p className="mt-0.5 truncate text-[11px] text-amber-300/80" title={isDealColumn ? "Campaign deal column — keep skipped or save as custom field." : "We couldn't confidently identify this column. Choose where to import it or skip it."}>
+                                <p className="mt-0.5 truncate text-[11px] text-[#B45309]" title={isDealColumn ? "Campaign deal column — keep skipped or save as custom field." : "We couldn't confidently identify this column. Choose where to import it or skip it."}>
                                   {isDealColumn
                                     ? "Campaign deal column"
                                     : "Choose a field or skip"}
@@ -749,7 +1102,12 @@ export function SmartMappingStep({
                         </td>
 
                         <td className="px-2 py-3 align-middle">
-                          <p className="truncate text-[13px] text-[#A1A1AA]" title={sampleText}>
+                          <p
+                            className={`truncate text-[13px] ${
+                              isIgnoredRow ? "text-zinc-600" : "text-[#71717A]"
+                            }`}
+                            title={sampleText}
+                          >
                             {sampleText}
                           </p>
                         </td>
@@ -760,31 +1118,63 @@ export function SmartMappingStep({
                             value={target}
                             mappedTargetsColumns={mappedTargetsColumns}
                             isDealColumn={isDealColumn}
+                            isOpen={openDropdownHeader === header}
+                            onToggleOpen={() =>
+                              setOpenDropdownHeader((cur) => (cur === header ? null : header))
+                            }
+                            onClose={() => setOpenDropdownHeader(null)}
                             onFocusColumn={() => setFocusedColumn(header)}
                             onChange={(next) => onUpdateColumnMapping(header, next)}
                           />
                         </td>
 
                         <td className="py-3 pl-2 pr-6 text-right align-middle whitespace-nowrap">
-                          <span
-                            title={statusTooltip}
-                            className={`inline-flex items-center justify-end gap-1.5 whitespace-nowrap text-xs font-medium ${statusCls}`}
-                          >
-                            {showCheckIcon && (
-                              <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                <circle cx="12" cy="12" r="10" />
-                                <path d="m9 12 2 2 4-4" />
-                              </svg>
+                          <div className="inline-flex items-center justify-end gap-2">
+                            <span
+                              title={statusTooltip}
+                              className={`inline-flex items-center justify-end gap-1.5 whitespace-nowrap text-xs font-medium ${statusCls}`}
+                            >
+                              {showCheckIcon && (
+                                <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <circle cx="12" cy="12" r="10" />
+                                  <path d="m9 12 2 2 4-4" />
+                                </svg>
+                              )}
+                              <span>{statusLabel}</span>
+                            </span>
+                            {target !== null && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setFlaggedForAi((prev) => {
+                                    const next = new Set(prev);
+                                    if (next.has(header)) next.delete(header);
+                                    else next.add(header);
+                                    return next;
+                                  })
+                                }
+                                title={flaggedForAi.has(header) ? "Remove AI review flag" : "Flag mapping for AI review"}
+                                aria-label={`Flag ${header} for AI review`}
+                                className={`inline-flex h-6 w-6 items-center justify-center rounded border transition-colors ${
+                                  flaggedForAi.has(header)
+                                    ? "border-[#FF7A1A]/50 bg-[#FF7A1A]/15 text-[#FF7A1A]"
+                                    : "border-transparent text-zinc-600 hover:border-[#E4E4E7] hover:text-[#71717A]"
+                                }`}
+                              >
+                                <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                  <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+                                  <line x1="4" y1="22" x2="4" y2="15" />
+                                </svg>
+                              </button>
                             )}
-                            <span>{statusLabel}</span>
-                          </span>
+                          </div>
                         </td>
                       </tr>
                     );
                   })}
                   {visibleHeaders.length === 0 && (
                     <tr>
-                      <td colSpan={4} className="py-8 text-center text-xs text-[#A1A1AA]">
+                      <td colSpan={4} className="py-8 text-center text-xs text-[#71717A]">
                         No columns match the selected filter.
                       </td>
                     </tr>
@@ -798,15 +1188,15 @@ export function SmartMappingStep({
         {/* RIGHT SECTION (~30% -> 4/12 cols): Preview, Summary & Guidance */}
         <div className="space-y-4 lg:col-span-4">
           {/* 9. Spreadsheet Preview Panel */}
-          <details open className="group rounded-xl border border-[#27272A] bg-[#141418] p-4">
+          <details open className="group rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] p-4">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2.5">
                 <span
                   aria-hidden="true"
                   className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
                     isExcel
-                      ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-400"
-                      : "border-sky-500/25 bg-sky-500/10 text-sky-400"
+                      ? "border-emerald-500/25 bg-emerald-500/10 text-[#15803D]"
+                      : "border-sky-500/25 bg-sky-500/10 text-sky-700"
                   }`}
                 >
                   <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -815,24 +1205,24 @@ export function SmartMappingStep({
                   </svg>
                 </span>
                 <div className="min-w-0">
-                  <div className="truncate text-sm font-medium text-[#F4F4F5]" title={parseData.fileName}>
+                  <div className="truncate text-sm font-medium text-[#18181B]" title={parseData.fileName}>
                     {parseData.fileName}
                   </div>
-                  <div className="text-[11px] tabular-nums text-[#A1A1AA]">
+                  <div className="text-[11px] tabular-nums text-[#71717A]">
                     {parseData.parsed.rows.length.toLocaleString("en-IN")} rows · {parseData.parsed.headers.length} cols
                     {fileSizeLabel ? ` · ${fileSizeLabel}` : ""}
                   </div>
                 </div>
               </div>
-              <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-400">
+              <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-[#15803D]">
                 Parsed
               </span>
             </summary>
 
-            <div className="mt-3 space-y-3 border-t border-[#27272A] pt-3">
-              <div className="overflow-x-auto rounded-lg border border-[#27272A] bg-[#0C0C0F]">
+            <div className="mt-3 space-y-3 border-t border-[#E4E4E7] pt-3">
+              <div className="overflow-x-auto rounded-lg border border-[#E4E4E7] bg-[#F8F9FB]">
                 <table className="w-full text-left text-[11px]">
-                  <thead className="border-b border-[#27272A] bg-[#1C1C21]/70 text-[#A1A1AA]">
+                  <thead className="border-b border-[#E4E4E7] bg-[#F8F9FB] text-[#71717A]">
                     <tr>
                       {parseData.parsed.headers.slice(0, 5).map((h) => (
                         <th
@@ -846,14 +1236,14 @@ export function SmartMappingStep({
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#27272A]/60 text-[#A1A1AA]">
+                  <tbody className="divide-y divide-[#E4E4E7] text-[#71717A]">
                     {parseData.parsed.rows.slice(0, 4).map((row, idx) => (
                       <tr key={idx}>
                         {parseData.parsed.headers.slice(0, 5).map((h) => (
                           <td
                             key={h}
                             className={`max-w-[110px] truncate whitespace-nowrap px-2.5 py-1.5 ${
-                              focusedColumn === h ? "bg-[#FF7A1A]/10 text-[#F4F4F5]" : ""
+                              focusedColumn === h ? "bg-[#FF7A1A]/10 text-[#18181B] font-medium" : ""
                             }`}
                           >
                             {String((row as Record<string, unknown>)[h] ?? "–")}
@@ -876,7 +1266,7 @@ export function SmartMappingStep({
                 <button
                   type="button"
                   onClick={onBack}
-                  className="text-[#A1A1AA] hover:text-[#F4F4F5]"
+                  className="text-[#71717A] hover:text-[#18181B]"
                 >
                   Replace file
                 </button>
@@ -885,15 +1275,15 @@ export function SmartMappingStep({
           </details>
 
           {/* 10. Import Summary Panel */}
-          <details open className="rounded-xl border border-[#27272A] bg-[#141418] p-4">
-            <summary className="cursor-pointer list-none text-sm font-semibold text-[#F4F4F5]">
+          <details open className="rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] p-4">
+            <summary className="cursor-pointer list-none text-sm font-semibold text-[#18181B]">
               Import Summary
             </summary>
-            <div className="mt-3 space-y-3 border-t border-[#27272A] pt-3 text-xs">
+            <div className="mt-3 space-y-3 border-t border-[#E4E4E7] pt-3 text-xs">
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
-                  <span className="text-[#A1A1AA]">Review completion</span>
-                  <span className="font-semibold tabular-nums text-[#F4F4F5]">{stats.completionPct}%</span>
+                  <span className="text-[#71717A]">Review completion</span>
+                  <span className="font-semibold tabular-nums text-[#18181B]">{stats.completionPct}%</span>
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#27272A]">
                   <div
@@ -903,28 +1293,28 @@ export function SmartMappingStep({
                 </div>
               </div>
               <dl className="grid grid-cols-2 gap-y-2 text-xs">
-                <dt className="text-[#A1A1AA]">Total columns</dt>
-                <dd className="text-right font-medium tabular-nums text-[#F4F4F5]">{stats.total}</dd>
-                <dt className="text-[#A1A1AA]">Automatically matched</dt>
-                <dd className="text-right font-medium tabular-nums text-emerald-400">{stats.autoMatched}</dd>
-                <dt className="text-[#A1A1AA]">Manually matched</dt>
-                <dd className="text-right font-medium tabular-nums text-[#F4F4F5]">{stats.manualMatched}</dd>
-                <dt className="text-[#A1A1AA]">Needs review</dt>
-                <dd className={`text-right font-medium tabular-nums ${stats.needsReview > 0 ? "text-amber-400" : "text-[#A1A1AA]"}`}>
+                <dt className="text-[#71717A]">Total columns</dt>
+                <dd className="text-right font-medium tabular-nums text-[#18181B]">{stats.total}</dd>
+                <dt className="text-[#71717A]">Automatically matched</dt>
+                <dd className="text-right font-medium tabular-nums text-[#15803D]">{stats.autoMatched}</dd>
+                <dt className="text-[#71717A]">Manually matched</dt>
+                <dd className="text-right font-medium tabular-nums text-[#18181B]">{stats.manualMatched}</dd>
+                <dt className="text-[#71717A]">Needs review</dt>
+                <dd className={`text-right font-medium tabular-nums ${stats.needsReview > 0 ? "text-[#B45309]" : "text-[#71717A]"}`}>
                   {stats.needsReview}
                 </dd>
-                <dt className="text-[#A1A1AA]">Ignored</dt>
-                <dd className="text-right font-medium tabular-nums text-[#A1A1AA]">{stats.ignored}</dd>
+                <dt className="text-[#71717A]">Ignored</dt>
+                <dd className="text-right font-medium tabular-nums text-[#71717A]">{stats.ignored}</dd>
               </dl>
             </div>
           </details>
 
           {/* 11. Contextual Smart Guidance */}
-          <details open className="rounded-xl border border-[#27272A] bg-[#141418] p-4">
-            <summary className="cursor-pointer list-none text-sm font-semibold text-[#F4F4F5]">
+          <details open className="rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] p-4">
+            <summary className="cursor-pointer list-none text-sm font-semibold text-[#18181B]">
               Smart Guidance
             </summary>
-            <ul className="mt-3 space-y-2 border-t border-[#27272A] pt-3 text-xs leading-relaxed text-[#A1A1AA]">
+            <ul className="mt-3 space-y-2 border-t border-[#E4E4E7] pt-3 text-xs leading-relaxed text-[#71717A]">
               <li>• Instagram profile URLs help Thunder identify existing influencers automatically.</li>
               <li>• Skip campaign-only payout columns instead of mapping them to permanent creator pricing.</li>
               <li>• Intentionally skipped columns do not block validation.</li>
@@ -935,30 +1325,30 @@ export function SmartMappingStep({
       </div>
 
       {/* 13. Sticky Bottom Action Bar */}
-      <div className="sticky bottom-4 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#27272A] bg-[#141418]/95 px-5 py-3.5 shadow-2xl backdrop-blur-md">
+      <div className="sticky bottom-4 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] px-5 py-3.5 shadow-2xl backdrop-blur-md">
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={onBack}
-            className="rounded-lg border border-[#27272A] bg-[#1C1C21] px-3.5 py-2 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-zinc-600"
+            className="rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3.5 py-2 text-xs font-medium text-[#18181B] transition-colors hover:border-zinc-600"
           >
             Back
           </button>
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-lg border border-[#27272A] bg-[#141418] px-3.5 py-2 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-zinc-600 hover:text-[#F4F4F5]"
+            className="rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3.5 py-2 text-xs font-medium text-[#71717A] transition-colors hover:border-zinc-600 hover:text-[#18181B]"
           >
             Cancel
           </button>
         </div>
 
-        <div className="text-center text-xs text-[#A1A1AA] tabular-nums">
+        <div className="text-center text-xs text-[#71717A] tabular-nums">
           {stats.mapped === 0 ? (
-            <span className="text-amber-300">Map at least one column to continue</span>
+            <span className="text-[#B45309]">Map at least one column to continue</span>
           ) : stats.needsReview > 0 ? (
             <span>
-              {stats.mapped} mapped · <strong className="text-amber-300">{stats.needsReview} needs review</strong> · {stats.ignored} skipped
+              {stats.mapped} mapped · <strong className="text-[#B45309]">{stats.needsReview} needs review</strong> · {stats.ignored} skipped
             </span>
           ) : (
             <span>
@@ -971,8 +1361,8 @@ export function SmartMappingStep({
           pending={busy}
           type="button"
           disabled={stats.mapped === 0 || duplicateMappingConflicts.length > 0}
-          onClick={onContinue}
-          className="inline-flex items-center gap-2 rounded-lg bg-[#FF7A1A] px-4 py-2 text-xs font-semibold text-[#0C0C0F] transition-colors hover:bg-[#fb8c3c] disabled:opacity-45"
+          onClick={handleContinueWithLearning}
+          className="inline-flex items-center gap-2 rounded-lg bg-[#FF7A1A] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#fb8c3c] disabled:opacity-45"
         >
           <span>Continue to Validation</span>
           <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -982,10 +1372,228 @@ export function SmartMappingStep({
         </PendingButton>
       </div>
 
+      {/* Floating Smart Review Dock (Bottom-Right) */}
+      {typeof document !== "undefined" && createPortal(
+        <AnimatePresence>
+          {(stats.needsReview > 0 || (sawUnresolved && !dockDismissed)) && (
+            <motion.aside
+              key="smart-review-dock"
+              aria-label="Smart Review Dock"
+              initial={{ opacity: 0, y: 12, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.97 }}
+              transition={{ duration: prefersReducedMotion ? 0 : 0.2, ease: "easeOut" }}
+              className="fixed bottom-24 left-4 right-4 z-30 flex items-center justify-between gap-3 rounded-xl border border-[#E4E4E7] bg-[#F8F9FB] px-4 py-3 shadow-2xl backdrop-blur-md sm:left-auto sm:right-6 sm:w-[320px]"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                {/* Circular progress indicator */}
+                <div className="relative flex h-9 w-9 shrink-0 items-center justify-center">
+                  <svg className="h-9 w-9 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+                    <circle
+                      cx="18"
+                      cy="18"
+                      r="15"
+                      fill="none"
+                      stroke="#27272A"
+                      strokeWidth="2.75"
+                    />
+                    <motion.circle
+                      cx="18"
+                      cy="18"
+                      r="15"
+                      fill="none"
+                      stroke={stats.needsReview === 0 ? "#22C55E" : "#FF7A1A"}
+                      strokeWidth="2.75"
+                      strokeLinecap="round"
+                      strokeDasharray={94.25}
+                      animate={{
+                        strokeDashoffset: 94.25 * (1 - stats.completionPct / 100),
+                      }}
+                      transition={{ duration: prefersReducedMotion ? 0 : 0.25, ease: "easeOut" }}
+                    />
+                  </svg>
+                  {stats.needsReview === 0 ? (
+                    <motion.svg
+                      initial={{ scale: 0.6, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      transition={{ duration: prefersReducedMotion ? 0 : 0.2 }}
+                      className="absolute h-4 w-4 text-[#15803D]"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="m5 12 5 5L20 7" />
+                    </motion.svg>
+                  ) : (
+                    <span className="absolute text-xs font-semibold tabular-nums text-[#18181B]">
+                      {stats.needsReview}
+                    </span>
+                  )}
+                </div>
+
+                <div className="min-w-0">
+                  {stats.needsReview > 0 ? (
+                    <>
+                      <div className="text-xs font-semibold text-[#18181B]">Almost there!</div>
+                      <p className="truncate text-[11px] text-[#71717A]">
+                        {stats.needsReview} {stats.needsReview === 1 ? "column" : "columns"} left ·{" "}
+                        <span className="text-[#18181B]">{unresolvedHeaders[0]}</span>
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="text-xs font-semibold text-[#15803D]">All columns resolved!</div>
+                      <p className="truncate text-[11px] text-[#71717A]">Ready to continue to validation</p>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {stats.needsReview > 0 && (
+                <button
+                  type="button"
+                  onClick={jumpToNextUnresolved}
+                  aria-label="Jump to next unresolved column"
+                  title="Go to next unresolved column"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] text-[#18181B] transition-colors hover:border-[#FF7A1A]/60 hover:text-[#FF7A1A] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A1A]/60"
+                >
+                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M5 12h14" />
+                    <path d="m12 5 7 7-7 7" />
+                  </svg>
+                </button>
+              )}
+            </motion.aside>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
+
+      {/* AI Suggestions Review Modal */}
+      {aiSuggestions && typeof document !== "undefined" && createPortal(
+        <div
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-black/35 p-4 backdrop-blur-sm"
+          onClick={() => setAiSuggestions(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Review AI Mapping Suggestions"
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-[#E4E4E7] px-5 py-4">
+              <div>
+                <h3 className="text-base font-semibold text-[#18181B]">AI Mapping Suggestions</h3>
+                <p className="mt-0.5 text-xs text-[#71717A]">
+                  Review and select the suggestions you want to apply. Rejected suggestions are never saved.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAiSuggestions(null)}
+                className="rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-2.5 py-1 text-xs text-[#71717A] hover:text-[#18181B]"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-2.5 overflow-y-auto p-5 [color-scheme:light]">
+              {aiSuggestions.map((s) => {
+                const checked = aiSelected.has(s.sourceColumn);
+                const curTarget = mapping[s.sourceColumn] ?? null;
+                const curLabel = isCustomFieldTarget(curTarget)
+                  ? `Custom: ${getCustomFieldName(s.sourceColumn, curTarget)}`
+                  : curTarget
+                    ? (THUNDER_FIELDS.find((f) => f.key === curTarget)?.label ?? curTarget)
+                    : "Unmapped";
+                const sugLabel = isCustomFieldTarget(s.destinationField)
+                  ? `Save as Custom Field (${s.sourceColumn})`
+                  : s.destinationField
+                    ? (THUNDER_FIELDS.find((f) => f.key === s.destinationField)?.label ?? s.destinationField)
+                    : "Skip this column";
+
+                return (
+                  <label
+                    key={s.sourceColumn}
+                    className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-colors ${
+                      checked
+                        ? "border-[#FF7A1A]/50 bg-[#FF7A1A]/[0.06]"
+                        : "border-[#E4E4E7] bg-[#F8F9FB] hover:border-[#E4E4E7]"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) =>
+                        setAiSelected((prev) => {
+                          const next = new Set(prev);
+                          if (e.target.checked) next.add(s.sourceColumn);
+                          else next.delete(s.sourceColumn);
+                          return next;
+                        })
+                      }
+                      className="mt-1 h-4 w-4 accent-[#FF7A1A]"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="font-semibold text-[#18181B]">{s.sourceColumn}</span>
+                        <span className="text-[#71717A]">({curLabel})</span>
+                        <span className="text-[#FF7A1A]">→</span>
+                        <span className="font-semibold text-[#FF7A1A]">{sugLabel}</span>
+                      </div>
+                      <p className="text-xs text-[#71717A]">{s.reason}</p>
+                      {s.sensitiveFinancialWarning && (
+                        <p className="text-[11px] text-[#B45309]">
+                          Financial column: confirm whether this is a permanent creator rate or campaign-only cost.
+                        </p>
+                      )}
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E4E4E7] px-5 py-3.5">
+              <label className="flex items-center gap-2 text-xs text-[#71717A]">
+                <input
+                  type="checkbox"
+                  checked={rememberMappings}
+                  onChange={(e) => setRememberMappings(e.target.checked)}
+                  className="accent-[#FF7A1A]"
+                />
+                Remember confirmed mappings for future imports
+              </label>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAiSuggestions(null)}
+                  className="rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3.5 py-2 text-xs font-medium text-[#71717A] hover:text-[#18181B]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={aiSelected.size === 0}
+                  onClick={() => void applyAiSuggestions()}
+                  className="rounded-lg bg-[#FF7A1A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#fb8c3c] disabled:opacity-45"
+                >
+                  Apply Selected Suggestions ({aiSelected.size})
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
+
       {/* Full Spreadsheet Preview Modal */}
       {showFullSheetModal && typeof document !== "undefined" && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-sm"
           onClick={() => setShowFullSheetModal(false)}
         >
           <div
@@ -993,26 +1601,26 @@ export function SmartMappingStep({
             aria-modal="true"
             aria-label="Full spreadsheet preview"
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[85vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-[#27272A] bg-[#141418] shadow-2xl"
+            className="flex max-h-[85vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] shadow-2xl"
           >
-            <div className="flex items-center justify-between border-b border-[#27272A] px-5 py-3.5">
+            <div className="flex items-center justify-between border-b border-[#E4E4E7] px-5 py-3.5">
               <div>
-                <h3 className="text-sm font-semibold text-[#F4F4F5]">{parseData.fileName}</h3>
-                <p className="text-xs tabular-nums text-[#A1A1AA]">
+                <h3 className="text-sm font-semibold text-[#18181B]">{parseData.fileName}</h3>
+                <p className="text-xs tabular-nums text-[#71717A]">
                   Showing first {Math.min(50, parseData.parsed.rows.length)} of {parseData.parsed.rows.length} rows
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowFullSheetModal(false)}
-                className="rounded-lg border border-[#27272A] bg-[#1C1C21] px-3 py-1.5 text-xs font-medium text-[#F4F4F5] hover:border-zinc-600"
+                className="rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3 py-1.5 text-xs font-medium text-[#18181B] hover:border-zinc-600"
               >
                 Close
               </button>
             </div>
-            <div className="flex-1 overflow-auto [color-scheme:dark]">
+            <div className="flex-1 overflow-auto [color-scheme:light]">
               <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 border-b border-[#27272A] bg-[#1C1C21] text-[#A1A1AA]">
+                <thead className="sticky top-0 border-b border-[#E4E4E7] bg-[#F8F9FB] text-[#71717A]">
                   <tr>
                     <th className="px-3 py-2 font-medium">#</th>
                     {parseData.parsed.headers.map((h) => (
@@ -1020,12 +1628,12 @@ export function SmartMappingStep({
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#27272A]/70 text-[#F4F4F5]">
+                <tbody className="divide-y divide-[#E4E4E7] text-[#18181B]">
                   {parseData.parsed.rows.slice(0, 50).map((row, idx) => (
-                    <tr key={idx} className="hover:bg-white/[0.02]">
-                      <td className="px-3 py-2 tabular-nums text-[#A1A1AA]">{idx + 1}</td>
+                    <tr key={idx} className="hover:bg-[#F8F9FB]">
+                      <td className="px-3 py-2 tabular-nums text-[#71717A]">{idx + 1}</td>
                       {parseData.parsed.headers.map((h) => (
-                        <td key={h} className="max-w-[200px] truncate whitespace-nowrap px-3 py-2 text-[#A1A1AA]">
+                        <td key={h} className="max-w-[200px] truncate whitespace-nowrap px-3 py-2 text-[#71717A]">
                           {String((row as Record<string, unknown>)[h] ?? "–")}
                         </td>
                       ))}

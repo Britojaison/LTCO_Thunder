@@ -18,13 +18,13 @@ export default function SmartFinderPage() {
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Link href="/influencers" className="text-sm text-zinc-400 hover:underline">
+          <Link href="/influencers" className="text-sm text-[#64748B] hover:underline">
             ← Influencers
           </Link>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-zinc-100">
+          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#18181B]">
             Smart Influencer Finder
           </h1>
-          <p className="mt-1 text-sm text-zinc-400">
+          <p className="mt-1 text-sm text-[#64748B]">
             Discover eligible Instagram Business &amp; Creator accounts via search providers, Meta Hashtag &amp; Business Discovery APIs, verify niche and location, and save to your databank.
           </p>
         </div>

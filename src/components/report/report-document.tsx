@@ -119,7 +119,7 @@ export function ReportDocument({ data, config }: { data: ReportData; config: Rep
           <div className="mt-6 h-1 w-24 rounded" style={accentBg} />
           {config.intro && <p className="mt-6 max-w-[150mm] whitespace-pre-line text-zinc-700">{config.intro}</p>}
         </div>
-        <p className="text-xs text-zinc-400">Prepared by {data.agency.name} · {fmtDate(data.generatedAt)}</p>
+        <p className="text-xs text-[#64748B]">Prepared by {data.agency.name} · {fmtDate(data.generatedAt)}</p>
       </section>
 
       {has("summary") && (

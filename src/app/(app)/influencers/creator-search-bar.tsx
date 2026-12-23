@@ -94,7 +94,7 @@ export function CreatorSearchBar({
   };
 
   return (
-    <div ref={boxRef} className="relative w-full min-w-0 sm:w-96 sm:max-w-[420px]">
+    <div ref={boxRef} className="relative w-full min-w-0 sm:w-[460px] sm:max-w-[500px] xl:w-full xl:max-w-[500px]">
       <Form
         action="/influencers"
         role="search"
@@ -109,7 +109,7 @@ export function CreatorSearchBar({
           type="search"
           name="q"
           aria-label="Name, Instagram handle, or niche query"
-          placeholder='Search name, @handle, or "100k followers in gaming India"'
+          placeholder="Search"
           value={value}
           onChange={(e) => {
             setValue(e.target.value);
@@ -131,19 +131,19 @@ export function CreatorSearchBar({
         <div
           role="region"
           aria-label="Instagram handle lookup"
-          className="absolute left-0 right-0 top-[calc(100%+6px)] z-30 space-y-2 rounded-xl border border-white/15 bg-[#121118]/95 p-3 shadow-[0_18px_40px_rgba(0,0,0,0.6)] backdrop-blur-xl"
+          className="absolute left-0 right-0 top-[calc(100%+6px)] z-30 space-y-2 rounded-xl border border-[#E4E4E7] bg-[#FFFFFF]/95 p-3 shadow-[0_18px_40px_rgba(24,24,27,0.12)] backdrop-blur-xl"
         >
           {loading ? (
-            <p className="text-xs text-zinc-400">Looking up @{parsed.handle} on Instagram…</p>
+            <p className="text-xs text-[#71717A]">Looking up @{parsed.handle} on Instagram…</p>
           ) : matchingResult?.existing ? (
             <Link
               href={`/influencers/${matchingResult.existing.id}`}
               onClick={() => setOpen(false)}
-              className="flex items-center justify-between gap-3 rounded-lg p-1.5 transition hover:bg-white/[0.06]"
+              className="flex items-center justify-between gap-3 rounded-lg p-1.5 transition hover:bg-[#F8F9FB]"
             >
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-zinc-100">{matchingResult.existing.name}</p>
-                <p className="text-xs text-zinc-400">@{parsed.handle} · Already in your databank</p>
+                <p className="truncate text-sm font-medium text-[#18181B]">{matchingResult.existing.name}</p>
+                <p className="text-xs text-[#71717A]">@{parsed.handle} · Already in your databank</p>
               </div>
               <span className="shrink-0 text-xs font-medium text-[#FA7929]">Open →</span>
             </Link>
@@ -151,7 +151,7 @@ export function CreatorSearchBar({
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/15 bg-white/10 text-xs font-semibold text-zinc-200">
+                  <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#E4E4E7] bg-[#F4F4F5] text-xs font-semibold text-[#18181B]">
                     {matchingResult.profile.instagram_cover_url && !imgFailed ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
@@ -166,8 +166,8 @@ export function CreatorSearchBar({
                     )}
                   </div>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-zinc-100">{displayName}</p>
-                    <p className="truncate text-xs text-zinc-400 tabular-nums">
+                    <p className="truncate text-sm font-medium text-[#18181B]">{displayName}</p>
+                    <p className="truncate text-xs text-[#71717A] tabular-nums">
                       @{matchingResult.profile.handle} · {compact(matchingResult.profile.followers)} followers
                       {matchingResult.profile.engagement_rate !== null ? ` · ${pct(matchingResult.profile.engagement_rate)} ER` : ""}
                     </p>
@@ -195,17 +195,17 @@ export function CreatorSearchBar({
               {addError && <p role="alert" className="text-xs text-[#fda4af]">{addError}</p>}
             </div>
           ) : matchingResult?.error ? (
-            <p className="text-xs text-zinc-400">{matchingResult.error}</p>
+            <p className="text-xs text-[#71717A]">{matchingResult.error}</p>
           ) : (
             <button
               type="button"
               onClick={() => void runLookup(parsed.handle)}
-              className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-white/[0.08]"
+              className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-[#18181B] transition hover:bg-[#F8F9FB]"
             >
               <span>
                 Look up <strong className="font-semibold text-[#FA7929]">@{parsed.handle}</strong> on Instagram
               </span>
-              <span className="text-zinc-400">Creator / Business ↗</span>
+              <span className="text-[#71717A]">Creator / Business ↗</span>
             </button>
           )}
         </div>

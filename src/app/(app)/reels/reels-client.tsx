@@ -53,7 +53,7 @@ function ReelThumbnail({
           if (thumbnailUrl && !thumbFailed) setThumbFailed(true);
           else setAvatarFailed(true);
         }}
-        className="h-11 w-9 shrink-0 rounded-lg border border-white/10 object-cover"
+        className="h-12 w-10 shrink-0 rounded-lg border border-[#E4E4E7] object-cover"
       />
     );
   }
@@ -61,7 +61,7 @@ function ReelThumbnail({
   return (
     <span
       aria-hidden="true"
-      className="flex h-11 w-9 shrink-0 items-center justify-center rounded-lg border border-amber-500/25 bg-amber-500/15 text-xs font-semibold text-amber-300"
+      className="flex h-12 w-10 shrink-0 items-center justify-center rounded-lg border border-amber-200 bg-amber-50 text-xs font-semibold text-amber-800"
     >
       {initials}
     </span>
@@ -69,10 +69,10 @@ function ReelThumbnail({
 }
 
 function scoreBadgeCls(score: number): string {
-  if (score >= 75) return "border-emerald-500/35 bg-emerald-500/15 text-emerald-300";
-  if (score >= 50) return "border-amber-500/35 bg-amber-500/15 text-amber-300";
-  if (score >= 25) return "border-zinc-700 bg-zinc-800 text-zinc-200";
-  return "border-rose-500/35 bg-rose-500/15 text-rose-300";
+  if (score >= 75) return "border-emerald-200 bg-emerald-50 text-emerald-800";
+  if (score >= 50) return "border-amber-200 bg-amber-50 text-amber-800";
+  if (score >= 25) return "border-[#E4E4E7] bg-[#F4F4F5] text-[#3F3F46]";
+  return "border-rose-200 bg-rose-50 text-rose-800";
 }
 
 function QuadrantScatterMatrix({
@@ -89,7 +89,7 @@ function QuadrantScatterMatrix({
   const plottable = reels.filter((r) => r.views !== null && r.likes !== null);
   if (plottable.length === 0) {
     return (
-      <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-6 text-center text-xs text-zinc-400">
+      <div className="rounded-xl border border-[#E4E4E7] bg-[#F8F9FB] p-6 text-center text-xs text-[#71717A]">
         No reels with both views and likes metrics in this selection to plot.
       </div>
     );
@@ -113,15 +113,15 @@ function QuadrantScatterMatrix({
   const hovered = plottable.find((r) => r.id === hoveredId) ?? null;
 
   return (
-    <div className="rounded-2xl border border-zinc-800/80 bg-[#111216]/90 p-4">
+    <div className="rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] p-4">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold text-zinc-100">Views vs. Likes Quadrant Matrix</h3>
-          <p className="text-xs text-zinc-400">
+          <h3 className="text-sm font-semibold text-[#18181B]">Views vs. Likes Quadrant Matrix</h3>
+          <p className="text-xs text-[#71717A]">
             Showing {plottable.length} reel{plottable.length === 1 ? "" : "s"} · Hover a point for details
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-zinc-300">
+        <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#3F3F46]">
           {QUADRANT_ORDER.map((q) => (
             <span key={q} className="inline-flex items-center gap-1.5">
               <span className={`h-2 w-2 rounded-full ${QUADRANT_META[q].dotCls}`} />
@@ -222,12 +222,12 @@ function QuadrantScatterMatrix({
         </svg>
 
         {hovered && (
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-xs text-zinc-200">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3 py-2 text-xs text-[#18181B]">
             <div className="flex items-center gap-2">
-              <span className="font-semibold text-zinc-100">
+              <span className="font-semibold text-[#18181B]">
                 {hovered.handle ? `@${hovered.handle}` : hovered.influencerName}
               </span>
-              <span className="text-zinc-400">· {hovered.campaignName}</span>
+              <span className="text-[#71717A]">· {hovered.campaignName}</span>
             </div>
             <div className="flex flex-wrap items-center gap-3 tabular-nums">
               <span>Views: <strong>{compact(hovered.views)}</strong></span>
@@ -262,7 +262,7 @@ export function QuadrantSummaryInfoPopover({
         className={`inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors ${
           activeQuadrant
             ? "bg-[#FA7929]/20 text-[#FDBA74]"
-            : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+            : "text-[#71717A] hover:bg-[#F4F4F5] hover:text-[#18181B]"
         }`}
       >
         <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -271,8 +271,8 @@ export function QuadrantSummaryInfoPopover({
         </svg>
       </button>
 
-      <div className="pointer-events-none absolute right-0 top-full z-50 mt-2 w-[340px] rounded-xl border border-zinc-800 bg-zinc-950/95 p-3 opacity-0 shadow-2xl backdrop-blur-md transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 sm:w-[420px]">
-        <div className="mb-2 flex items-center justify-between px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+      <div className="pointer-events-none absolute right-0 top-full z-50 mt-2 w-[340px] rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] p-3 opacity-0 shadow-2xl backdrop-blur-md transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 sm:w-[420px]">
+        <div className="mb-2 flex items-center justify-between px-1 text-[11px] font-semibold uppercase tracking-wider text-[#71717A]">
           <span>Quadrant Summary</span>
           {activeQuadrant && onSelectQuadrant && (
             <button
@@ -284,7 +284,7 @@ export function QuadrantSummaryInfoPopover({
             </button>
           )}
         </div>
-        <div className="divide-y divide-zinc-800/70">
+        <div className="divide-y divide-[#E4E4E7]">
           {summaries.map((s) => {
             const active = activeQuadrant === s.quadrant;
             const meta = QUADRANT_META[s.quadrant];
@@ -294,23 +294,23 @@ export function QuadrantSummaryInfoPopover({
                 type="button"
                 onClick={() => onSelectQuadrant?.(active ? null : s.quadrant)}
                 className={`flex w-full items-center justify-between gap-3 rounded-lg px-2 py-2.5 text-left transition-colors ${
-                  active ? "bg-[#FA7929]/12" : "hover:bg-zinc-900/80"
+                  active ? "bg-[#FA7929]/12" : "hover:bg-[#F8F9FB]"
                 }`}
               >
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#18181B]">
                     <span className={`h-2 w-2 shrink-0 rounded-full ${meta.dotCls}`} />
                     <span>{s.label}</span>
                   </div>
-                  <p className="mt-0.5 pl-4 text-[11px] text-zinc-400">{s.description}</p>
+                  <p className="mt-0.5 pl-4 text-[11px] text-[#71717A]">{s.description}</p>
                 </div>
                 <div className="shrink-0 text-right tabular-nums">
-                  <span className="inline-flex rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] font-semibold text-zinc-200">
+                  <span className="inline-flex rounded-full bg-[#F4F4F5] px-2 py-0.5 text-[11px] font-semibold text-[#18181B]">
                     {s.count}
                   </span>
-                  <div className="mt-1 flex items-center gap-2 text-[11px] text-zinc-400">
-                    <span>Views: <strong className="text-zinc-200">{compact(s.avgViews)}</strong></span>
-                    <span>Likes: <strong className="text-zinc-200">{compact(s.avgLikes)}</strong></span>
+                  <div className="mt-1 flex items-center gap-2 text-[11px] text-[#71717A]">
+                    <span>Views: <strong className="text-[#18181B]">{compact(s.avgViews)}</strong></span>
+                    <span>Likes: <strong className="text-[#18181B]">{compact(s.avgLikes)}</strong></span>
                   </div>
                 </div>
               </button>
@@ -323,7 +323,7 @@ export function QuadrantSummaryInfoPopover({
 }
 
 const controlCls =
-  "h-9 rounded-lg border border-zinc-700/70 bg-zinc-900/80 px-3 text-xs font-medium text-zinc-200 focus:border-[#FA7929] focus:outline-none";
+  "h-9 rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3 text-xs font-medium text-[#18181B] focus:border-[#FA7929] focus:outline-none";
 
 export function ReelsClient({
   data,
@@ -417,7 +417,7 @@ export function ReelsClient({
   return (
     <div className="space-y-4">
       {/* Top Control Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800/80 bg-[#111216]/85 p-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] p-3.5">
         <div className="flex flex-1 flex-wrap items-center gap-2.5">
           {!lockedCampaignId && (
             <>
@@ -506,8 +506,8 @@ export function ReelsClient({
             onClick={() => updateParams({ matrix: showMatrix ? null : "1" })}
             className={`h-9 rounded-lg border px-3 text-xs font-medium transition-colors ${
               showMatrix
-                ? "border-[#FA7929]/50 bg-[#FA7929]/15 text-[#FDBA74]"
-                : "border-zinc-700/70 bg-zinc-900/80 text-zinc-200 hover:bg-zinc-800"
+                ? "border-[#FF7A1A]/40 bg-[#FFF3E8] text-[#F06B0C]"
+                : "border-[#E4E4E7] bg-[#F8F9FB] text-[#18181B] hover:bg-[#F4F4F5]"
             }`}
           >
             {showMatrix ? "Hide Quadrant Matrix" : "Quadrant Matrix"}
@@ -518,7 +518,7 @@ export function ReelsClient({
             onClick={() => setShowMethodNote((prev) => !prev)}
             aria-expanded={showMethodNote}
             title="How scoring & quadrants work"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-zinc-700/70 bg-zinc-900/80 px-3 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3 text-xs font-medium text-[#3F3F46] transition-colors hover:bg-[#F4F4F5] hover:text-[#18181B]"
           >
             Methodology
           </button>
@@ -532,8 +532,8 @@ export function ReelsClient({
       </div>
 
       {showMethodNote && (
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/80 px-4 py-3 text-xs text-zinc-300">
-          <strong className="text-zinc-100">Adaptive Classification:</strong>{" "}
+        <div className="rounded-xl border border-[#E4E4E7] bg-[#F8F9FB] px-4 py-3 text-xs text-[#3F3F46]">
+          <strong className="text-[#18181B]">Adaptive Classification:</strong>{" "}
           Performance Scores (0–100) combine weighted percentiles of <strong>Views (45%)</strong>,{" "}
           <strong>Likes (35%)</strong>, and <strong>Engagement Rate (20%)</strong>. Quadrant thresholds adapt to the
           currently selected brand/campaign/profile dataset using{" "}
@@ -555,13 +555,13 @@ export function ReelsClient({
 
       {/* Ranked Reels Table */}
       {displayedReels.length === 0 ? (
-        <div className="rounded-2xl border border-zinc-800/80 bg-[#111216]/80 p-10 text-center">
-          <p className="text-sm font-medium text-zinc-200">
+        <div className="rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] p-10 text-center">
+          <p className="text-sm font-medium text-[#18181B]">
             {data.reels.length === 0 && emptyStateMessage
               ? emptyStateMessage
               : "No campaign reels match the current filters."}
           </p>
-          <p className="mt-1 text-xs text-zinc-400">
+          <p className="mt-1 text-xs text-[#71717A]">
             {data.reels.length === 0
               ? "Add reel links and metric snapshots inside a campaign deal to see ranked performance here."
               : "Try clearing one or more filters to view all reels."}
@@ -582,43 +582,41 @@ export function ReelsRankedTable({
   hideBrandCampaign?: boolean;
 }) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-zinc-800/80 bg-[#111216]/85">
-      <table className="w-full table-fixed text-xs xl:text-sm">
+    <div className="overflow-x-auto rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF]">
+      <table className="w-full min-w-[780px] text-xs xl:text-sm">
         <colgroup>
-          <col className="w-[105px]" />
-          <col className={hideBrandCampaign ? "w-[44%]" : "w-[33%]"} />
-          {!hideBrandCampaign && <col className="w-[23%]" />}
-          <col className={hideBrandCampaign ? "w-[28%]" : "w-[22%]"} />
+          <col className="w-[64px]" />
+          <col className={hideBrandCampaign ? "w-[40%]" : "w-[28%]"} />
+          {!hideBrandCampaign && <col className="w-[22%]" />}
+          <col className="w-[96px]" />
+          <col className="w-[96px]" />
+          <col className="w-[84px]" />
+          <col className="w-[82px]" />
           <col className="w-[155px]" />
         </colgroup>
-        <thead className="border-b border-zinc-800 bg-zinc-900/60 text-left text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+        <thead className="border-b border-[#E4E4E7] bg-[#F8F9FB] text-left text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
           <tr>
-            <th className="px-3 py-3 align-middle">Rank &amp; Score</th>
-            <th className="px-3 py-3 align-middle">Reel &amp; IG Profile</th>
-            {!hideBrandCampaign && <th className="px-3 py-3 align-middle">Brand &amp; Campaign</th>}
-            <th className="px-3 py-3 text-right align-middle">Metrics</th>
-            <th className="px-3 py-3 text-right align-middle">Quadrant</th>
+            <th className="px-3 py-2.5 align-middle">Rank</th>
+            <th className="px-3 py-2.5 align-middle">Creator &amp; Reel</th>
+            {!hideBrandCampaign && <th className="px-3 py-2.5 align-middle">Brand &amp; Campaign</th>}
+            <th className="px-3 py-2.5 text-right align-middle">Views</th>
+            <th className="px-3 py-2.5 text-right align-middle">Likes</th>
+            <th className="px-3 py-2.5 text-right align-middle">ER</th>
+            <th className="px-3 py-2.5 text-center align-middle">Score</th>
+            <th className="px-3 py-2.5 text-right align-middle">Quadrant</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-zinc-800/70">
+        <tbody className="divide-y divide-[#E4E4E7]">
           {reels.map((r) => {
             const meta = QUADRANT_META[r.quadrant];
             return (
-              <tr key={r.id} className="transition-colors hover:bg-zinc-900/40">
-                <td className="px-3 py-3 align-middle whitespace-nowrap">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-semibold tabular-nums text-zinc-400">
-                      #{r.rank}
-                    </span>
-                    <span
-                      className={`inline-flex min-w-[2.25rem] justify-center rounded-full border px-2 py-0.5 text-xs font-semibold tabular-nums ${scoreBadgeCls(r.score)}`}
-                      title="Normalized Performance Score (0-100)"
-                    >
-                      {r.score}
-                    </span>
-                  </div>
+              <tr key={r.id} className="transition-colors hover:bg-[#F8F9FB]">
+                <td className="px-3 py-2.5 align-middle whitespace-nowrap">
+                  <span className="text-xs font-semibold tabular-nums text-[#64748B]">
+                    #{r.rank}
+                  </span>
                 </td>
-                <td className="px-3 py-3 align-middle">
+                <td className="px-3 py-2.5 align-middle">
                   <div className="flex min-w-0 items-center gap-3">
                     <ReelThumbnail
                       thumbnailUrl={r.thumbnailUrl}
@@ -629,61 +627,67 @@ export function ReelsRankedTable({
                       <div className="flex items-center gap-2">
                         <Link
                           href={`/influencers/${r.influencerId}`}
-                          className="truncate font-semibold text-zinc-100 hover:text-[#FA7929] hover:underline"
+                          className="truncate font-semibold text-[#18181B] hover:text-[#FF7A1A] hover:underline"
                         >
                           {r.handle ? `@${r.handle}` : r.influencerName}
                         </Link>
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-2">
                         <a
                           href={r.url}
                           target="_blank"
                           rel="noreferrer"
-                          title="Open reel on Instagram"
-                          className="shrink-0 rounded border border-zinc-700/70 bg-zinc-900 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300 hover:border-zinc-500 hover:text-white"
+                          title={r.url}
+                          className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[#FF7A1A] hover:underline"
                         >
-                          Reel ↗
+                          <span>Open Reel</span>
+                          <span aria-hidden="true">↗</span>
                         </a>
+                        {r.caption && (
+                          <span className="truncate text-xs text-[#64748B]" title={r.caption}>
+                            · {r.caption}
+                          </span>
+                        )}
                       </div>
-                      <p className="mt-0.5 truncate text-xs text-zinc-400" title={r.caption ?? r.url}>
-                        {r.caption || r.url.replace(/^https?:\/\/(www\.)?/, "")}
-                      </p>
                     </div>
                   </div>
                 </td>
                 {!hideBrandCampaign && (
-                  <td className="px-3 py-3 align-middle">
+                  <td className="px-3 py-2.5 align-middle">
                     <div className="flex flex-wrap items-center gap-1.5">
                       {r.brandName && (
-                        <span className="max-w-full truncate rounded-md border border-zinc-700/60 bg-zinc-800/60 px-2 py-0.5 text-xs font-medium text-zinc-200">
+                        <span className="max-w-full truncate rounded-md border border-[#E4E4E7] bg-[#F4F4F5] px-2 py-0.5 text-xs font-medium text-[#18181B]">
                           {r.brandName}
                         </span>
                       )}
                       <Link
                         href={`/campaigns/${r.campaignId}`}
                         title={r.campaignName}
-                        className="max-w-full truncate rounded-md border border-zinc-800 bg-zinc-900/70 px-2 py-0.5 text-xs text-zinc-300 hover:border-zinc-700 hover:text-white"
+                        className="max-w-full truncate rounded-md border border-[#E4E4E7] bg-[#F8F9FB] px-2 py-0.5 text-xs text-[#475569] hover:text-[#18181B]"
                       >
                         {r.campaignName}
                       </Link>
                     </div>
                   </td>
                 )}
-                <td className="px-3 py-3 text-right align-middle tabular-nums">
-                  <div className="flex items-center justify-end gap-3 text-xs">
-                    <div>
-                      <div className="font-semibold text-zinc-100">{compact(r.views)}</div>
-                      <div className="text-[10px] text-zinc-500">Views</div>
-                    </div>
-                    <div>
-                      <div className="font-semibold text-zinc-100">{compact(r.likes)}</div>
-                      <div className="text-[10px] text-zinc-500">Likes</div>
-                    </div>
-                    <div>
-                      <div className="font-semibold text-zinc-100">{pct(r.engagementRate)}</div>
-                      <div className="text-[10px] text-zinc-500">ER</div>
-                    </div>
-                  </div>
+                <td className="px-3 py-2.5 text-right align-middle font-bold tabular-nums text-[#18181B]">
+                  {compact(r.views)}
                 </td>
-                <td className="px-3 py-3 text-right align-middle whitespace-nowrap">
+                <td className="px-3 py-2.5 text-right align-middle font-bold tabular-nums text-[#18181B]">
+                  {compact(r.likes)}
+                </td>
+                <td className="px-3 py-2.5 text-right align-middle font-bold tabular-nums text-[#18181B]">
+                  {pct(r.engagementRate)}
+                </td>
+                <td className="px-3 py-2.5 text-center align-middle whitespace-nowrap">
+                  <span
+                    className={`inline-flex min-w-[2.25rem] justify-center rounded-full border px-2 py-0.5 text-xs font-semibold tabular-nums ${scoreBadgeCls(r.score)}`}
+                    title="Normalized Performance Score (0-100)"
+                  >
+                    {r.score}
+                  </span>
+                </td>
+                <td className="px-3 py-2.5 text-right align-middle whitespace-nowrap">
                   <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${meta.badgeCls}`}>
                     <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${meta.dotCls}`} />
                     {meta.label}
