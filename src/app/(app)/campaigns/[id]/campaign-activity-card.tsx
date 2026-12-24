@@ -45,7 +45,7 @@ export function CampaignActivityCard({ activity }: { activity: CampaignActivityI
   const visible = showAll ? activity : activity.slice(0, 5);
 
   return (
-    <section className="rounded-[16px] border border-[#E4DCCD] bg-[#FFFCF6] p-5 shadow-[0_2px_4px_rgba(28,25,23,0.03),0_8px_24px_rgba(28,25,23,0.05)]">
+    <section className="rounded-[16px] border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-none">
       <div className="mb-4 flex items-center justify-between gap-2 border-b border-[#E9E3D9] pb-3">
         <h2 className="text-sm font-semibold text-[#1C1917]">Recent activity</h2>
         {hasMore && (

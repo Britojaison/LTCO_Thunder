@@ -288,7 +288,7 @@ export function CalendarWorkspace({ initialData }: { initialData: CalendarPageDa
       </header>
 
       {/* Toolbar */}
-      <div className="flex flex-col gap-3 rounded-[16px] border border-[#DCE5EF] bg-[#FFFFFF] p-4 shadow-[0_2px_4px_rgba(28,36,48,0.03),0_6px_20px_rgba(28,36,48,0.04)] lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-3 rounded-[16px] border border-[#E5E7EB] bg-[#FFFFFF] p-4 shadow-none lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -418,7 +418,7 @@ export function CalendarWorkspace({ initialData }: { initialData: CalendarPageDa
       {view === "month" ? (
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
           {/* 7-Column Monthly Grid */}
-          <div className="overflow-hidden rounded-[16px] border border-[#DCE5EF] bg-[#FFFFFF] shadow-[0_2px_4px_rgba(28,36,48,0.03),0_6px_20px_rgba(28,36,48,0.04)]">
+          <div className="overflow-hidden rounded-[16px] border border-[#E5E7EB] bg-[#FFFFFF] shadow-none">
             <div className="grid grid-cols-7 border-b border-[#DCE5EF] bg-[#F8FAFC]">
               {WEEKDAYS.map((day) => (
                 <div
@@ -524,7 +524,7 @@ export function CalendarWorkspace({ initialData }: { initialData: CalendarPageDa
           </div>
 
           {/* Selected Date Details Panel */}
-          <aside className="flex flex-col rounded-[16px] border border-[#DCE5EF] bg-[#FFFFFF] p-5 shadow-[0_2px_4px_rgba(28,36,48,0.03),0_6px_20px_rgba(28,36,48,0.04)]">
+          <aside className="flex flex-col rounded-[16px] border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-none">
             <div className="flex items-start justify-between gap-3 border-b border-[#DCE5EF] pb-3.5">
               <div>
                 <p className="text-xs font-medium text-[#526174]">Selected date</p>
@@ -730,7 +730,7 @@ export function CalendarWorkspace({ initialData }: { initialData: CalendarPageDa
           {agendaGroups.map((group) => (
             <section
               key={group.key}
-              className="rounded-[16px] border border-[#DCE5EF] bg-[#FFFFFF] p-5 shadow-[0_2px_4px_rgba(28,36,48,0.03),0_6px_20px_rgba(28,36,48,0.04)]"
+              className="rounded-[16px] border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-none"
             >
               <div className="flex items-baseline justify-between gap-2 border-b border-[#DCE5EF] pb-3">
                 <h2 className="text-base font-semibold text-[#1C2430]">{group.label}</h2>

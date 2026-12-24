@@ -38,7 +38,7 @@ async function List({ auth }: { auth: Awaited<ReturnType<typeof requireWorkspace
   }
   if (!reports.length) return <Card><p className="text-sm text-[#475569]">No reports yet.</p></Card>;
   return (
-    <div data-animate="card" className="overflow-hidden rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] shadow-[0_1px_3px_rgba(24,24,27,0.05)]">
+    <div data-animate="card" className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-none">
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="border-b border-[#E4E4E7] bg-[#F8F9FB] text-left text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">

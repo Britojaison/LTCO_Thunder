@@ -20,7 +20,7 @@ import { SetReminderButton } from "@/components/reminders/set-reminder-button";
 export const metadata = { title: "Campaign" };
 
 const SOFT_IVORY_CARD =
-  "rounded-[16px] border border-[#E4DCCD] bg-[#FFFCF6] p-5 shadow-[0_2px_4px_rgba(28,25,23,0.03),0_8px_24px_rgba(28,25,23,0.05)]";
+  "rounded-[16px] border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-none";
 
 const STATUS_BADGE_MAP: Record<string, { label: string; cls: string }> = {
   planning: { label: "Planning", cls: "border-[#E4DCCD] bg-white text-[#6B7280]" },

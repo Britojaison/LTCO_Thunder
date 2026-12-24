@@ -67,7 +67,7 @@ async function BrandList({
           key={b.id}
           href={`/brands/${b.id}`}
           data-animate="card"
-          className="group flex flex-col justify-between rounded-2xl border border-[#E7E2D8] bg-[#FFFDF9] p-5 shadow-[0_1px_3px_rgba(24,24,27,0.05),0_4px_12px_rgba(24,24,27,0.04)] transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-[#D6CFC2] hover:shadow-[0_8px_20px_rgba(24,24,27,0.08)] motion-reduce:transition-none motion-reduce:hover:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A1A]"
+          className="group flex flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-none transition-[transform,border-color] duration-200 hover:-translate-y-0.5 hover:border-[#D1D5DB] motion-reduce:transition-none motion-reduce:hover:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A1A]"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3.5">

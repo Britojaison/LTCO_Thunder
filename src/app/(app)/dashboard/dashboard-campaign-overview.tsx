@@ -40,14 +40,7 @@ export function DashboardCampaignOverview({
   const gap = segments.length > 1 ? 6 : 0;
 
   return (
-    <section
-      style={{
-        border: "1px solid rgba(203, 213, 225, 0.45)",
-        boxShadow:
-          "0 2px 4px rgba(28, 36, 48, 0.03), 0 8px 24px rgba(28, 36, 48, 0.04)",
-      }}
-      className="flex flex-col rounded-[18px] bg-[#FFFFFF] p-5"
-    >
+    <section className="flex flex-col rounded-[18px] border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-none">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-base font-semibold text-[#1C2430]">Campaign overview</h2>
         <Link

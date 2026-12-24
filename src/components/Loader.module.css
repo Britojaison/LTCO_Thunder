@@ -6,7 +6,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background-color: var(--background, #EDF3F9);
+  background-color: var(--background, #F9FBFA);
   overflow: hidden;
 }
 
@@ -21,7 +21,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background-color: var(--background, #EDF3F9);
+  background-color: var(--background, #F9FBFA);
   overflow: hidden;
 }
 

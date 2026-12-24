@@ -15,8 +15,8 @@ export default async function ConnectInstagramPage({
   const pending = adminDb && token !== "invalid" ? await validateConnectToken(adminDb as never, token) : null;
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-[#EDF3F9] p-4">
-      <div className="w-full max-w-md rounded-[20px] border border-[#DCE5EF] bg-[#FFFFFF] p-6 shadow-[0_8px_24px_rgba(28,36,48,0.06)]">
+    <main className="flex min-h-dvh items-center justify-center bg-[#F9FBFA] p-4">
+      <div className="w-full max-w-md rounded-[20px] border border-[#E5E7EB] bg-[#FFFFFF] p-6 shadow-none">
         <p className="text-xs font-semibold uppercase tracking-wider text-[#FF7A1A]">
           Thunder · Creator Authorization
         </p>

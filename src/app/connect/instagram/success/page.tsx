@@ -7,8 +7,8 @@ export default async function ConnectInstagramSuccessPage({
 }) {
   const sp = await searchParams;
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-[#EDF3F9] p-4">
-      <div className="w-full max-w-md rounded-[20px] border border-[#DCE5EF] bg-[#FFFFFF] p-6 shadow-[0_8px_24px_rgba(28,36,48,0.06)]">
+    <main className="flex min-h-dvh items-center justify-center bg-[#F9FBFA] p-4">
+      <div className="w-full max-w-md rounded-[20px] border border-[#E5E7EB] bg-[#FFFFFF] p-6 shadow-none">
         <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-emerald-50 text-[#15803D]">
           <svg className="h-5 w-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="m5 10.5 3.2 3.2L15 7" />

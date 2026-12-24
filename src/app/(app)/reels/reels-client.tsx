@@ -706,7 +706,7 @@ export function ReelsClient({
   return (
     <div className="space-y-4">
       {/* Top Control Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] p-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-3.5 shadow-none">
         <div className="flex flex-1 flex-wrap items-center gap-2.5">
           {!lockedCampaignId && (
             <>
@@ -975,7 +975,7 @@ export function ReelCard({
   const hasCover = Boolean(reel.thumbnailUrl && !imgFailed);
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-[16px] border border-[#DCE5EF] bg-[#FFFFFF] shadow-[0_2px_8px_rgba(28,36,48,0.04)] transition-shadow duration-200 hover:shadow-[0_8px_22px_rgba(28,36,48,0.08)]">
+    <article className="group flex flex-col overflow-hidden rounded-[16px] border border-[#E5E7EB] bg-[#FFFFFF] shadow-none transition-colors duration-200 hover:border-[#D1D5DB]">
       {/* Vertical 9:16 Cover Area */}
       <a
         href={reel.url}
@@ -1122,7 +1122,7 @@ export function ReelsRankedTable({
   hideBrandCampaign?: boolean;
 }) {
   return (
-    <div className="overflow-x-auto rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF]">
+    <div className="overflow-x-auto rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-none">
       <table className="w-full min-w-[780px] text-xs xl:text-sm">
         <colgroup>
           <col className="w-[64px]" />

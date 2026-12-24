@@ -206,7 +206,7 @@ async function DashboardContent() {
           <Link
             key={card.label}
             href={card.href}
-            className="flex flex-col justify-between rounded-[18px] border border-white/90 bg-white/80 p-5 shadow-[0_2px_12px_rgba(28,25,23,0.04)] backdrop-blur-xl transition duration-200 hover:border-[#FED7AA] hover:bg-white/95"
+            className="flex flex-col justify-between rounded-[18px] border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-none transition-colors duration-200 hover:border-[#FED7AA]"
           >
             <div className="flex items-center gap-2">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[#FFF7ED]">
@@ -239,7 +239,7 @@ async function DashboardContent() {
 
       {/* Top Performing Reels & Upcoming Schedule */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <section className="rounded-[18px] border border-[#E7E5E4] bg-[#FFFFFF] p-5">
+        <section className="rounded-[18px] border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-none">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-[#1C1917]">Top Performing Reels</h2>
             <Link
@@ -303,7 +303,7 @@ async function DashboardContent() {
           )}
         </section>
 
-        <section className="rounded-[18px] border border-[#E7E5E4] bg-[#FFFFFF] p-5">
+        <section className="rounded-[18px] border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-none">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-[#1C1917]">Upcoming Schedule</h2>
             <Link

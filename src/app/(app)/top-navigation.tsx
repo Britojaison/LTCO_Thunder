@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
@@ -23,93 +23,6 @@ const links: ReadonlyArray<readonly [NavHref, string]> = [
   ["/reels", "Reels"],
   ["/reports", "Reports"],
 ];
-
-function NavIcon({ href }: { href: NavHref }): ReactNode {
-  const props = {
-    className: "h-[18px] w-[18px] shrink-0 transition-colors duration-200 motion-reduce:transition-none",
-    viewBox: "0 0 24 24",
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 1.75,
-    strokeLinecap: "round" as const,
-    strokeLinejoin: "round" as const,
-    "aria-hidden": true,
-  };
-
-  switch (href) {
-    case "/dashboard":
-      return (
-        <svg {...props}>
-          <rect width="7" height="9" x="3" y="3" rx="1" />
-          <rect width="7" height="5" x="14" y="3" rx="1" />
-          <rect width="7" height="9" x="14" y="12" rx="1" />
-          <rect width="7" height="5" x="3" y="16" rx="1" />
-        </svg>
-      );
-    case "/campaigns":
-      return (
-        <svg {...props}>
-          <path d="m3 11 18-5v12L3 14v-3z" />
-          <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
-        </svg>
-      );
-    case "/calendar":
-      return (
-        <svg {...props}>
-          <path d="M8 2v4" />
-          <path d="M16 2v4" />
-          <rect width="18" height="18" x="3" y="4" rx="2" />
-          <path d="M3 10h18" />
-          <path d="M8 14h.01" />
-          <path d="M12 14h.01" />
-          <path d="M16 14h.01" />
-          <path d="M8 18h.01" />
-          <path d="M12 18h.01" />
-          <path d="M16 18h.01" />
-        </svg>
-      );
-    case "/influencers":
-      return (
-        <svg {...props}>
-          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-          <circle cx="9" cy="7" r="4" />
-          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-        </svg>
-      );
-    case "/brands":
-      return (
-        <svg {...props}>
-          <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" />
-          <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" />
-          <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" />
-          <path d="M10 6h4" />
-          <path d="M10 10h4" />
-          <path d="M10 14h4" />
-          <path d="M10 18h4" />
-        </svg>
-      );
-    case "/reels":
-      return (
-        <svg {...props}>
-          <path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z" />
-          <path d="m6.2 5.3 3.1 3.9" />
-          <path d="m12.4 3.4 3.1 4" />
-          <path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
-        </svg>
-      );
-    case "/reports":
-      return (
-        <svg {...props}>
-          <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
-          <path d="M14 2v4a2 2 0 0 0 2 2h4" />
-          <path d="M10 9H8" />
-          <path d="M16 13H8" />
-          <path d="M16 17H8" />
-        </svg>
-      );
-  }
-}
 
 export function TopNavigation() {
   return <NavigationLinks pathname={usePathname()} />;
@@ -212,12 +125,12 @@ function NavigationLinks({ pathname }: { pathname?: string }) {
               href={href}
               prefetch
               aria-current={active ? "page" : undefined}
-              className={`relative z-10 inline-flex shrink-0 items-center justify-center gap-[7px] whitespace-nowrap rounded-full px-2.5 py-2 text-[14px] leading-none transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 sm:px-3 ${
+              className={`relative z-10 inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3.5 py-2 text-[14px] leading-none text-[#000000] transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 sm:px-4 ${
                 active
-                  ? "font-semibold text-[#431407]"
+                  ? "font-semibold"
                   : isDashboard
-                    ? "font-medium text-[#C2410C] hover:bg-white/20 hover:text-[#EA580C] focus-visible:outline-white"
-                    : "font-medium text-[#C2410C] hover:bg-white/35 hover:text-[#EA580C] focus-visible:outline-[#FF7A1A]"
+                    ? "font-medium hover:bg-white/25 focus-visible:outline-white"
+                    : "font-medium hover:bg-white/40 focus-visible:outline-[#FF7A1A]"
               }`}
             >
               {active && (
@@ -236,7 +149,6 @@ function NavigationLinks({ pathname }: { pathname?: string }) {
                   className="absolute inset-0 -z-10 rounded-full"
                 />
               )}
-              <NavIcon href={href} />
               <span className="relative z-10">{label}</span>
             </Link>
           );

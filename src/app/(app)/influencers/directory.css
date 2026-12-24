@@ -249,10 +249,10 @@
 .creator-empty {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid #E7E2D8;
+  border: 1px solid #E5E7EB;
   border-radius: 16px;
-  background: #FFFDF9;
-  box-shadow: 0 1px 3px rgba(24, 24, 27, 0.05), 0 4px 12px rgba(24, 24, 27, 0.04);
+  background: #FFFFFF;
+  box-shadow: none;
 }
 
 .creator-card {
@@ -264,8 +264,8 @@
 @media (hover: hover) {
   .creator-card:hover {
     transform: translateY(-2px);
-    border-color: #D6CFC2;
-    box-shadow: 0 8px 20px rgba(24, 24, 27, 0.08);
+    border-color: #D1D5DB;
+    box-shadow: none;
   }
 }
 
