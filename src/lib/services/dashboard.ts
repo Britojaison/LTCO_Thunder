@@ -1,4 +1,5 @@
 import "server-only";
+import { CAMPAIGN_STATUS_COLORS } from "@/lib/campaign-status-colors";
 import type { Db } from "@/lib/supabase/server";
 import { getMemberRole, type MemberRole } from "./imports";
 
@@ -52,6 +53,14 @@ export type DashboardFinancialBucket = {
   profitPct: number | null;
 };
 
+export type DashboardScheduleItem = {
+  id: string;
+  title: string;
+  date: string;
+  kind: "launch" | "deadline" | "payment" | "task" | "reminder";
+  href: string;
+};
+
 export type DashboardSummary = {
   metrics: {
     activeCampaigns: number | null;
@@ -65,7 +74,11 @@ export type DashboardSummary = {
     pendingPayoutCount: number;
     pendingPayoutAmount: number | null;
     campaignsAwaitingClosure: number;
+    overdueTasksCount?: number;
+    overduePaymentsCount?: number;
+    pendingRemindersCount?: number;
   };
+  upcomingSchedule?: DashboardScheduleItem[];
   campaignOverview: {
     total: number;
     statuses: DashboardStatusSlice[];
@@ -146,10 +159,10 @@ export function computeDashboardMetricsAndOverview(input: {
   const activeCampaigns = liveOngoingCount + pendingClosureCount;
 
   const statuses: DashboardStatusSlice[] = [
-    { key: "live", label: "Live (ongoing)", count: liveOngoingCount, color: "#15803D", href: "/campaigns?status=live" },
-    { key: "pending_closure", label: "Pending closure / Review", count: pendingClosureCount, color: "#D97706", href: "/campaigns?status=pending_closure" },
-    { key: "planning", label: "Planning", count: planningCount, color: "#2563EB", href: "/campaigns?status=planning" },
-    { key: "completed", label: "Completed", count: completedCount, color: "#64748B", href: "/campaigns?status=completed" },
+    { key: "live", label: "Live (ongoing)", count: liveOngoingCount, color: CAMPAIGN_STATUS_COLORS.live.color, href: "/campaigns?status=live" },
+    { key: "pending_closure", label: "Pending closure / Review", count: pendingClosureCount, color: CAMPAIGN_STATUS_COLORS.pending_closure.color, href: "/campaigns?status=pending_closure" },
+    { key: "planning", label: "Planning", count: planningCount, color: CAMPAIGN_STATUS_COLORS.planning.color, href: "/campaigns?status=planning" },
+    { key: "completed", label: "Completed", count: completedCount, color: CAMPAIGN_STATUS_COLORS.completed.color, href: "/campaigns?status=completed" },
   ];
 
   let overdueDeliverables = 0;
@@ -306,7 +319,7 @@ export async function loadDashboardSummary(
 
   const campaignsPromise = db
     .from("campaigns_thunder")
-    .select("id, status, start_date, end_date, brand_id, created_at")
+    .select("id, name, status, start_date, end_date, brand_id, created_at")
     .eq("workspace_id", workspaceId)
     .is("deleted_at", null)
     .neq("status", "archived");
@@ -337,11 +350,20 @@ export async function loadDashboardSummary(
     .eq("workspace_id", workspaceId)
     .is("deleted_at", null);
 
-  const [campaignsRes, influencersRes, postsRes, dealsRes] = await Promise.all([
+  const calendarItemsPromise = Promise.resolve(
+    db
+      .from("calendar_items_thunder")
+      .select("id, title, item_type, due_date, scheduled_at, completed, campaign_id")
+      .eq("workspace_id", workspaceId)
+      .eq("completed", false),
+  ).catch(() => ({ data: [], error: true }));
+
+  const [campaignsRes, influencersRes, postsRes, dealsRes, calendarRes] = await Promise.all([
     campaignsPromise,
     influencersPromise,
     postsPromise,
     dealsPromise,
+    calendarItemsPromise,
   ]);
 
   const campaigns = campaignsRes.error ? [] : ((campaignsRes.data ?? []) as unknown as DashboardCampaignRow[]);
@@ -364,6 +386,85 @@ export async function loadDashboardSummary(
       ? computeDashboardFinancials(campaigns, deals, today)
       : null;
 
+  // Build upcoming schedule & extra attention counts from real DB records
+  const upcomingSchedule: DashboardScheduleItem[] = [];
+  for (const c of campaigns as Array<DashboardCampaignRow & { name?: string }>) {
+    if (c.status === "planning" && c.start_date && c.start_date >= today) {
+      upcomingSchedule.push({
+        id: `launch-${c.id}`,
+        title: `${c.name ?? "Campaign"} launch`,
+        date: c.start_date,
+        kind: "launch",
+        href: `/campaigns/${c.id}`,
+      });
+    }
+    if (c.status === "live" && c.end_date && c.end_date >= today) {
+      upcomingSchedule.push({
+        id: `end-${c.id}`,
+        title: `${c.name ?? "Campaign"} deadline`,
+        date: c.end_date,
+        kind: "deadline",
+        href: `/campaigns/${c.id}`,
+      });
+    }
+  }
+
+  let overduePaymentsCount = 0;
+  for (const d of deals) {
+    const stageKind = one(d.stage)?.kind ?? "open";
+    if (stageKind === "dropped") continue;
+    if (d.payment_status !== "paid" && d.due_date) {
+      if (d.due_date < today) {
+        overduePaymentsCount++;
+      } else {
+        upcomingSchedule.push({
+          id: `pay-${d.id}`,
+          title: "Expected payout due",
+          date: d.due_date,
+          kind: "payment",
+          href: `/campaigns/${d.campaign_id}/deals/${d.id}`,
+        });
+      }
+    }
+  }
+
+  let overdueTasksCount = 0;
+  let pendingRemindersCount = 0;
+  const nowIso = new Date().toISOString();
+  const calItems = calendarRes.error
+    ? []
+    : ((calendarRes.data ?? []) as Array<{
+        id: string;
+        title: string;
+        item_type: string;
+        due_date: string | null;
+        scheduled_at: string | null;
+        campaign_id: string | null;
+      }>);
+
+  for (const item of calItems) {
+    const itemDate = item.due_date ?? item.scheduled_at?.slice(0, 10) ?? null;
+    if (item.item_type === "reminder") {
+      pendingRemindersCount++;
+    }
+    const isOverdue =
+      (item.scheduled_at && item.scheduled_at < nowIso) ||
+      (item.due_date && item.due_date < today);
+    if (isOverdue) {
+      if (item.item_type !== "reminder") overdueTasksCount++;
+    } else if (itemDate) {
+      upcomingSchedule.push({
+        id: `cal-${item.id}`,
+        title: item.title,
+        date: itemDate,
+        kind: item.item_type === "reminder" ? "reminder" : "task",
+        href: item.campaign_id ? `/campaigns/${item.campaign_id}` : "/calendar",
+      });
+    }
+  }
+
+  upcomingSchedule.sort((a, b) => a.date.localeCompare(b.date));
+
   return {
     metrics: {
       activeCampaigns: campaignsRes.error ? null : computed.metrics.activeCampaigns,
@@ -371,7 +472,13 @@ export async function loadDashboardSummary(
       activeBrands: campaignsRes.error ? null : computed.metrics.activeBrands,
       publishedReels: computed.metrics.publishedReels,
     },
-    attention: computed.attention,
+    attention: {
+      ...computed.attention,
+      overdueTasksCount,
+      overduePaymentsCount,
+      pendingRemindersCount,
+    },
+    upcomingSchedule: upcomingSchedule.slice(0, 5),
     campaignOverview: computed.campaignOverview,
     financialOverview: {
       enabled: ENABLE_DASHBOARD_FINANCIAL_OVERVIEW,

@@ -2,9 +2,11 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import { requireWorkspace } from "@/lib/auth";
-import { inr } from "@/lib/format";
+import { compact, inr, pct } from "@/lib/format";
 import { getTimeOfDayGreeting, resolveGreetingName } from "@/lib/greeting";
+import { classifyAndRankReels, QUADRANT_META } from "@/lib/reels-ranking";
 import { loadDashboardSummary } from "@/lib/services/dashboard";
+import { listWorkspaceReels } from "@/lib/services/reels";
 import { DashboardGreeting } from "./dashboard-greeting";
 import { DashboardCampaignOverview } from "./dashboard-campaign-overview";
 import { DashboardFinancialOverview } from "./dashboard-financial-overview";
@@ -29,6 +31,12 @@ function formatDisplayFirstName(raw: string): string {
   return first.charAt(0).toUpperCase() + first.slice(1);
 }
 
+function formatShortDate(isoDate: string): string {
+  const d = new Date(`${isoDate}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return isoDate;
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
 async function DashboardContent() {
   const { db, user, workspace } = await requireWorkspace();
   const now = new Date();
@@ -44,7 +52,18 @@ async function DashboardContent() {
     timeZone: "Asia/Kolkata",
   });
 
-  const summary = await loadDashboardSummary(db, workspace.id, user.id, today);
+  const [summary, reelsData] = await Promise.all([
+    loadDashboardSummary(db, workspace.id, user.id, today),
+    listWorkspaceReels(db, workspace.id).catch(() => ({
+      reels: [],
+      brands: [],
+      campaigns: [],
+      influencers: [],
+    })),
+  ]);
+
+  const topReels = classifyAndRankReels(reelsData.reels).ranked.slice(0, 3);
+  const upcomingSchedule = summary.upcomingSchedule ?? [];
 
   const metricCards = [
     {
@@ -52,7 +71,7 @@ async function DashboardContent() {
       value: summary.metrics.activeCampaigns === null ? "–" : String(summary.metrics.activeCampaigns),
       href: "/campaigns?status=live",
       icon: (
-        <svg className="h-5 w-5 shrink-0 text-[#B9540C]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <svg className="h-5 w-5 shrink-0 text-[#F97316]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="m3 11 18-5v12L3 14v-3z" />
           <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
         </svg>
@@ -63,7 +82,7 @@ async function DashboardContent() {
       value: summary.metrics.totalInfluencers === null ? "–" : summary.metrics.totalInfluencers.toLocaleString("en-IN"),
       href: "/influencers",
       icon: (
-        <svg className="h-5 w-5 shrink-0 text-[#2563EB]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <svg className="h-5 w-5 shrink-0 text-[#F97316]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
           <circle cx="9" cy="7" r="4" />
           <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
@@ -76,23 +95,20 @@ async function DashboardContent() {
       value: summary.metrics.activeBrands === null ? "–" : String(summary.metrics.activeBrands),
       href: "/brands",
       icon: (
-        <svg className="h-5 w-5 shrink-0 text-[#15803D]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <svg className="h-5 w-5 shrink-0 text-[#F97316]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" />
           <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" />
           <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" />
-          <path d="M10 6h4" />
-          <path d="M10 10h4" />
-          <path d="M10 14h4" />
-          <path d="M10 18h4" />
+          <path d="M10 6h4M10 10h4M10 14h4M10 18h4" />
         </svg>
       ),
     },
     {
-      label: "Published reels",
+      label: "Published Reels",
       value: summary.metrics.publishedReels === null ? "–" : summary.metrics.publishedReels.toLocaleString("en-IN"),
       href: "/reels",
       icon: (
-        <svg className="h-5 w-5 shrink-0 text-[#7C3AED]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <svg className="h-5 w-5 shrink-0 text-[#F97316]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z" />
           <path d="m6.2 5.3 3.1 3.9" />
           <path d="m12.4 3.4 3.1 4" />
@@ -143,6 +159,36 @@ async function DashboardContent() {
     });
   }
 
+  if ((summary.attention.overdueTasksCount ?? 0) > 0) {
+    attentionItems.push({
+      key: "tasks",
+      label: "Overdue tasks",
+      value: String(summary.attention.overdueTasksCount),
+      href: "/calendar",
+      severity: "red",
+    });
+  }
+
+  if ((summary.attention.overduePaymentsCount ?? 0) > 0) {
+    attentionItems.push({
+      key: "overdue_payments",
+      label: "Overdue payments",
+      value: String(summary.attention.overduePaymentsCount),
+      href: "/calendar",
+      severity: "red",
+    });
+  }
+
+  if ((summary.attention.pendingRemindersCount ?? 0) > 0) {
+    attentionItems.push({
+      key: "reminders",
+      label: "Pending reminders",
+      value: String(summary.attention.pendingRemindersCount),
+      href: "/calendar",
+      severity: "amber",
+    });
+  }
+
   const showFinancialCard =
     summary.financialOverview.enabled && summary.financialOverview.authorized;
 
@@ -154,24 +200,28 @@ async function DashboardContent() {
         initialDate={initialDate}
       />
 
+      {/* Four Frosted White Glass Metric Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5">
         {metricCards.map((card) => (
           <Link
             key={card.label}
             href={card.href}
-            className="dashboard-kpi-glass flex flex-col justify-between p-5 sm:p-[22px]"
+            className="flex flex-col justify-between rounded-[18px] border border-white/90 bg-white/80 p-5 shadow-[0_2px_12px_rgba(28,25,23,0.04)] backdrop-blur-xl transition duration-200 hover:border-[#FED7AA] hover:bg-white/95"
           >
             <div className="flex items-center gap-2">
-              {card.icon}
-              <span className="text-xs font-medium text-[#1C2430]">{card.label}</span>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[#FFF7ED]">
+                {card.icon}
+              </span>
+              <span className="text-xs font-medium text-[#78716C]">{card.label}</span>
             </div>
-            <p className="mt-3 text-[30px] font-bold leading-none tracking-[-0.02em] tabular-nums text-[#1C2430]">
+            <p className="mt-3 text-[30px] font-bold leading-none tracking-[-0.02em] tabular-nums text-[#1C1917]">
               {card.value}
             </p>
           </Link>
         ))}
       </div>
 
+      {/* Campaign Overview & Financial Overview */}
       <div className={`grid grid-cols-1 gap-5 ${showFinancialCard ? "lg:grid-cols-2" : ""}`}>
         <DashboardCampaignOverview
           total={summary.campaignOverview.total}
@@ -187,11 +237,115 @@ async function DashboardContent() {
         )}
       </div>
 
+      {/* Top Performing Reels & Upcoming Schedule */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <section className="rounded-[18px] border border-[#E7E5E4] bg-[#FFFFFF] p-5">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-[#1C1917]">Top Performing Reels</h2>
+            <Link
+              href="/reels"
+              className="text-xs font-medium text-[#F97316] hover:underline"
+            >
+              View all Reels →
+            </Link>
+          </div>
+
+          {topReels.length === 0 ? (
+            <p className="mt-4 text-xs text-[#78716C]">
+              No campaign Reels with performance data yet.
+            </p>
+          ) : (
+            <ul className="mt-3.5 divide-y divide-[#F5F5F4]">
+              {topReels.map((reel) => {
+                const meta = QUADRANT_META[reel.quadrant];
+                return (
+                  <li key={reel.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                    <div className="flex min-w-0 items-center gap-3">
+                      {reel.thumbnailUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={reel.thumbnailUrl}
+                          alt=""
+                          loading="lazy"
+                          className="h-12 w-9 shrink-0 rounded-lg border border-[#E7E5E4] object-cover"
+                        />
+                      ) : (
+                        <span className="flex h-12 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E7E5E4] bg-[#FAFAF9] text-[10px] font-medium text-[#78716C]">
+                          Reel
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <Link
+                          href={`/influencers/${reel.influencerId}`}
+                          className="block truncate text-xs font-semibold text-[#1C1917] hover:text-[#F97316]"
+                        >
+                          {reel.handle ? `@${reel.handle}` : reel.influencerName}
+                        </Link>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[#78716C] tabular-nums">
+                          <span>{compact(reel.views)} views</span>
+                          <span>·</span>
+                          <span>{pct(reel.engagementRate)} ER</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className={`hidden rounded-full border px-2 py-0.5 text-[10px] font-medium sm:inline-flex ${meta.badgeCls}`}>
+                        {meta.label}
+                      </span>
+                      <span className="inline-flex min-w-[2rem] justify-center rounded-full bg-[#FFF7ED] px-2 py-0.5 text-xs font-bold tabular-nums text-[#F97316]">
+                        {reel.score}
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        <section className="rounded-[18px] border border-[#E7E5E4] bg-[#FFFFFF] p-5">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-[#1C1917]">Upcoming Schedule</h2>
+            <Link
+              href="/calendar"
+              className="text-xs font-medium text-[#F97316] hover:underline"
+            >
+              Open Calendar →
+            </Link>
+          </div>
+
+          {upcomingSchedule.length === 0 ? (
+            <p className="mt-4 text-xs text-[#78716C]">
+              No upcoming campaign launches, deadlines, or tasks scheduled.
+            </p>
+          ) : (
+            <ul className="mt-3.5 divide-y divide-[#F5F5F4]">
+              {upcomingSchedule.map((ev) => (
+                <li key={ev.id}>
+                  <Link
+                    href={ev.href}
+                    className="flex items-center justify-between gap-3 py-2.5 text-xs transition-colors hover:text-[#F97316]"
+                  >
+                    <span className="min-w-0 truncate font-medium text-[#1C1917]">
+                      {ev.title}
+                    </span>
+                    <span className="shrink-0 rounded-md bg-[#FAFAF9] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[#78716C]">
+                      {formatShortDate(ev.date)}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      {/* Needs Your Attention */}
       <section className="pt-1">
-        <h2 className="text-base font-semibold text-[#1C2430]">Needs your attention</h2>
+        <h2 className="text-base font-semibold text-[#1C1917]">Needs your attention</h2>
 
         {attentionItems.length === 0 ? (
-          <div className="mt-3 flex items-center gap-2 text-sm text-[#526174]">
+          <div className="mt-3 flex items-center gap-2 text-sm text-[#78716C]">
             <svg className="h-4 w-4 shrink-0 text-[#15803D]" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="m5 10.5 3.2 3.2L15 7" />
             </svg>
@@ -206,7 +360,7 @@ async function DashboardContent() {
                   key={item.key}
                   className={
                     index > 0
-                      ? "sm:border-l sm:border-[#CBD5E1]/65 sm:pl-9"
+                      ? "sm:border-l sm:border-[#E7E5E4] sm:pl-9"
                       : undefined
                   }
                 >
@@ -218,35 +372,22 @@ async function DashboardContent() {
                       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] ${
                         isRed
                           ? "bg-red-500/10 text-[#DC2626]"
-                          : "bg-amber-500/12 text-[#B45309]"
+                          : "bg-[#FFF7ED] text-[#F97316]"
                       }`}
                       aria-hidden="true"
                     >
-                      {item.key === "payouts" ? (
-                        <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-                          <rect x="2.75" y="5" width="14.5" height="10.5" rx="2" />
-                          <path d="M13 10.25h4.25" />
-                          <circle cx="13.5" cy="10.25" r="0.75" fill="currentColor" stroke="none" />
-                        </svg>
-                      ) : item.key === "closure" ? (
-                        <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M6.5 3.75h7a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5h-7a1.5 1.5 0 0 1-1.5-1.5v-10a1.5 1.5 0 0 1 1.5-1.5Z" />
-                          <path d="m7.75 10.25 1.6 1.6 3-3.1" />
-                        </svg>
-                      ) : (
-                        <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-                          <circle cx="10" cy="10" r="7" />
-                          <path d="M10 6.75V10.5M10 13.25h.01" />
-                        </svg>
-                      )}
+                      <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="10" cy="10" r="7" />
+                        <path d="M10 6.75V10.5M10 13.25h.01" />
+                      </svg>
                     </span>
                     <span className="flex flex-col">
-                      <span className="text-xs font-medium text-[#526174] transition-colors group-hover:text-[#1C2430]">
+                      <span className="text-xs font-medium text-[#78716C] transition-colors group-hover:text-[#1C1917]">
                         {item.label}
                       </span>
                       <span
-                        className={`mt-0.5 text-lg font-bold leading-tight tabular-nums transition-colors group-hover:text-[#FF7A1A] ${
-                          isRed ? "text-[#DC2626]" : "text-[#1C2430]"
+                        className={`mt-0.5 text-lg font-bold leading-tight tabular-nums transition-colors group-hover:text-[#F97316] ${
+                          isRed ? "text-[#DC2626]" : "text-[#1C1917]"
                         }`}
                       >
                         {item.value}
@@ -254,7 +395,7 @@ async function DashboardContent() {
                     </span>
                     <span
                       aria-hidden="true"
-                      className="ml-1 text-sm text-[#94A3B8] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#FF7A1A]"
+                      className="ml-1 text-sm text-[#A8A29E] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#F97316]"
                     >
                       →
                     </span>
@@ -274,13 +415,13 @@ function DashboardSkeleton() {
     <div className="space-y-6 animate-pulse" aria-busy="true" aria-label="Loading dashboard">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="h-[106px] rounded-[16px] border border-[#DCE5EF] bg-white/90 p-5" />
+          <div key={i} className="h-[106px] rounded-[18px] border border-[#E7E5E4] bg-white/90 p-5" />
         ))}
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <div className="h-[248px] rounded-[16px] border border-[#DCE5EF] bg-white/90 p-5" />
-        <div className="h-[248px] rounded-[16px] border border-[#DCE5EF] bg-white/90 p-5" />
+        <div className="h-[248px] rounded-[18px] border border-[#E7E5E4] bg-white/90 p-5" />
+        <div className="h-[248px] rounded-[18px] border border-[#E7E5E4] bg-white/90 p-5" />
       </div>
     </div>
   );

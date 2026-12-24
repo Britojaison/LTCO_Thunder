@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { resolveCampaignPalette } from "@/lib/campaign-colors";
+import { getCampaignStatusStyle } from "@/lib/campaign-status-colors";
 import type { CampaignInfluencerItem, listCampaigns, PipelineMix } from "@/lib/services/campaigns";
 import { CampaignInfluencersPreview } from "./campaign-influencers-preview";
 import { isCampaignAwaitingClosure } from "./status-badge";
@@ -62,14 +63,8 @@ export function CampaignCard({ c, mix, today, colorIndex = 0, influencers }: {
   const ended = isCampaignAwaitingClosure(c.status, c.end_date, today);
   const primaryText = "#1C1917";
   const secondaryText = "#6B7280";
-  const statusText = ended ? "Ended" : STATUS_LABELS[c.status] ?? c.status;
-  const statusBadgeCls = ended
-    ? "border-amber-200 bg-amber-50 text-amber-800"
-    : c.status === "live"
-      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-      : c.status === "completed"
-        ? "border-sky-200 bg-sky-50 text-sky-700"
-        : "border-[#E4DCCD] bg-white text-[#6B7280]";
+  const statusTheme = getCampaignStatusStyle(c.status, ended);
+  const statusText = ended ? statusTheme.label : STATUS_LABELS[c.status] ?? c.status;
   const f = c.fin;
   const clientBudget = inr(f.cost_to_client);
   const allMissing = f.influencer_count > 0 && f.missing_payout === f.influencer_count;
@@ -94,7 +89,14 @@ export function CampaignCard({ c, mix, today, colorIndex = 0, influencers }: {
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1">
             <p className="max-w-36 truncate text-sm font-medium" style={{ color: secondaryText }}>{c.brand}</p>
-            <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none ${statusBadgeCls}`}>
+            <span
+              style={{
+                backgroundColor: statusTheme.bg,
+                color: statusTheme.color,
+                borderColor: statusTheme.bg,
+              }}
+              className="inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none"
+            >
               {statusText}
             </span>
           </div>
@@ -137,8 +139,7 @@ export function CampaignCard({ c, mix, today, colorIndex = 0, influencers }: {
         <div className="relative z-10 flex shrink-0 items-center gap-2.5">
           <Link
             href={`/campaigns/${c.id}/report`}
-            style={{ borderColor: "#E4DCCD", color: primaryText }}
-            className="whitespace-nowrap rounded-full border bg-white px-3.5 py-1 text-xs font-medium shadow-xs transition-colors hover:bg-[#F5F1E8]/60"
+            className="whitespace-nowrap rounded-full bg-[#FB923C] px-3.5 py-1 text-xs font-medium text-[#FFFFFF] shadow-xs transition-colors hover:bg-[#F97316]"
           >
             Client report
           </Link>

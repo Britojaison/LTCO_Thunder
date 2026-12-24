@@ -399,6 +399,25 @@ input[type="checkbox"] {
   }
 }
 
+.dashboard-hero-mesh {
+  background-color: transparent;
+  background-image: linear-gradient(
+    180deg,
+    #FB923C 0%,
+    #FDBA74 25%,
+    #FED7AA 48%,
+    #F3E6D9 65%,
+    #EDF3F9 100%
+  );
+}
+
+.dashboard-hero-dots {
+  background-image: radial-gradient(rgba(28, 25, 23, 0.08) 1px, transparent 1px);
+  background-size: 20px 20px;
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.65) 0%, transparent 88%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.65) 0%, transparent 88%);
+}
+
 .dashboard-kpi-glass {
   background: linear-gradient(
     145deg,

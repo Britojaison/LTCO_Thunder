@@ -20,9 +20,10 @@ export function AppShellFrame({
       {isDashboard && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[480px] sm:h-[440px] lg:h-[430px]"
-          style={{ background: "var(--dashboard-hero-bg)" }}
-        />
+          className="dashboard-hero-mesh pointer-events-none absolute inset-x-0 top-0 z-0 h-[620px]"
+        >
+          <div className="dashboard-hero-dots absolute inset-0" />
+        </div>
       )}
       <div
         data-persistent-app-shell="true"
@@ -32,11 +33,11 @@ export function AppShellFrame({
       </div>
       <div
         id="dashboard-greeting-slot"
-        className={isDashboard ? `relative z-20 mt-7 pb-6 sm:mt-8 ${contentWidth}` : "hidden"}
+        className={isDashboard ? `relative z-20 mt-6 pb-4 sm:mt-8 ${contentWidth}` : "hidden"}
       />
       <main
         className={`app-main relative z-10 flex flex-1 flex-col overflow-x-clip bg-transparent pb-10 ${
-          isDashboard ? "mt-10 pt-0" : "pt-6"
+          isDashboard ? "mt-4 pt-0" : "pt-6"
         } ${contentWidth}`}
       >
         {children}

@@ -7,9 +7,8 @@ import importIcon from "../../../../public/import icon.png";
 import { requireWorkspace } from "@/lib/auth";
 import { listCampaigns, pipelineMix, campaignInfluencersMap, memberName } from "@/lib/services/campaigns";
 import { listMembers } from "@/lib/services/team";
-import { Card, btnPrimary } from "@/components/ui";
-import { CampaignTable } from "./campaign-table";
-import { CampaignCard } from "./campaign-cards";
+import { btnPrimary } from "@/components/ui";
+import { CampaignsBrowser } from "./campaigns-browser";
 import { isCampaignAwaitingClosure } from "./status-badge";
 import { AnimatedDropdown } from "@/components/animated-dropdown";
 import { GlassEntrance } from "../glass-entrance";
@@ -137,34 +136,13 @@ async function List({
         </div>
       </GlassEntrance>
 
-      {campaigns.length === 0 ? (
-        <Card><p className="text-sm text-[#475569]">No campaigns here yet.</p></Card>
-      ) : view === "table" ? (
-        <CampaignTable campaigns={campaigns} today={today} />
-      ) : (
-        (() => {
-          let cardIdx = 0;
-          return SECTIONS.map(([key, label]) => {
-            const list = campaigns.filter((c) => sectionOf(c) === key);
-            if (!list.length) return null;
-            return (
-              <section key={key} className="space-y-3">
-                <h2 className="text-base font-semibold text-[#18181B]">{label} <span className="font-normal text-[#64748B]">({list.length})</span></h2>
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 auto-rows-fr">
-                  {list.map((c) => {
-                    const colorIndex = cardIdx++;
-                    return (
-                      <CampaignCard key={c.id} c={c} today={today} colorIndex={colorIndex}
-                        mix={mix.get(c.id) ?? { total: 0, working: 0, confirmed: 0, done: 0, dropped: 0 }}
-                        influencers={influencersByCampaign.get(c.id)} />
-                    );
-                  })}
-                </div>
-              </section>
-            );
-          });
-        })()
-      )}
+      <CampaignsBrowser
+        campaigns={campaigns}
+        mixEntries={[...mix.entries()]}
+        influencerEntries={[...influencersByCampaign.entries()]}
+        view={view}
+        today={today}
+      />
 
       <p className="text-xs text-[#64748B]">Money is internal and never appears in client reports.</p>
     </div>

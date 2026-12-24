@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { CAMPAIGN_STATUS_COLORS } from "@/lib/campaign-status-colors";
 import type { DashboardStatusSlice } from "@/lib/services/dashboard";
 import { btnPrimary } from "@/components/ui";
 
@@ -132,6 +133,7 @@ export function DashboardCampaignOverview({
           <ul className="w-full flex-1 space-y-3">
             {statuses.map((s) => {
               const barPct = total > 0 ? Math.round((s.count / total) * 100) : 0;
+              const trackBg = CAMPAIGN_STATUS_COLORS[s.key]?.bg ?? "#F1F5F9";
               return (
                 <li key={s.key}>
                   <Link
@@ -147,7 +149,10 @@ export function DashboardCampaignOverview({
                           style={{ backgroundColor: s.color }}
                           aria-hidden="true"
                         />
-                        <span className="truncate text-xs font-medium text-[#1C2430] group-hover:text-[#FF7A1A]">
+                        <span
+                          className="truncate text-xs font-medium transition-opacity group-hover:opacity-80"
+                          style={{ color: s.color }}
+                        >
                           {s.label}
                         </span>
                       </span>
@@ -155,7 +160,10 @@ export function DashboardCampaignOverview({
                         {s.count}
                       </span>
                     </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#EDF3F9]">
+                    <div
+                      className="h-1.5 w-full overflow-hidden rounded-full"
+                      style={{ backgroundColor: trackBg }}
+                    >
                       <div
                         className="h-full rounded-full transition-all duration-200"
                         style={{

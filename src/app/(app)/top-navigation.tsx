@@ -212,13 +212,12 @@ function NavigationLinks({ pathname }: { pathname?: string }) {
               href={href}
               prefetch
               aria-current={active ? "page" : undefined}
-              style={{ color: "#1C1917" }}
               className={`relative z-10 inline-flex shrink-0 items-center justify-center gap-[7px] whitespace-nowrap rounded-full px-2.5 py-2 text-[14px] leading-none transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 sm:px-3 ${
                 active
-                  ? "font-semibold"
+                  ? "font-semibold text-[#431407]"
                   : isDashboard
-                    ? "font-medium hover:bg-white/20 focus-visible:outline-white"
-                    : "font-medium hover:bg-white/35 focus-visible:outline-[#FF7A1A]"
+                    ? "font-medium text-[#C2410C] hover:bg-white/20 hover:text-[#EA580C] focus-visible:outline-white"
+                    : "font-medium text-[#C2410C] hover:bg-white/35 hover:text-[#EA580C] focus-visible:outline-[#FF7A1A]"
               }`}
             >
               {active && (
@@ -229,21 +228,11 @@ function NavigationLinks({ pathname }: { pathname?: string }) {
                     ease: [0.22, 1, 0.36, 1],
                   }}
                   aria-hidden="true"
-                  style={
-                    isDashboard
-                      ? {
-                          background:
-                            "linear-gradient(180deg, rgba(255,255,255,0.96) 0%, #FFFCF6 100%)",
-                          boxShadow:
-                            "inset 0 1px 1px rgba(255, 255, 255, 0.95), 0 2px 8px rgba(0, 0, 0, 0.08)",
-                        }
-                      : {
-                          background:
-                            "linear-gradient(180deg, #FFF5EC 0%, #FFE8D5 100%)",
-                          boxShadow:
-                            "inset 0 1px 1px rgba(255, 255, 255, 0.85), 0 1px 6px rgba(185, 84, 12, 0.10)",
-                        }
-                  }
+                  style={{
+                    background: "linear-gradient(180deg, #FDA963 0%, #FB923C 100%)",
+                    boxShadow:
+                      "inset 0 1px 1px rgba(255, 255, 255, 0.55), 0 2px 10px rgba(251, 146, 60, 0.35)",
+                  }}
                   className="absolute inset-0 -z-10 rounded-full"
                 />
               )}
