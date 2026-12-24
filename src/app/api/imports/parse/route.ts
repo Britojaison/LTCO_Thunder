@@ -9,6 +9,7 @@ import {
   parseCsvText,
   parseUploadedBytes,
 } from "@/lib/import/parser";
+import { extractReelLinksFromText } from "@/lib/import/reel-extractor";
 import { listMappingTemplates, requireImportPermission } from "@/lib/services/imports";
 import { inferImportContext, loadWorkspaceMappingKnowledge } from "@/lib/services/mapping-knowledge";
 
@@ -34,6 +35,41 @@ export async function POST(request: NextRequest) {
           : undefined;
 
       const bytes = new Uint8Array(await file.arrayBuffer());
+      const isTextFile = /\.txt$/i.test(file.name) || file.type === "text/plain";
+      if (isTextFile) {
+        const text = new TextDecoder().decode(bytes);
+        const extractedReels = extractReelLinksFromText(text);
+        const parsed =
+          extractedReels.length > 0 && !text.includes(",") && !text.includes("\t")
+            ? {
+                fileType: "text" as const,
+                headers: ["Reel URL"],
+                rows: extractedReels.slice(0, DEFAULT_MAX_ROWS).map((r) => ({ "Reel URL": r.url })),
+                totalRows: extractedReels.length,
+                truncated: extractedReels.length > DEFAULT_MAX_ROWS,
+                warnings: [],
+              }
+            : parseCsvText(text, {
+                headerRow: typeof headerRow === "number" ? headerRow : undefined,
+                maxRows: DEFAULT_MAX_ROWS,
+              });
+        const importContext = inferImportContext(parsed.headers);
+        const [{ customSynonyms, conflictingHeaders }, templates] = await Promise.all([
+          loadWorkspaceMappingKnowledge(db, workspace.id, importContext),
+          listMappingTemplates(db, workspace.id),
+        ]);
+        const suggestions = suggestColumnMappings(parsed.headers, parsed.rows, customSynonyms, conflictingHeaders);
+        return NextResponse.json({
+          sourceType: "text",
+          fileName: file.name,
+          fileSize: bytes.byteLength,
+          parsed,
+          suggestions,
+          templates,
+          limits: { maxBytes: DEFAULT_MAX_FILE_BYTES, maxRows: DEFAULT_MAX_ROWS },
+        });
+      }
+
       const parsed = parseUploadedBytes(file.name, bytes, {
         sheetName,
         headerRow,
@@ -58,14 +94,47 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // JSON body: Google Sheets URL
+    // JSON body: Google Sheets URL or Pasted Text
     const body = (await request.json().catch(() => ({}))) as {
       googleSheetUrl?: string;
+      pastedText?: string;
       headerRow?: number;
     };
 
+    if (body.pastedText && typeof body.pastedText === "string") {
+      const extractedReels = extractReelLinksFromText(body.pastedText);
+      const parsed =
+        extractedReels.length > 0 && !body.pastedText.includes(",") && !body.pastedText.includes("\t")
+          ? {
+              fileType: "text" as const,
+              headers: ["Reel URL"],
+              rows: extractedReels.slice(0, DEFAULT_MAX_ROWS).map((r) => ({ "Reel URL": r.url })),
+              totalRows: extractedReels.length,
+              truncated: extractedReels.length > DEFAULT_MAX_ROWS,
+              warnings: [],
+            }
+          : parseCsvText(body.pastedText, {
+              headerRow: typeof body.headerRow === "number" ? body.headerRow : undefined,
+              maxRows: DEFAULT_MAX_ROWS,
+            });
+      const importContext = inferImportContext(parsed.headers);
+      const [{ customSynonyms, conflictingHeaders }, templates] = await Promise.all([
+        loadWorkspaceMappingKnowledge(db, workspace.id, importContext),
+        listMappingTemplates(db, workspace.id),
+      ]);
+      const suggestions = suggestColumnMappings(parsed.headers, parsed.rows, customSynonyms, conflictingHeaders);
+      return NextResponse.json({
+        sourceType: "pasted_text",
+        fileName: "pasted-reels.txt",
+        parsed,
+        suggestions,
+        templates,
+        limits: { maxBytes: DEFAULT_MAX_FILE_BYTES, maxRows: DEFAULT_MAX_ROWS },
+      });
+    }
+
     if (!body.googleSheetUrl) {
-      return NextResponse.json({ error: "Provide a file upload or a Google Sheets URL." }, { status: 400 });
+      return NextResponse.json({ error: "Provide a file upload, pasted text, or a Google Sheets URL." }, { status: 400 });
     }
 
     const { csvText, ref } = await fetchGoogleSheetCsv(body.googleSheetUrl, DEFAULT_MAX_FILE_BYTES);

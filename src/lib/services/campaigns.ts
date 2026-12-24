@@ -191,6 +191,13 @@ export async function createCampaign(db: Db, workspaceId: string, userId: string
 
 export async function updateCampaign(db: Db, workspaceId: string, id: string, input: unknown) {
   const values = parse(input);
+  const { data: before } = await db
+    .from("campaigns_thunder")
+    .select("status")
+    .eq("workspace_id", workspaceId)
+    .eq("id", id)
+    .maybeSingle();
+
   let { error } = await db.from("campaigns_thunder").update(values).eq("workspace_id", workspaceId).eq("id", id);
   if (isMissingColumn(error, "card_color")) {
     const { card_color: _omit, ...rest } = values;
@@ -200,6 +207,25 @@ export async function updateCampaign(db: Db, workspaceId: string, id: string, in
   }
   if (error?.code === "23503") throw new ServiceError(/poc/.test(error.message) ? "The POC must be a member of your team." : "Choose a valid brand.", "validation");
   fromDb(error, "Updating campaign");
+
+  const prevStatus = (before?.status as CampaignStatus | undefined) ?? null;
+  const nextStatus = values.status;
+  const wasActive = prevStatus === "planning" || prevStatus === "live";
+  const isNowClosed = nextStatus === "completed" || nextStatus === "archived";
+  const wasClosed = prevStatus === "completed" || prevStatus === "archived";
+  const isNowActive = nextStatus === "planning" || nextStatus === "live";
+
+  if (wasActive && isNowClosed) {
+    const { handleCampaignClosureSync } = await import("./reels-sync");
+    await handleCampaignClosureSync(db, workspaceId, id).catch((err) => {
+      console.error("[campaigns:closure-sync] Non-blocking final sync error:", err);
+    });
+  } else if (wasClosed && isNowActive) {
+    const { handleCampaignReopenSync } = await import("./reels-sync");
+    await handleCampaignReopenSync(db, workspaceId, id).catch((err) => {
+      console.error("[campaigns:reopen-sync] Non-blocking reopen sync error:", err);
+    });
+  }
 }
 
 export async function setCampaignPoc(db: Db, workspaceId: string, id: string, pocId: string) {

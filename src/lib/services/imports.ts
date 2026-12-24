@@ -209,7 +209,28 @@ export async function prepareImportPreview(
   }
 
   const existing = await loadExistingInfluencersForDedupe(db, workspaceId);
-  return analyzeImportDataset(input.rows, input.mapping, existing, input.options);
+  const hasInstagramLink = input.rows.some((r) =>
+    Object.values(r).some((v) => typeof v === "string" && /instagram\.com/i.test(v)),
+  );
+  if (!hasInstagramLink) {
+    return analyzeImportDataset(input.rows, input.mapping, existing, input.options);
+  }
+  const { enrichRowsWithReelCreators } = await import("./reel-discovery-import");
+  const { enrichedRows, enrichedMapping, unresolvedReelRows } = await enrichRowsWithReelCreators(
+    input.rows,
+    input.mapping,
+    existing,
+  );
+  const result = analyzeImportDataset(enrichedRows, enrichedMapping, existing, input.options);
+  if (unresolvedReelRows.length > 0) {
+    const unresolvedSet = new Set(unresolvedReelRows);
+    for (const row of result.rows) {
+      if (unresolvedSet.has(row.rowNumber) && !row.normalized.handle) {
+        row.warnings.push("Creator could not be identified automatically from this Reel link. Enter or select an Instagram username.");
+      }
+    }
+  }
+  return result;
 }
 
 // ── Mapping Templates ────────────────────────────────────────
@@ -414,7 +435,19 @@ export async function executeImportJob(
     existingList.filter((e) => e.handle).map((e) => [e.handle!.toLowerCase(), e]),
   );
 
-  const analysis = analyzeImportDataset(effectiveRows, input.mapping, existingList, {
+  const hasInstagramLink = effectiveRows.some((r) =>
+    Object.values(r).some((v) => typeof v === "string" && /instagram\.com/i.test(v)),
+  );
+  let enrichedRows = effectiveRows;
+  let enrichedMapping = input.mapping;
+  if (hasInstagramLink) {
+    const { enrichRowsWithReelCreators } = await import("./reel-discovery-import");
+    const enriched = await enrichRowsWithReelCreators(effectiveRows, input.mapping, existingList);
+    enrichedRows = enriched.enrichedRows;
+    enrichedMapping = enriched.enrichedMapping;
+  }
+
+  const analysis = analyzeImportDataset(enrichedRows, enrichedMapping, existingList, {
     defaultCountry: input.defaultCountry ?? "IN",
     defaultCurrency: input.defaultCurrency ?? null,
     autoCategorize: input.autoCategorize ?? true,

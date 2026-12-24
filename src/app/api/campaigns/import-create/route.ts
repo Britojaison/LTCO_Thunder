@@ -9,6 +9,7 @@ import { createCampaign } from "@/lib/services/campaigns";
 import { listStages } from "@/lib/services/deals";
 import { ServiceError, fromDb } from "@/lib/services/errors";
 import { attachCampaignToImportJob, executeImportJob, prepareImportPreview } from "@/lib/services/imports";
+import { linkImportedReelsToCampaign } from "@/lib/services/reel-discovery-import";
 
 function extractRawField(raw: Record<string, string>, pattern: RegExp): string | null {
   for (const [key, val] of Object.entries(raw)) {
@@ -138,29 +139,61 @@ export async function POST(request: NextRequest) {
     }
 
     const defaultDeliverables = parseDeliverablesFromCampaign(campaignInput);
-    const dealByInfluencer = new Map<string, ReturnType<typeof buildDealExtras>>();
+    const dealByInfluencer = new Map<
+      string,
+      { extras: ReturnType<typeof buildDealExtras>; reelUrls: Set<string> }
+    >();
+    const rowToInfluencerId = new Map<number, string>();
     let linkedExisting = 0;
 
     for (const row of existingRows) {
       const id = row.matchedInfluencerId!;
-      if (!dealByInfluencer.has(id)) {
-        dealByInfluencer.set(id, buildDealExtras(row, defaultDeliverables));
+      rowToInfluencerId.set(row.rowNumber, id);
+      const existingEntry = dealByInfluencer.get(id);
+      if (!existingEntry) {
+        dealByInfluencer.set(id, {
+          extras: buildDealExtras(row, defaultDeliverables),
+          reelUrls: new Set(row.normalized.sample_posts ?? []),
+        });
         linkedExisting++;
+      } else {
+        for (const u of row.normalized.sample_posts ?? []) existingEntry.reelUrls.add(u);
       }
     }
 
     for (const row of newRows) {
       const id = createdIdByRow.get(row.rowNumber);
-      if (id && !dealByInfluencer.has(id)) {
-        dealByInfluencer.set(id, buildDealExtras(row, defaultDeliverables));
+      if (!id) continue;
+      rowToInfluencerId.set(row.rowNumber, id);
+      const existingEntry = dealByInfluencer.get(id);
+      if (!existingEntry) {
+        dealByInfluencer.set(id, {
+          extras: buildDealExtras(row, defaultDeliverables),
+          reelUrls: new Set(row.normalized.sample_posts ?? []),
+        });
+      } else {
+        for (const u of row.normalized.sample_posts ?? []) existingEntry.reelUrls.add(u);
       }
     }
+
+    // Collect Reel URLs from duplicate_in_file rows belonging to the same creator
+    for (const row of preview.rows) {
+      if (row.classification !== "duplicate_in_file" || row.duplicateOfRow === null) continue;
+      const targetInfluencerId = rowToInfluencerId.get(row.duplicateOfRow);
+      if (!targetInfluencerId) continue;
+      const entry = dealByInfluencer.get(targetInfluencerId);
+      if (!entry) continue;
+      for (const u of row.normalized.sample_posts ?? []) entry.reelUrls.add(u);
+    }
+
+    let linkedPosts = 0;
+    let syncedPosts = 0;
 
     if (dealByInfluencer.size > 0) {
       const stages = await listStages(db, workspace.id);
       const stageId = (stages.find((s) => s.name.toLowerCase() === "shortlisted") ?? stages[0])?.id;
 
-      const dealRows = [...dealByInfluencer.entries()].map(([influencer_id, extras]) => ({
+      const dealRows = [...dealByInfluencer.entries()].map(([influencer_id, { extras }]) => ({
         workspace_id: workspace.id,
         campaign_id: campaignId,
         influencer_id,
@@ -173,19 +206,40 @@ export async function POST(request: NextRequest) {
         deliverables: extras.deliverables,
       }));
 
-      const { error: dealErr } = await db.from("deals_thunder").insert(dealRows);
+      const { data: insertedDeals, error: dealErr } = await db
+        .from("deals_thunder")
+        .insert(dealRows)
+        .select("id, influencer_id");
       fromDb(dealErr, "Linking creators to campaign");
+
+      const dealReels: Array<{ dealId: string; reelUrls: string[] }> = [];
+      for (const d of insertedDeals ?? []) {
+        const entry = dealByInfluencer.get(d.influencer_id as string);
+        if (entry && entry.reelUrls.size > 0) {
+          dealReels.push({ dealId: d.id as string, reelUrls: [...entry.reelUrls] });
+        }
+      }
+      if (dealReels.length > 0) {
+        const linkRes = await linkImportedReelsToCampaign(db, workspace.id, user.id, dealReels);
+        linkedPosts = linkRes.linkedPosts;
+        syncedPosts = linkRes.syncedPosts;
+      }
     }
 
     revalidatePath("/campaigns");
     revalidatePath(`/campaigns/${campaignId}`);
+    revalidatePath(`/campaigns/${campaignId}/reels`);
     revalidatePath(`/campaigns/${campaignId}/report`);
+    revalidatePath("/influencers");
+    revalidatePath("/reels");
     revalidatePath("/reports");
 
     return NextResponse.json({
       campaignId,
       createdInfluencers,
       linkedExisting,
+      linkedPosts,
+      syncedPosts,
       skippedInFile,
       skippedInvalid,
       failedInfluencers,

@@ -5,9 +5,11 @@ import { env } from "@/lib/env";
 import { getBranding, listMembers, listOpenInvites, teamHistory, PRESET_COLORS } from "@/lib/services/team";
 import { dateTimeIN } from "@/lib/format";
 import { signedUrls } from "@/lib/services/storage";
+import { getWorkspaceReelSyncOverview } from "@/lib/services/reels-sync";
 import { Card } from "@/components/ui";
 import { SignOutControl } from "../sign-out-control";
 import { BrandingForm } from "./branding-form";
+import { ReelsSyncSection } from "./reels-sync-section";
 import { TeamSection } from "./team-section";
 
 export const metadata = { title: "Settings" };
@@ -40,15 +42,23 @@ async function SettingsGate() {
 
 async function SettingsPrimary({ auth }: { auth: Awaited<ReturnType<typeof requireWorkspace>> }) {
   const { db, workspace } = auth;
-  const [branding, members, invites, history] = await Promise.all([
+  const [branding, members, invites, history, reelSyncOverview] = await Promise.all([
     getBranding(db, workspace.id),
     listMembers(db, workspace.id),
     listOpenInvites(db, workspace.id).catch(() => []),
     teamHistory(db, workspace.id).catch(() => []),
+    getWorkspaceReelSyncOverview(db, workspace.id).catch(() => null),
   ]);
   return (
     <Suspense fallback={<StagePending value={80} label="Loading branding assets..." />}>
-      <Settings auth={auth} branding={branding} members={members} invites={invites} history={history} />
+      <Settings
+        auth={auth}
+        branding={branding}
+        members={members}
+        invites={invites}
+        history={history}
+        reelSyncOverview={reelSyncOverview}
+      />
     </Suspense>
   );
 }
@@ -59,12 +69,14 @@ async function Settings({
   members,
   invites,
   history,
+  reelSyncOverview,
 }: {
   auth: Awaited<ReturnType<typeof requireWorkspace>>;
   branding: Awaited<ReturnType<typeof getBranding>>;
   members: Awaited<ReturnType<typeof listMembers>>;
   invites: Awaited<ReturnType<typeof listOpenInvites>>;
   history: Awaited<ReturnType<typeof teamHistory>>;
+  reelSyncOverview: Awaited<ReturnType<typeof getWorkspaceReelSyncOverview>> | null;
 }) {
   const { db, user } = auth;
   const urls = await signedUrls(db, [branding.logo_path]).catch(() => ({} as Record<string, string>));
@@ -91,6 +103,14 @@ async function Settings({
       <div data-animate="card">
         <BrandingForm name={branding.name} color={branding.color} logoUrl={branding.logo_path ? urls[branding.logo_path] : undefined} presets={PRESET_COLORS} />
       </div>
+      {reelSyncOverview && (
+        <div data-animate="card">
+          <ReelsSyncSection
+            initialState={reelSyncOverview.state}
+            initialAttentionReels={reelSyncOverview.attentionReels}
+          />
+        </div>
+      )}
       <div data-animate="card">
         <Card title="Coming next in settings">
           <ul className="list-disc space-y-1 pl-5 text-sm text-zinc-600">

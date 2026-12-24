@@ -2,11 +2,12 @@ import styles from "./Loader.module.css";
 
 type LoaderProps = {
   label?: string;
+  contained?: boolean;
 };
 
-export default function Loader({ label = "Loading..." }: LoaderProps) {
+export default function Loader({ label = "Loading...", contained = false }: LoaderProps) {
   return (
-    <div className={styles.wrap} role="status" aria-live="polite">
+    <div className={contained ? styles.wrapContained : styles.wrap} role="status" aria-live="polite">
       <div className={styles.stage} aria-hidden="true">
         <span className={styles.halo} />
         <span className={styles.vortexOuter} />

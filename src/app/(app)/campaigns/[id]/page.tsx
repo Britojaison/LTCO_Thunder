@@ -15,6 +15,7 @@ import { CampaignInfluencersTable } from "./campaign-influencers-table";
 import { CampaignActivityCard } from "./campaign-activity-card";
 import { setPocAction, setStatusAction } from "../actions";
 import { AutoSubmitSelect, SelectChevron } from "./auto-submit-select";
+import { SetReminderButton } from "@/components/reminders/set-reminder-button";
 
 export const metadata = { title: "Campaign" };
 
@@ -129,6 +130,14 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
               <Link href={`/campaigns/${id}/report`} className={`${btnSecondary} h-9 px-4 text-xs sm:text-sm`}>
                 Client report
               </Link>
+              <SetReminderButton
+                prefill={{
+                  campaignId: id,
+                  defaultTitle: `Follow up on ${campaign.name}`,
+                  defaultPreset: "in_2_days",
+                }}
+                className="h-9 px-3.5 text-xs sm:text-sm"
+              />
               <Link href={`/campaigns/${id}/edit`} className={`${pillControlCls} inline-flex items-center gap-1.5`}>
                 <span>Edit</span>
                 <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5 text-[#6B7280]">

@@ -9,6 +9,7 @@ import { btnPrimary } from "@/components/ui";
 import { RefreshPostsButton } from "@/components/instagram";
 import { CampaignTabs } from "../../campaign-tabs";
 import { ReelsClient } from "../../../reels/reels-client";
+import { CampaignImportReelsModal } from "./campaign-import-reels-modal";
 
 export const metadata = { title: "Campaign Reels" };
 
@@ -40,6 +41,11 @@ async function CampaignReelsLoader({
           <Link href={`/campaigns/${id}/add`} className={btnPrimary}>
             Add influencer
           </Link>
+          <CampaignImportReelsModal
+            campaignId={id}
+            campaignName={campaign.name}
+            campaignStatus={campaign.status}
+          />
           <RefreshPostsButton campaignId={id} label="Refresh posts" compact />
         </div>
 
@@ -64,6 +70,7 @@ async function CampaignReelsLoader({
       <ReelsClient
         data={reelsData}
         lockedCampaignId={id}
+        campaignStatus={campaign.status}
         emptyStateMessage="No reels recorded for this campaign yet."
       />
     </section>

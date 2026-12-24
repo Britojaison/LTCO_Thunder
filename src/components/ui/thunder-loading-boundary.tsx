@@ -55,9 +55,17 @@ export function StagePending({ value, label }: { value: number; label?: string }
   return null;
 }
 
-type LoadingBoundaryProps = Pick<ThunderLoaderProps, "className" | "message" | "variant"> & { children: ReactNode };
+type LoadingBoundaryProps = Pick<ThunderLoaderProps, "className" | "message" | "variant"> & {
+  children: ReactNode;
+  hideContentWhileLoading?: boolean;
+};
 
-export function ThunderLoadingBoundary({ children, message }: LoadingBoundaryProps) {
+export function ThunderLoadingBoundary({
+  children,
+  message,
+  variant,
+  hideContentWhileLoading = false,
+}: LoadingBoundaryProps) {
   const { progress, stage, advanceTo, complete } = useStageProgress(15);
   const [ready, setReady] = useState(false);
   const [overlayVisible, setOverlayVisible] = useState(true);
@@ -94,13 +102,10 @@ export function ThunderLoadingBoundary({ children, message }: LoadingBoundaryPro
       if (cancelled) return;
       complete();
       setReady(true);
+      setOverlayVisible(false);
     });
-    const timer = window.setTimeout(() => {
-      if (!cancelled) setOverlayVisible(false);
-    }, 180);
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
     };
   }, [outerResolved, pendingCount, complete]);
 
@@ -111,13 +116,17 @@ export function ThunderLoadingBoundary({ children, message }: LoadingBoundaryPro
       <div ref={scopeRef} className="relative flex min-w-0 flex-1 flex-col">
         <RouteOverlayLoader
           isVisible={overlayVisible}
+          variant={variant === "fullscreen" ? "fullscreen" : "inline"}
+          opaqueInline={hideContentWhileLoading}
           progress={progress}
           stage={activeMessage}
         />
-        <Suspense fallback={null}>
-          {children}
-          <span hidden ref={markReady} />
-        </Suspense>
+        <div className={hideContentWhileLoading && overlayVisible ? "pointer-events-none invisible h-0 overflow-hidden" : undefined}>
+          <Suspense fallback={null}>
+            {children}
+            <span hidden ref={markReady} />
+          </Suspense>
+        </div>
       </div>
     </StageProgressContext.Provider>
   );

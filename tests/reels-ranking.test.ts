@@ -98,4 +98,26 @@ describe("classifyAndRankReels", () => {
     expect(ranked[1].score).toBe(0);
     expect(ranked[1].quadrant).toBe("steady_baseline");
   });
+
+  it("recalculates scores, ranks, and quadrants when reel metrics are resynced", () => {
+    const initial: ReelItem[] = [
+      makeReel({ id: "r1", views: 80_000, likes: 5_000, engagementRate: 7.0 }),
+      makeReel({ id: "r2", views: 70_000, likes: 200, engagementRate: 0.5 }),
+      makeReel({ id: "r3", views: 10_000, likes: 4_000, engagementRate: 10.0 }),
+      makeReel({ id: "r4", views: 5_000, likes: 100, engagementRate: 1.0 }),
+    ];
+
+    const before = new Map(classifyAndRankReels(initial).ranked.map((r) => [r.id, r]));
+    expect(before.get("r4")?.quadrant).toBe("underperformers");
+    expect(before.get("r4")?.rank).toBe(4);
+
+    // Simulate Resync Matrix updating r4 with fresh viral Instagram metrics
+    const resynced = initial.map((r) =>
+      r.id === "r4" ? { ...r, views: 150_000, likes: 12_000, engagementRate: 12.5 } : r,
+    );
+    const after = new Map(classifyAndRankReels(resynced).ranked.map((r) => [r.id, r]));
+    expect(after.get("r4")?.quadrant).toBe("viral_winners");
+    expect(after.get("r4")?.rank).toBe(1);
+    expect((after.get("r4")?.score ?? 0)).toBeGreaterThan(before.get("r4")?.score ?? 0);
+  });
 });

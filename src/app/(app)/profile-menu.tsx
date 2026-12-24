@@ -26,6 +26,15 @@ function computeInitials(name: string | null, email: string): string {
   return "U";
 }
 
+function formatDisplayName(name: string | null, email: string): string {
+  const raw = name?.trim() || email.split("@")[0] || "Account";
+  return raw
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
 export function ProfileMenu({
   userName,
   userEmail,
@@ -45,7 +54,7 @@ export function ProfileMenu({
   const prefersReducedMotion = useReducedMotion();
 
   const initials = computeInitials(userName, userEmail);
-  const displayName = userName?.trim() || userEmail.split("@")[0] || "Account";
+  const displayName = formatDisplayName(userName, userEmail);
 
   useEffect(() => {
     if (!open) return;
@@ -95,39 +104,47 @@ export function ProfileMenu({
             initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
-            transition={{ duration: prefersReducedMotion ? 0 : 0.16, ease: "easeOut" }}
-            className="absolute right-0 top-full z-50 mt-2.5 w-[280px] max-w-[calc(100vw-2rem)] rounded-[16px] border border-[#E4DCCD] bg-[#FFFCF6] p-4 shadow-[0_4px_12px_rgba(28,25,23,0.05),0_12px_32px_rgba(28,25,23,0.08)]"
+            transition={{ duration: prefersReducedMotion ? 0 : 0.18, ease: "easeOut" }}
+            style={{
+              background: "rgba(255, 252, 246, 0.83)",
+              backdropFilter: "blur(28px) saturate(160%)",
+              WebkitBackdropFilter: "blur(28px) saturate(160%)",
+              border: "1px solid rgba(255, 255, 255, 0.65)",
+              boxShadow:
+                "inset 0 1px 1px rgba(255, 255, 255, 0.8), 0 8px 24px rgba(0, 0, 0, 0.08), 0 16px 40px rgba(0, 0, 0, 0.05)",
+            }}
+            className="absolute right-0 top-full z-50 mt-2 w-[280px] max-w-[calc(100vw-2rem)] rounded-[18px] p-[14px]"
           >
             {/* Account Section */}
             <div className="flex items-center gap-3">
               <span
                 aria-hidden="true"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#FFE5CE] text-sm font-semibold text-[#B9540C] ring-1 ring-[#FF7A1A]/20"
+                className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full border border-white/80 bg-white/75 text-sm font-semibold text-[#B9540C] shadow-xs"
               >
                 {initials}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-[#1C1917]">{displayName}</p>
-                <p className="mt-0.5 truncate text-xs text-[#6B7280]">{userEmail}</p>
+                <p className="truncate text-sm font-bold text-[#1C1917]">{displayName}</p>
+                <p className="mt-0.5 truncate text-xs font-normal text-[#64748B]">{userEmail}</p>
               </div>
             </div>
 
-            {/* Subtle Divider */}
-            <div className="my-3.5 border-t border-[#E9E3D9]" />
-
-            {/* Workspace Section */}
-            <div className="space-y-2">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-[#6B7280]">
-                Workspace
-              </p>
-              <div className="flex items-center gap-2 text-[#1C1917]">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#E4DCCD] bg-white text-[#6B7280]">
+            {/* Workspace Glass Card */}
+            <div
+              style={{
+                background: "rgba(255, 255, 255, 0.50)",
+                border: "1px solid rgba(255, 255, 255, 0.45)",
+              }}
+              className="mt-3 rounded-[12px] p-3"
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-white/60 bg-white/70 text-[#64748B]">
                   <svg
-                    className="h-3.5 w-3.5"
+                    className="h-4 w-4"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
-                    strokeWidth="1.9"
+                    strokeWidth="1.8"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     aria-hidden="true"
@@ -138,18 +155,19 @@ export function ProfileMenu({
                     <path d="M9 9h.01M9 13h.01M9 17h.01" />
                   </svg>
                 </span>
-                <span className="min-w-0 truncate text-sm font-medium text-[#1C1917]">
-                  {workspaceName}
-                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-normal text-[#64748B]">Current workspace</p>
+                  <p className="truncate text-sm font-semibold text-[#1C1917]">{workspaceName}</p>
+                </div>
               </div>
 
               {workspaces.length > 1 && (
-                <form action={switchWorkspace} className="mt-2 flex items-center gap-2 pt-1">
+                <form action={switchWorkspace} className="mt-2.5 flex items-center gap-2 border-t border-white/45 pt-2.5">
                   <select
                     name="workspaceId"
                     defaultValue={workspaceId}
                     aria-label="Switch workspace"
-                    className="min-w-0 flex-1 rounded-lg border border-[#E4DCCD] bg-white px-2.5 py-1.5 text-xs text-[#1C1917] focus:border-[#FF7A1A] focus:outline-none"
+                    className="min-w-0 flex-1 rounded-lg border border-white/60 bg-white/75 px-2.5 py-1.5 text-xs text-[#1C1917] focus:border-[#FF7A1A] focus:outline-none"
                   >
                     {workspaces.map((w) => (
                       <option key={w.id} value={w.id}>

@@ -77,7 +77,7 @@ export async function continueWorkspaceSignIn(db: Db, next: string): Promise<str
   try {
     const workspaceId = await acceptInvite(db, token);
     await activateJoinedWorkspace(workspaceId);
-    return "/campaigns";
+    return "/dashboard";
   } catch {
     // Keep the invitation available for the user to retry or switch accounts.
     return invitePath ?? next;

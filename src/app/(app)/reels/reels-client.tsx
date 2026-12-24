@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { compact, pct } from "@/lib/format";
 import {
   classifyAndRankReels,
@@ -13,6 +13,11 @@ import {
   type ReelQuadrant,
   type ReelSortKey,
 } from "@/lib/reels-ranking";
+import {
+  defaultWorkspaceReelSyncState,
+  formatIstScheduleLabel,
+  type WorkspaceReelSyncState,
+} from "@/lib/reels-sync-schedule";
 import type { ReelsDirectoryData } from "@/lib/services/reels";
 
 function ReelThumbnail({
@@ -325,13 +330,231 @@ export function QuadrantSummaryInfoPopover({
 const controlCls =
   "h-9 rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3 text-xs font-medium text-[#18181B] focus:border-[#FA7929] focus:outline-none";
 
+const REELS_VIEW_STORAGE_KEY = "thunder:reels-view";
+type ReelsViewMode = "list" | "cards";
+
+function subscribeReelsView(callback: () => void) {
+  window.addEventListener("storage", callback);
+  window.addEventListener("thunder:reels-view", callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener("thunder:reels-view", callback);
+  };
+}
+
+function getReelsViewSnapshot(): ReelsViewMode {
+  try {
+    const saved = window.localStorage.getItem(REELS_VIEW_STORAGE_KEY);
+    return saved === "cards" ? "cards" : "list";
+  } catch {
+    return "list";
+  }
+}
+
+function getReelsViewServerSnapshot(): ReelsViewMode {
+  return "list";
+}
+
+const SYNC_STATUS_LABELS: Record<WorkspaceReelSyncState["status"], string> = {
+  scheduled: "Scheduled",
+  syncing: "Syncing",
+  up_to_date: "Up to date",
+  rate_limited: "Rate limited",
+  retry_pending: "Retry pending",
+  failed: "Failed",
+};
+
+function AutoSyncStatusBadge({
+  syncState,
+  isClosedCampaign,
+  finalSyncPending,
+  lastSyncedIso,
+  open,
+  onOpen,
+  onScheduleClose,
+  onToggle,
+}: {
+  syncState: WorkspaceReelSyncState;
+  isClosedCampaign?: boolean;
+  finalSyncPending?: boolean;
+  lastSyncedIso: string | null;
+  open: boolean;
+  onOpen: () => void;
+  onScheduleClose: () => void;
+  onToggle: () => void;
+}) {
+  const effectiveStatus = isClosedCampaign
+    ? finalSyncPending
+      ? "retry_pending"
+      : "up_to_date"
+    : syncState.paused
+      ? "rate_limited"
+      : syncState.status;
+
+  const dotCls =
+    effectiveStatus === "syncing"
+      ? "bg-[#2563EB]"
+      : effectiveStatus === "rate_limited" || effectiveStatus === "retry_pending"
+        ? "bg-[#D97706]"
+        : effectiveStatus === "failed"
+          ? "bg-[#DC2626]"
+          : "bg-[#15803D]";
+
+  const badgeCls =
+    effectiveStatus === "syncing"
+      ? "border-blue-200 bg-blue-50/90 text-blue-800"
+      : effectiveStatus === "rate_limited" || effectiveStatus === "retry_pending"
+        ? "border-amber-200 bg-amber-50/90 text-amber-800"
+        : effectiveStatus === "failed"
+          ? "border-rose-200 bg-rose-50/90 text-rose-800"
+          : "border-emerald-200 bg-emerald-50/90 text-emerald-800";
+
+  const statusLabel = isClosedCampaign
+    ? finalSyncPending
+      ? "Final sync pending"
+      : "Sync completed"
+    : syncState.paused
+      ? "Paused"
+      : SYNC_STATUS_LABELS[syncState.status];
+
+  const awaiting = syncState.pendingCount + syncState.failedCount;
+  const pctDone =
+    syncState.totalEligible > 0
+      ? Math.round((syncState.processedCount / syncState.totalEligible) * 100)
+      : 0;
+
+  return (
+    <div
+      className="relative inline-flex"
+      onMouseEnter={onOpen}
+      onMouseLeave={onScheduleClose}
+      onFocus={onOpen}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          onScheduleClose();
+        }
+      }}
+    >
+      <button
+        type="button"
+        aria-label="Automatic Reels synchronization status"
+        aria-expanded={open}
+        onClick={onToggle}
+        className={`inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium ${badgeCls}`}
+      >
+        <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${dotCls}`} />
+        <span>
+          {isClosedCampaign
+            ? finalSyncPending
+              ? "Final sync pending"
+              : "Sync completed"
+            : "Auto Sync"}
+        </span>
+      </button>
+
+      <div
+        role="region"
+        aria-label="Auto Sync details"
+        className={`absolute right-0 top-full z-50 mt-2 w-[310px] max-w-[calc(100vw-2rem)] origin-top-right rounded-xl border border-[#DCE5EF] bg-[#FFFFFF] p-3.5 text-xs text-[#1C2430] shadow-xl transition-all duration-150 ease-out ${
+          open
+            ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
+            : "pointer-events-none -translate-y-1 scale-[0.98] opacity-0"
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-[#EDF3F9] pb-2">
+          <span className="font-semibold text-[#1C2430]">Synchronization Status</span>
+          <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium ${badgeCls}`}>
+            <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${dotCls}`} />
+            {statusLabel}
+          </span>
+        </div>
+
+        <dl className="mt-2.5 space-y-1.5 text-[11px]">
+          <div className="flex items-center justify-between gap-2">
+            <dt className="text-[#526174]">Last successful sync</dt>
+            <dd className="font-medium text-[#1C2430]">{formatIstScheduleLabel(lastSyncedIso)}</dd>
+          </div>
+          {!isClosedCampaign && (
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-[#526174]">Next scheduled sync</dt>
+              <dd className="font-medium text-[#1C2430]">
+                {syncState.paused ? "Paused" : formatIstScheduleLabel(syncState.nextRunAt)}
+              </dd>
+            </div>
+          )}
+          <div className="flex items-center justify-between gap-2">
+            <dt className="text-[#526174]">Progress</dt>
+            <dd className="font-medium text-[#1C2430]">
+              {getSyncSummaryMessage(syncState, isClosedCampaign, finalSyncPending)}
+            </dd>
+          </div>
+        </dl>
+
+        {syncState.status === "syncing" && syncState.totalEligible > 0 && (
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#EDF3F9]">
+            <div
+              className="h-full rounded-full bg-[#2563EB] transition-all duration-150"
+              style={{ width: `${pctDone}%` }}
+            />
+          </div>
+        )}
+
+        {(awaiting > 0 || syncState.rateLimitUntil) && (
+          <div className="mt-2.5 border-t border-[#EDF3F9] pt-2 text-[11px] text-[#526174]">
+            {syncState.rateLimitUntil && (
+              <p>
+                Cooldown active until{" "}
+                <strong className="font-medium text-[#1C2430]">
+                  {formatIstScheduleLabel(syncState.rateLimitUntil)}
+                </strong>
+                .
+              </p>
+            )}
+            {awaiting > 0 && (
+              <p className="mt-0.5">
+                {syncState.pendingCount} pending · {syncState.failedCount} failed (automatic retry queued).
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function getSyncSummaryMessage(
+  syncState: WorkspaceReelSyncState,
+  isClosedCampaign?: boolean,
+  finalSyncPending?: boolean,
+): string {
+  if (isClosedCampaign) {
+    return finalSyncPending ? "Final sync pending" : "Sync completed";
+  }
+  if (syncState.paused) {
+    return "Sync paused by administrator";
+  }
+  if (syncState.status === "syncing") {
+    return `Syncing ${syncState.processedCount} of ${syncState.totalEligible} eligible Reels`;
+  }
+  if (syncState.status === "rate_limited") {
+    return "Sync paused · Automatic retry scheduled";
+  }
+  const awaiting = syncState.pendingCount + syncState.failedCount;
+  if (awaiting > 0 || syncState.status === "retry_pending" || syncState.status === "failed") {
+    return `${syncState.updatedCount} updated · ${awaiting} awaiting retry`;
+  }
+  return "All Reels up to date";
+}
+
 export function ReelsClient({
   data,
   lockedCampaignId,
+  campaignStatus,
   emptyStateMessage,
 }: {
   data: ReelsDirectoryData;
   lockedCampaignId?: string;
+  campaignStatus?: string;
   emptyStateMessage?: string;
 }) {
   const router = useRouter();
@@ -344,8 +567,64 @@ export function ReelsClient({
   const quadrantParam = (searchParams.get("quadrant") ?? "") as ReelQuadrant | "";
   const sortParam = (searchParams.get("sort") ?? "score_desc") as ReelSortKey;
   const showMatrix = searchParams.get("matrix") === "1";
+  const urlView = searchParams.get("view");
 
-  const [showMethodNote, setShowMethodNote] = useState(false);
+  const [openPopover, setOpenPopover] = useState<"autosync" | "methodology" | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const toolbarActionsRef = useRef<HTMLDivElement | null>(null);
+
+  const clearCloseTimer = () => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  };
+
+  const openHoverPopover = (which: "autosync" | "methodology") => {
+    clearCloseTimer();
+    setOpenPopover(which);
+  };
+
+  const scheduleClosePopover = () => {
+    clearCloseTimer();
+    closeTimerRef.current = window.setTimeout(() => {
+      setOpenPopover(null);
+    }, 120);
+  };
+
+  useEffect(() => {
+    if (!openPopover) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenPopover(null);
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (toolbarActionsRef.current && !toolbarActionsRef.current.contains(e.target as Node)) {
+        setOpenPopover(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [openPopover]);
+
+  useEffect(() => () => clearCloseTimer(), []);
+
+  const syncState = data.syncState ?? defaultWorkspaceReelSyncState();
+  const lastSyncedIso = syncState.lastSuccessAt ?? data.lastSyncedAt ?? null;
+  const isClosedCampaign =
+    campaignStatus === "completed" || campaignStatus === "archived";
+  const finalSyncPending = Boolean(isClosedCampaign && data.finalSyncPending);
+
+  const storedView = useSyncExternalStore(
+    subscribeReelsView,
+    getReelsViewSnapshot,
+    getReelsViewServerSnapshot,
+  );
+  const viewMode: ReelsViewMode =
+    urlView === "cards" || urlView === "list" ? urlView : storedView;
 
   const updateParams = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(searchParams.toString());
@@ -355,6 +634,16 @@ export function ReelsClient({
     }
     const qs = next.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
+
+  const handleViewChange = (nextView: ReelsViewMode) => {
+    try {
+      window.localStorage.setItem(REELS_VIEW_STORAGE_KEY, nextView);
+      window.dispatchEvent(new Event("thunder:reels-view"));
+    } catch {
+      // Ignore storage access errors
+    }
+    updateParams({ view: nextView === "cards" ? "cards" : null });
   };
 
   const availableCampaigns = useMemo(() => {
@@ -500,7 +789,47 @@ export function ReelsClient({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div ref={toolbarActionsRef} className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="Reels view mode"
+            className="inline-flex h-9 items-center gap-0.5 rounded-xl border border-[#DCE5EF] bg-[#F8FAFC] p-0.5 shadow-[inset_0_1px_1px_rgba(255,255,255,0.85)]"
+          >
+            <button
+              type="button"
+              aria-pressed={viewMode === "list"}
+              onClick={() => handleViewChange("list")}
+              className={`inline-flex h-7.5 items-center gap-1.5 rounded-[9px] px-2.5 text-xs font-medium transition-all ${
+                viewMode === "list"
+                  ? "bg-white text-[#1C2430] shadow-[0_1px_3px_rgba(28,36,48,0.10),inset_0_1px_0_rgba(255,255,255,0.9)]"
+                  : "text-[#526174] hover:text-[#1C2430]"
+              }`}
+            >
+              <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
+              </svg>
+              <span>List</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === "cards"}
+              onClick={() => handleViewChange("cards")}
+              className={`inline-flex h-7.5 items-center gap-1.5 rounded-[9px] px-2.5 text-xs font-medium transition-all ${
+                viewMode === "cards"
+                  ? "bg-white text-[#1C2430] shadow-[0_1px_3px_rgba(28,36,48,0.10),inset_0_1px_0_rgba(255,255,255,0.9)]"
+                  : "text-[#526174] hover:text-[#1C2430]"
+              }`}
+            >
+              <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect width="7" height="7" x="3" y="3" rx="1" />
+                <rect width="7" height="7" x="14" y="3" rx="1" />
+                <rect width="7" height="7" x="14" y="14" rx="1" />
+                <rect width="7" height="7" x="3" y="14" rx="1" />
+              </svg>
+              <span>Cards</span>
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() => updateParams({ matrix: showMatrix ? null : "1" })}
@@ -513,15 +842,63 @@ export function ReelsClient({
             {showMatrix ? "Hide Quadrant Matrix" : "Quadrant Matrix"}
           </button>
 
-          <button
-            type="button"
-            onClick={() => setShowMethodNote((prev) => !prev)}
-            aria-expanded={showMethodNote}
-            title="How scoring & quadrants work"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3 text-xs font-medium text-[#3F3F46] transition-colors hover:bg-[#F4F4F5] hover:text-[#18181B]"
+          <AutoSyncStatusBadge
+            syncState={syncState}
+            isClosedCampaign={isClosedCampaign}
+            finalSyncPending={finalSyncPending}
+            lastSyncedIso={lastSyncedIso}
+            open={openPopover === "autosync"}
+            onOpen={() => openHoverPopover("autosync")}
+            onScheduleClose={scheduleClosePopover}
+            onToggle={() => {
+              clearCloseTimer();
+              setOpenPopover((prev) => (prev === "autosync" ? null : "autosync"));
+            }}
+          />
+
+          <div
+            className="relative inline-flex"
+            onMouseEnter={() => openHoverPopover("methodology")}
+            onMouseLeave={scheduleClosePopover}
+            onFocus={() => openHoverPopover("methodology")}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                scheduleClosePopover();
+              }
+            }}
           >
-            Methodology
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                clearCloseTimer();
+                setOpenPopover((prev) => (prev === "methodology" ? null : "methodology"));
+              }}
+              aria-expanded={openPopover === "methodology"}
+              title="How scoring & quadrants work"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3 text-xs font-medium text-[#3F3F46] transition-colors hover:bg-[#F4F4F5] hover:text-[#18181B]"
+            >
+              Methodology
+            </button>
+
+            <div
+              role="region"
+              aria-label="Scoring and quadrant methodology"
+              className={`absolute right-0 top-full z-50 mt-2 w-[340px] max-w-[calc(100vw-2rem)] origin-top-right rounded-xl border border-[#DCE5EF] bg-[#FFFFFF] p-3.5 text-xs leading-relaxed text-[#3F3F46] shadow-xl transition-all duration-150 ease-out sm:w-[390px] ${
+                openPopover === "methodology"
+                  ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
+                  : "pointer-events-none -translate-y-1 scale-[0.98] opacity-0"
+              }`}
+            >
+              <strong className="text-[#18181B]">Adaptive Classification:</strong>{" "}
+              Performance Scores (0–100) combine weighted percentiles of <strong>Views (45%)</strong>,{" "}
+              <strong>Likes (35%)</strong>, and <strong>Engagement Rate (20%)</strong>. Quadrant thresholds adapt to the
+              currently selected brand/campaign/profile dataset using{" "}
+              {viewsThresholds.method === "median"
+                ? "median splits (small sample fallback for fewer than 6 reels)"
+                : "top and bottom tertiles (P33 / P67)"}
+              .
+            </div>
+          </div>
 
           <QuadrantSummaryInfoPopover
             summaries={summaries}
@@ -529,20 +906,29 @@ export function ReelsClient({
             onSelectQuadrant={(q) => updateParams({ quadrant: q })}
           />
         </div>
-      </div>
 
-      {showMethodNote && (
-        <div className="rounded-xl border border-[#E4E4E7] bg-[#F8F9FB] px-4 py-3 text-xs text-[#3F3F46]">
-          <strong className="text-[#18181B]">Adaptive Classification:</strong>{" "}
-          Performance Scores (0–100) combine weighted percentiles of <strong>Views (45%)</strong>,{" "}
-          <strong>Likes (35%)</strong>, and <strong>Engagement Rate (20%)</strong>. Quadrant thresholds adapt to the
-          currently selected brand/campaign/profile dataset using{" "}
-          {viewsThresholds.method === "median"
-            ? "median splits (small sample fallback for fewer than 6 reels)"
-            : "top and bottom tertiles (P33 / P67)"}
-          .
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 border-t border-[#F1F5F9] pt-2.5 text-[11px] text-[#526174]">
+          <div className="flex flex-wrap items-center gap-3">
+            <span>
+              Last synced:{" "}
+              <strong className="font-medium text-[#1C2430]">
+                {formatIstScheduleLabel(lastSyncedIso)}
+              </strong>
+            </span>
+            {!isClosedCampaign && (
+              <span>
+                Next sync:{" "}
+                <strong className="font-medium text-[#1C2430]">
+                  {formatIstScheduleLabel(syncState.nextRunAt)}
+                </strong>
+              </span>
+            )}
+          </div>
+          <span className="font-medium text-[#1C2430]">
+            {getSyncSummaryMessage(syncState, isClosedCampaign, finalSyncPending)}
+          </span>
         </div>
-      )}
+      </div>
 
       {/* Optional Scatter Matrix */}
       {showMatrix && (
@@ -553,7 +939,7 @@ export function ReelsClient({
         />
       )}
 
-      {/* Ranked Reels Table */}
+      {/* Ranked Reels View (List or Card Gallery) */}
       {displayedReels.length === 0 ? (
         <div className="rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] p-10 text-center">
           <p className="text-sm font-medium text-[#18181B]">
@@ -567,9 +953,163 @@ export function ReelsClient({
               : "Try clearing one or more filters to view all reels."}
           </p>
         </div>
+      ) : viewMode === "cards" ? (
+        <ReelsCardGrid reels={displayedReels} hideBrandCampaign={Boolean(lockedCampaignId)} />
       ) : (
         <ReelsRankedTable reels={displayedReels} hideBrandCampaign={Boolean(lockedCampaignId)} />
       )}
+    </div>
+  );
+}
+
+export function ReelCard({
+  reel,
+  hideBrandCampaign = false,
+}: {
+  reel: RankedReel;
+  hideBrandCampaign?: boolean;
+}) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const [imgLoaded, setImgLoaded] = useState(false);
+  const meta = QUADRANT_META[reel.quadrant];
+  const hasCover = Boolean(reel.thumbnailUrl && !imgFailed);
+
+  return (
+    <article className="group flex flex-col overflow-hidden rounded-[16px] border border-[#DCE5EF] bg-[#FFFFFF] shadow-[0_2px_8px_rgba(28,36,48,0.04)] transition-shadow duration-200 hover:shadow-[0_8px_22px_rgba(28,36,48,0.08)]">
+      {/* Vertical 9:16 Cover Area */}
+      <a
+        href={reel.url}
+        target="_blank"
+        rel="noreferrer"
+        title={`Open Reel by ${reel.handle ? `@${reel.handle}` : reel.influencerName}`}
+        className="relative block aspect-[9/16] w-full overflow-hidden bg-[#F1F5F9]"
+      >
+        {hasCover ? (
+          <>
+            {!imgLoaded && (
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 animate-pulse bg-gradient-to-br from-[#F1F5F9] via-[#E8EEF5] to-[#DCE5EF]"
+              />
+            )}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={reel.thumbnailUrl!}
+              alt={reel.handle ? `Reel by @${reel.handle}` : `Reel by ${reel.influencerName}`}
+              loading="lazy"
+              decoding="async"
+              onLoad={() => setImgLoaded(true)}
+              onError={() => setImgFailed(true)}
+              className={`h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.02] ${
+                imgLoaded ? "opacity-100" : "opacity-0"
+              }`}
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#1C2430]/55 via-[#1C2430]/15 to-transparent"
+            />
+          </>
+        ) : (
+          <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#F8FAFC] via-[#F1F5F9] to-[#E8EEF5] px-3 text-center">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full border border-[#DCE5EF] bg-white/90 text-[#526174]">
+              <svg className="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z" />
+                <path d="m6.2 5.3 3.1 3.9" />
+                <path d="m12.4 3.4 3.1 4" />
+                <path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+              </svg>
+            </span>
+            <span className="text-[11px] font-medium text-[#526174]">No Reel preview</span>
+          </div>
+        )}
+
+        {/* Top-left Rank Badge */}
+        <span className="absolute left-2.5 top-2.5 inline-flex items-center rounded-full bg-[#1C2430]/80 px-2 py-0.5 text-[11px] font-bold tabular-nums text-white backdrop-blur-sm">
+          #{reel.rank}
+        </span>
+
+        {/* Top-right Performance Score Badge */}
+        <span
+          title="Normalized Performance Score (0-100)"
+          className={`absolute right-2.5 top-2.5 inline-flex min-w-[2rem] justify-center rounded-full border px-2 py-0.5 text-[11px] font-bold tabular-nums backdrop-blur-sm ${scoreBadgeCls(reel.score)}`}
+        >
+          {reel.score}
+        </span>
+
+        {/* Subtle Open Reel Affordance */}
+        <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-[#1C2430]/75 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm transition-colors group-hover:bg-[#FF7A1A]">
+          <span>Open Reel</span>
+          <span aria-hidden="true">↗</span>
+        </span>
+      </a>
+
+      {/* Information & Metrics Area */}
+      <div className="flex flex-1 flex-col p-3.5">
+        <div className="min-w-0">
+          <Link
+            href={`/influencers/${reel.influencerId}`}
+            className="block truncate text-sm font-semibold text-[#1C2430] transition-colors hover:text-[#FF7A1A]"
+          >
+            {reel.handle ? `@${reel.handle}` : reel.influencerName}
+          </Link>
+
+          {!hideBrandCampaign && (
+            <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-[#526174]">
+              {reel.brandName && (
+                <span className="truncate font-medium text-[#1C2430]">{reel.brandName}</span>
+              )}
+              {reel.brandName && <span aria-hidden="true">·</span>}
+              <Link
+                href={`/campaigns/${reel.campaignId}`}
+                title={reel.campaignName}
+                className="truncate hover:text-[#FF7A1A] hover:underline"
+              >
+                {reel.campaignName}
+              </Link>
+            </div>
+          )}
+        </div>
+
+        {/* 3-Column Metrics */}
+        <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-[#EDF3F9] pt-2.5 text-left">
+          <div>
+            <dt className="text-[10px] font-medium uppercase tracking-wide text-[#526174]">Views</dt>
+            <dd className="mt-0.5 text-xs font-bold tabular-nums text-[#1C2430]">{compact(reel.views)}</dd>
+          </div>
+          <div>
+            <dt className="text-[10px] font-medium uppercase tracking-wide text-[#526174]">Likes</dt>
+            <dd className="mt-0.5 text-xs font-bold tabular-nums text-[#1C2430]">{compact(reel.likes)}</dd>
+          </div>
+          <div>
+            <dt className="text-[10px] font-medium uppercase tracking-wide text-[#526174]">ER</dt>
+            <dd className="mt-0.5 text-xs font-bold tabular-nums text-[#1C2430]">{pct(reel.engagementRate)}</dd>
+          </div>
+        </dl>
+
+        {/* Quadrant Badge */}
+        <div className="mt-auto pt-2.5">
+          <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${meta.badgeCls}`}>
+            <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${meta.dotCls}`} />
+            {meta.label}
+          </span>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+export function ReelsCardGrid({
+  reels,
+  hideBrandCampaign = false,
+}: {
+  reels: RankedReel[];
+  hideBrandCampaign?: boolean;
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 xl:gap-5">
+      {reels.map((reel) => (
+        <ReelCard key={reel.id} reel={reel} hideBrandCampaign={hideBrandCampaign} />
+      ))}
     </div>
   );
 }

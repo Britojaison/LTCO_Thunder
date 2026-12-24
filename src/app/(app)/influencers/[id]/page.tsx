@@ -4,14 +4,17 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
 import { getInfluencer, influencerHistory, loadCreatorCardImages } from "@/lib/services/influencers";
+import { getInfluencerAudienceView } from "@/lib/services/audience-insights";
 import { listWorkspaceReels } from "@/lib/services/reels";
 import { ServiceError } from "@/lib/services/errors";
 import { Badge, btnSecondary, Card, FitScore } from "@/components/ui";
 import { cap, compact, dateIN, inr, pct } from "@/lib/format";
 import { removePromoAction } from "../actions";
 import { AddPromoForm, BlacklistControl, DeleteControl, DirectoryImageCardBody } from "./profile-actions";
+import { AudienceInsightsTab } from "./audience-insights-tab";
 import { InfluencerReelsView } from "./influencer-reels-view";
 import { RefreshProfileButton } from "@/components/instagram";
+import { SetReminderButton } from "@/components/reminders/set-reminder-button";
 import { uniqueMediaUrls } from "@/lib/reel-links";
 import "../directory.css";
 
@@ -44,7 +47,8 @@ async function Profile({
   searchParams: PageProps<"/influencers/[id]">["searchParams"];
 }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
-  const activeTab = sp.tab === "reels" ? "reels" : "profile";
+  const activeTab =
+    sp.tab === "reels" ? "reels" : sp.tab === "audience" ? "audience" : "profile";
   const { db, workspace } = await requireWorkspace();
   const inf = await getInfluencer(db, workspace.id, id).catch((e) => {
     if (e instanceof ServiceError && e.code === "not_found") notFound();
@@ -52,10 +56,11 @@ async function Profile({
   });
   const deleted = Boolean(inf.deleted_at);
   const hasImageFields = !deleted && "portrait_path" in inf;
-  const [history, images, reelsData] = await Promise.all([
+  const [history, images, reelsData, audienceView] = await Promise.all([
     influencerHistory(db, workspace.id, id),
     hasImageFields ? loadCreatorCardImages(db, workspace.id, [id]).then((result) => result[id], () => undefined) : undefined,
     listWorkspaceReels(db, workspace.id, { influencerId: id }).catch(() => ({ reels: [], brands: [], campaigns: [], influencers: [] })),
+    getInfluencerAudienceView(db, workspace.id, id),
   ]);
   const ratings = [inf.rating_reliability, inf.rating_quality, inf.rating_ease];
   const samplePosts = uniqueMediaUrls((inf.sample_posts as string[] | null) ?? []);
@@ -84,6 +89,15 @@ async function Profile({
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-[#71717A]">Base fit</span>
           <FitScore score={inf.fit_base_score !== null ? Math.round(Number(inf.fit_base_score)) : null} />
+          {!deleted && (
+            <SetReminderButton
+              prefill={{
+                influencerId: id,
+                defaultTitle: `Contact ${inf.name}`,
+                defaultPreset: "in_2_days",
+              }}
+            />
+          )}
           {!deleted && <Link href={`/influencers/${id}/edit`} className={btnSecondary}>Edit</Link>}
           {!deleted && <BlacklistControl id={id} blacklisted={inf.is_blacklisted} />}
           <DeleteControl id={id} deleted={deleted} />
@@ -117,10 +131,28 @@ async function Profile({
             {reelsData.reels.length}
           </span>
         </Link>
+        <Link
+          href={`/influencers/${id}?tab=audience`}
+          aria-current={activeTab === "audience" ? "page" : undefined}
+          className={`-mb-px inline-flex items-center gap-1.5 border-b-2 pb-1.5 pt-2 text-sm transition ${
+            activeTab === "audience"
+              ? "border-zinc-100 font-normal text-[#18181B]"
+              : "border-transparent text-[#71717A] hover:text-[#18181B]"
+          }`}
+        >
+          Audience Insights
+        </Link>
       </nav>
 
       {activeTab === "reels" ? (
         <InfluencerReelsView reels={reelsData.reels} />
+      ) : activeTab === "audience" ? (
+        <AudienceInsightsTab
+          initialView={audienceView}
+          influencerName={inf.name}
+          influencerHandle={inf.handle}
+          readOnly={deleted}
+        />
       ) : (
         <>
           {/* Top Hero Grid: Portrait (4 cols) + Audience & Rates (8 cols) */}

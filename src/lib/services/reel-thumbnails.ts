@@ -1,6 +1,8 @@
 import "server-only";
-import { instagramImageUrl, instagramPostLink } from "@/lib/reel-links";
+import type { Db } from "@/lib/supabase/server";
+import { httpsImageUrl, instagramImageUrl, instagramPostLink } from "@/lib/reel-links";
 import { discoverOwnMediaThumbnail, discoverReelThumbnail, fetchOwnMediaMap } from "./instagram";
+import { BUCKET } from "./storage";
 
 function openGraph(html: string, property: string) {
   for (const tag of html.matchAll(/<meta\s+[^>]*>/gi)) {
@@ -61,6 +63,51 @@ export async function resolveReelThumbnail(reelUrl: string, creatorHandle?: stri
 
   const ownImage = await discoverOwnMediaThumbnail(link.code).catch(() => undefined);
   return ownImage ?? resolveExternalThumbnail(link, validHandle(creatorHandle) ?? validHandle(link.handle));
+}
+
+const THUMB_EXT: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/jpg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
+
+/**
+ * Downloads an authorized Reel cover image and stores it in Supabase Storage so it does not
+ * break when temporary CDN URLs expire. Returns the storage path or null on failure.
+ */
+export async function cacheReelThumbnailToStorage(
+  db: Db,
+  workspaceId: string,
+  postId: string,
+  imageUrl: string | undefined | null,
+): Promise<string | null> {
+  const safeUrl = httpsImageUrl(imageUrl);
+  if (!safeUrl || typeof db.storage?.from !== "function") return null;
+
+  try {
+    const response = await fetch(safeUrl, {
+      signal: AbortSignal.timeout(8000),
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+    const rawType = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+    const ext = THUMB_EXT[rawType] ?? "jpg";
+    if (!rawType.startsWith("image/") && rawType !== "") return null;
+
+    const buffer = await response.arrayBuffer();
+    if (buffer.byteLength === 0 || buffer.byteLength > 2_000_000) return null;
+
+    const path = `${workspaceId}/reel-thumbnails/${postId}.${ext}`;
+    const { error } = await db.storage.from(BUCKET).upload(path, buffer, {
+      contentType: rawType || "image/jpeg",
+      upsert: true,
+    });
+    if (error) return null;
+    return path;
+  } catch {
+    return null;
+  }
 }
 
 export async function resolveMissingReelThumbnails(

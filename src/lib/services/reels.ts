@@ -5,12 +5,17 @@ import { derive, type Metrics } from "./metrics";
 import { httpsImageUrl } from "@/lib/reel-links";
 import { BUCKET } from "./storage";
 import type { ReelItem } from "@/lib/reels-ranking";
+import type { WorkspaceReelSyncState } from "@/lib/reels-sync-schedule";
+import { getWorkspaceReelSyncOverview } from "./reels-sync";
 
 export type ReelsDirectoryData = {
   reels: ReelItem[];
   brands: Array<{ id: string; name: string }>;
   campaigns: Array<{ id: string; name: string; brandId: string | null }>;
   influencers: Array<{ id: string; name: string; handle: string | null }>;
+  lastSyncedAt?: string | null;
+  syncState?: WorkspaceReelSyncState;
+  finalSyncPending?: boolean;
 };
 
 type PostRow = {
@@ -22,6 +27,7 @@ type PostRow = {
   posted_at: string | null;
   thumbnail_path: string | null;
   thumbnail_url?: string | null;
+  sync_status?: string | null;
 };
 
 type DealRow = {
@@ -67,8 +73,8 @@ export async function listWorkspaceReels(
       .order("posted_at", { ascending: false, nullsFirst: false })
       .overrideTypes<PostRow[], { merge: false }>();
 
-  const [current, brandsRes, campaignsRes] = await Promise.all([
-    loadPosts(`${baseCols}, thumbnail_url`),
+  const [current, brandsRes, campaignsRes, syncOverview] = await Promise.all([
+    loadPosts(`${baseCols}, thumbnail_url, sync_status`),
     db
       .from("brands_thunder")
       .select("id, name")
@@ -81,11 +87,13 @@ export async function listWorkspaceReels(
       .eq("workspace_id", workspaceId)
       .is("deleted_at", null)
       .order("name"),
+    getWorkspaceReelSyncOverview(db, workspaceId).catch(() => null),
   ]);
 
-  const { data: postRows, error: postError } = isMissingColumn(current.error, "thumbnail_url")
-    ? await loadPosts(baseCols)
-    : current;
+  const { data: postRows, error: postError } =
+    isMissingColumn(current.error, "thumbnail_url") || isMissingColumn(current.error, "sync_status")
+      ? await loadPosts(baseCols)
+      : current;
   fromDb(postError, "Loading reels");
   fromDb(brandsRes.error, "Loading reel brands");
   fromDb(campaignsRes.error, "Loading reel campaigns");
@@ -119,13 +127,22 @@ export async function listWorkspaceReels(
     dealsQuery = dealsQuery.eq("influencer_id", opts.influencerId);
   }
 
-  const [dealsRes, metricsRes] = await Promise.all([
+  const [dealsRes, metricsRes, lastSyncRes] = await Promise.all([
     dealsQuery,
     db
       .from("post_latest_metrics_thunder")
       .select("post_id, views, likes, comments, shares, saves, reposts, reach")
       .eq("workspace_id", workspaceId)
       .in("post_id", postIds),
+    db
+      .from("metric_snapshots_thunder")
+      .select("captured_at")
+      .eq("workspace_id", workspaceId)
+      .eq("source", "api")
+      .in("post_id", postIds)
+      .order("captured_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ]);
   fromDb(dealsRes.error, "Loading reel deals");
   fromDb(metricsRes.error, "Loading reel metrics");
@@ -226,5 +243,17 @@ export async function listWorkspaceReels(
       .map((c) => ({ id: c.id, name: c.name, brandId: c.brand_id }))
       .sort((a, b) => a.name.localeCompare(b.name)),
     influencers: [...influencers].sort((a, b) => a.name.localeCompare(b.name)),
+    lastSyncedAt:
+      syncOverview?.state.lastSuccessAt ??
+      (lastSyncRes.data as { captured_at?: string } | null)?.captured_at ??
+      null,
+    syncState: syncOverview?.state,
+    finalSyncPending: posts.some(
+      (p) =>
+        dealMap.has(p.deal_id) &&
+        (p.sync_status === "retry_pending" ||
+          p.sync_status === "rate_limited" ||
+          p.sync_status === "syncing"),
+    ),
   };
 }

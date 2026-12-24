@@ -47,6 +47,26 @@ async function discover(handle: string, mediaFields: string): Promise<Discovery>
   }
 }
 
+function parseRetryAfterSeconds(header: string | null): number {
+  if (!header) return 3600;
+  const numeric = Number(header.trim());
+  if (Number.isFinite(numeric) && numeric > 0) return Math.min(24 * 3600, Math.ceil(numeric));
+  const dateMs = Date.parse(header);
+  if (!Number.isNaN(dateMs)) {
+    const diff = Math.ceil((dateMs - Date.now()) / 1000);
+    if (diff > 0) return Math.min(24 * 3600, diff);
+  }
+  return 3600;
+}
+
+export class InstagramRateLimitError extends ServiceError {
+  retryAfterSeconds: number;
+  constructor(message: string, retryAfterSeconds = 3600) {
+    super(message);
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
 async function discoverOnce(handle: string, mediaFields: string, signal = AbortSignal.timeout(15000)): Promise<Discovery> {
   if (!instagramEnabled()) throw new ServiceError("Instagram lookup isn't set up. Add META_ACCESS_TOKEN and META_IG_USER_ID to the environment variables (.env.local, or Vercel → Settings → Environment Variables).", "validation");
   const h = normalizeHandle(handle);
@@ -60,7 +80,19 @@ async function discoverOnce(handle: string, mediaFields: string, signal = AbortS
     throw new ServiceError("Couldn't reach Instagram. Try again in a minute.");
   }
   const body = await res.json().catch(() => ({}));
-  if (!res.ok || body.error) throw graphError(body.error, h);
+  if (res.status === 429) {
+    throw new InstagramRateLimitError(
+      "Instagram rate limit reached. Try again in about an hour.",
+      parseRetryAfterSeconds(res.headers.get("retry-after")),
+    );
+  }
+  if (!res.ok || body.error) {
+    const err = graphError(body.error, h);
+    if (err instanceof InstagramRateLimitError) {
+      err.retryAfterSeconds = parseRetryAfterSeconds(res.headers.get("retry-after"));
+    }
+    throw err;
+  }
   return body.business_discovery as Discovery;
 }
 
@@ -68,7 +100,7 @@ function graphError(err: { code?: number; error_subcode?: number; message?: stri
   const code = err?.code;
   if (code === 190) return new ServiceError("Meta rejected the Instagram token (expired or invalid). Generate a new one and update META_ACCESS_TOKEN in the environment variables.");
   if (code === 4 || code === 17 || code === 32 || code === 613 || code === 80002)
-    return new ServiceError("Instagram rate limit reached. Try again in about an hour.");
+    return new InstagramRateLimitError("Instagram rate limit reached. Try again in about an hour.");
   if ((code === 100 || code === 10 || code === 200) && /\bprofile_picture_url\b/i.test(err?.message ?? ""))
     return new ServiceError(`Instagram: ${err?.message}`);
   if (code === 10 || code === 200) return new ServiceError("The Instagram token is missing a permission (instagram_basic, instagram_manage_insights, pages_read_engagement).");
@@ -467,7 +499,7 @@ export function shortcode(url: string) {
   return instagramPostLink(url)?.code ?? null;
 }
 
-const MEDIA = "like_count,comments_count,view_count,timestamp,permalink,reposts_count";
+const MEDIA = "like_count,comments_count,view_count,timestamp,permalink,reposts_count,media_url,thumbnail_url";
 
 export async function fetchOwnMediaMap(): Promise<Map<string, string>> {
   const map = new Map<string, string>();
@@ -539,9 +571,9 @@ export async function discoverReelThumbnail(handle: string, code: string) {
 }
 const MAX_PAGES = 6; // 6 × 50 = the influencer's latest 300 posts
 
-/** Finds the given posts in a creator's feed and returns likes and comments by shortcode. */
+/** Finds the given posts in a creator's feed and returns likes, comments, views, reposts, timestamp and thumbnail URL by shortcode. */
 async function findMedia(handle: string, codes: Set<string>, oldest: number) {
-  const found = new Map<string, { likes: number | null; comments: number | null; views: number | null; reposts: number | null }>();
+  const found = new Map<string, { likes: number | null; comments: number | null; views: number | null; reposts: number | null; publishedAt: string | null; thumbnailUrl: string | null }>();
   let after: string | undefined;
   for (let page = 0; page < MAX_PAGES && found.size < codes.size; page++) {
     const edge = after ? `media.after(${after}).limit(50){${MEDIA}}` : `media.limit(50){${MEDIA}}`;
@@ -549,7 +581,16 @@ async function findMedia(handle: string, codes: Set<string>, oldest: number) {
     const items = d.media?.data ?? [];
     for (const m of items) {
       const c = m.permalink ? shortcode(m.permalink) : null;
-      if (c && codes.has(c)) found.set(c, { likes: m.like_count ?? null, comments: m.comments_count ?? null, views: m.view_count ?? null, reposts: m.reposts_count ?? null });
+      if (c && codes.has(c)) {
+        found.set(c, {
+          likes: m.like_count ?? null,
+          comments: m.comments_count ?? null,
+          views: m.view_count ?? null,
+          reposts: m.reposts_count ?? null,
+          publishedAt: m.timestamp ?? null,
+          thumbnailUrl: instagramImageUrl(m.thumbnail_url) ?? instagramImageUrl(m.media_url) ?? null,
+        });
+      }
     }
     after = d.media?.paging?.cursors?.after;
     const last = items.at(-1)?.timestamp;
@@ -557,6 +598,8 @@ async function findMedia(handle: string, codes: Set<string>, oldest: number) {
   }
   return found;
 }
+
+export const fetchCreatorMediaForReels = findMedia;
 
 export type RefreshResult = { updated: number; notFound: string[]; skipped: string[]; errors: string[] };
 
@@ -577,7 +620,7 @@ export async function refreshPostsFromInstagram(db: Db, workspaceId: string, use
   if (!dealIds.length) return out;
 
   const [{ data: posts, error: pErr }, { data: deals, error: dErr }] = await Promise.all([
-    db.from("posts_thunder").select("id, deal_id, url, format, posted_at").eq("workspace_id", workspaceId).in("deal_id", dealIds).is("deleted_at", null),
+    db.from("posts_thunder").select("id, deal_id, url, format, posted_at, thumbnail_path").eq("workspace_id", workspaceId).in("deal_id", dealIds).is("deleted_at", null),
     db.from("deals_thunder").select("id, influencer:influencers_thunder(handle)").eq("workspace_id", workspaceId).in("id", dealIds),
   ]);
   fromDb(pErr ?? dErr, "Loading posts");
@@ -587,12 +630,12 @@ export async function refreshPostsFromInstagram(db: Db, workspaceId: string, use
   }));
 
   // Group posts by influencer handle.
-  const groups = new Map<string, { id: string; code: string; url: string; posted_at: string | null }[]>();
+  const groups = new Map<string, { id: string; code: string; url: string; posted_at: string | null; thumbnail_path: string | null }[]>();
   for (const p of posts ?? []) {
     const code = shortcode(p.url);
     const h = handleOf.get(p.deal_id);
     if (p.format === "story" || !code || !h) { out.skipped.push(p.url); continue; }
-    groups.set(h, [...(groups.get(h) ?? []), { id: p.id, code, url: p.url, posted_at: p.posted_at }]);
+    groups.set(h, [...(groups.get(h) ?? []), { id: p.id, code, url: p.url, posted_at: p.posted_at, thumbnail_path: p.thumbnail_path ?? null }]);
   }
   if (!groups.size) return out;
 
@@ -602,6 +645,7 @@ export async function refreshPostsFromInstagram(db: Db, workspaceId: string, use
   const latestOf = new Map((latest ?? []).map((m) => [m.post_id as string, m as Record<string, number | null>]));
 
   const rows: Record<string, unknown>[] = [];
+  const pendingThumbs: { postId: string; thumbnailUrl: string }[] = [];
   const now = new Date().toISOString();
   for (const [handle, list] of groups) {
     const oldest = Math.min(...list.map((p) => (p.posted_at ? new Date(p.posted_at).getTime() : 0))) - 3 * 864e5;
@@ -619,6 +663,9 @@ export async function refreshPostsFromInstagram(db: Db, workspaceId: string, use
     for (const p of list) {
       const m = found.get(p.code);
       if (!m) { out.notFound.push(p.url); continue; }
+      if (!p.thumbnail_path && m.thumbnailUrl) {
+        pendingThumbs.push({ postId: p.id, thumbnailUrl: m.thumbnailUrl });
+      }
       const prev = latestOf.get(p.id) ?? {};
       const carried = Object.fromEntries(METRIC_KEYS.map((k) => [k, prev[k] ?? null]));
       rows.push({
@@ -633,5 +680,218 @@ export async function refreshPostsFromInstagram(db: Db, workspaceId: string, use
     fromDb(error, "Saving metrics");
     out.updated = rows.length;
   }
+  if (pendingThumbs.length) {
+    const { cacheReelThumbnailToStorage } = await import("./reel-thumbnails");
+    await Promise.all(
+      pendingThumbs.map(async ({ postId, thumbnailUrl }) => {
+        const path = await cacheReelThumbnailToStorage(db, workspaceId, postId, thumbnailUrl);
+        if (path) {
+          await db
+            .from("posts_thunder")
+            .update({ thumbnail_path: path })
+            .eq("workspace_id", workspaceId)
+            .eq("id", postId)
+            .is("thumbnail_path", null);
+        }
+      }),
+    );
+  }
+  return out;
+}
+
+export type ReelResyncItemOutcome = {
+  postId: string;
+  url: string;
+  handle: string | null;
+  reason: string;
+};
+
+export type ReelResyncResult = {
+  processed: number;
+  updated: number;
+  failed: ReelResyncItemOutcome[];
+  skipped: ReelResyncItemOutcome[];
+  syncedAt: string | null;
+};
+
+/**
+ * Refreshes latest Instagram metrics for an explicit list of Reel post IDs within a workspace.
+ * Groups lookups by influencer handle to avoid duplicate API requests, preserves existing
+ * metrics when fields or posts are unavailable, and never overwrites unavailable values with 0.
+ */
+export async function refreshSelectedReelsFromInstagram(
+  db: Db,
+  workspaceId: string,
+  userId: string,
+  postIds: string[],
+): Promise<ReelResyncResult> {
+  const uniqueIds = [...new Set(postIds)].filter(Boolean);
+  if (!uniqueIds.length) {
+    return { processed: 0, updated: 0, failed: [], skipped: [], syncedAt: null };
+  }
+
+  const { data: posts, error: pErr } = await db
+    .from("posts_thunder")
+    .select("id, deal_id, url, format, posted_at, thumbnail_path")
+    .eq("workspace_id", workspaceId)
+    .in("id", uniqueIds)
+    .is("deleted_at", null);
+  fromDb(pErr, "Loading reels for resync");
+
+  const postRows = posts ?? [];
+  const dealIds = [...new Set(postRows.map((p) => p.deal_id))];
+  const { data: deals, error: dErr } = dealIds.length
+    ? await db
+        .from("deals_thunder")
+        .select("id, influencer:influencers_thunder(handle)")
+        .eq("workspace_id", workspaceId)
+        .in("id", dealIds)
+        .is("deleted_at", null)
+    : { data: [], error: null };
+  fromDb(dErr, "Loading reel deals");
+
+  const handleOf = new Map(
+    (deals ?? []).map((d) => {
+      const i = d.influencer as unknown as { handle: string } | { handle: string }[] | null;
+      return [d.id, Array.isArray(i) ? i[0]?.handle : i?.handle];
+    }),
+  );
+
+  const out: ReelResyncResult = {
+    processed: postRows.length,
+    updated: 0,
+    failed: [],
+    skipped: [],
+    syncedAt: null,
+  };
+  if (!postRows.length) return out;
+
+  const groups = new Map<
+    string,
+    { id: string; code: string; url: string; posted_at: string | null; thumbnail_path: string | null }[]
+  >();
+  for (const p of postRows) {
+    const code = shortcode(p.url);
+    const h = handleOf.get(p.deal_id) ?? null;
+    if (p.format === "story" || !code || !h) {
+      out.skipped.push({
+        postId: p.id,
+        url: p.url,
+        handle: h,
+        reason: !h ? "Missing influencer Instagram handle" : "Invalid or unsupported Reel URL",
+      });
+      continue;
+    }
+    const list = groups.get(h) ?? [];
+    list.push({
+      id: p.id,
+      code,
+      url: p.url,
+      posted_at: p.posted_at,
+      thumbnail_path: p.thumbnail_path ?? null,
+    });
+    groups.set(h, list);
+  }
+  if (!groups.size) return out;
+
+  const eligibleIds = [...groups.values()].flat().map((p) => p.id);
+  const { data: latest, error: lErr } = await db
+    .from("post_latest_metrics_thunder")
+    .select("*")
+    .eq("workspace_id", workspaceId)
+    .in("post_id", eligibleIds);
+  fromDb(lErr, "Loading existing reel metrics");
+  const latestOf = new Map((latest ?? []).map((m) => [m.post_id as string, m as Record<string, number | null>]));
+
+  const rows: Record<string, unknown>[] = [];
+  const pendingThumbs: { postId: string; thumbnailUrl: string }[] = [];
+  const now = new Date().toISOString();
+  let fatalError: string | null = null;
+
+  for (const [handle, list] of groups) {
+    if (fatalError) {
+      for (const p of list) {
+        out.failed.push({ postId: p.id, url: p.url, handle, reason: fatalError });
+      }
+      continue;
+    }
+
+    const oldest = Math.min(...list.map((p) => (p.posted_at ? new Date(p.posted_at).getTime() : 0))) - 3 * 864e5;
+    let found: Awaited<ReturnType<typeof findMedia>>;
+    try {
+      found = await findMedia(handle, new Set(list.map((p) => p.code)), oldest);
+    } catch (e) {
+      const notReadable = e instanceof ServiceError && e.code === "validation" && /can't be looked up/.test(e.message);
+      const reason = notReadable
+        ? `@${handle} is not a public Business/Creator account or handle changed`
+        : e instanceof ServiceError
+          ? e.message
+          : "Instagram lookup failed";
+      for (const p of list) {
+        out.failed.push({ postId: p.id, url: p.url, handle, reason });
+      }
+      if (e instanceof ServiceError && /token|rate limit|permission|isn't set up|META_IG_USER_ID/.test(e.message)) {
+        fatalError = reason;
+      }
+      continue;
+    }
+
+    for (const p of list) {
+      const m = found.get(p.code);
+      if (!m) {
+        out.skipped.push({
+          postId: p.id,
+          url: p.url,
+          handle,
+          reason: "Reel not found in creator's recent 300 posts (or deleted)",
+        });
+        continue;
+      }
+      if (!p.thumbnail_path && m.thumbnailUrl) {
+        pendingThumbs.push({ postId: p.id, thumbnailUrl: m.thumbnailUrl });
+      }
+      const prev = latestOf.get(p.id) ?? {};
+      const carried = Object.fromEntries(METRIC_KEYS.map((k) => [k, prev[k] ?? null]));
+      rows.push({
+        ...carried,
+        likes: m.likes ?? prev.likes ?? null,
+        comments: m.comments ?? prev.comments ?? null,
+        views: m.views ?? prev.views ?? null,
+        reposts: m.reposts ?? prev.reposts ?? null,
+        workspace_id: workspaceId,
+        post_id: p.id,
+        snapshot_point: "adhoc",
+        captured_at: now,
+        screenshot_paths: [],
+        source: "api",
+        created_by: userId,
+      });
+    }
+  }
+
+  if (rows.length) {
+    const { error } = await db.from("metric_snapshots_thunder").insert(rows);
+    fromDb(error, "Saving refreshed reel metrics");
+    out.updated = rows.length;
+    out.syncedAt = now;
+  }
+
+  if (pendingThumbs.length) {
+    const { cacheReelThumbnailToStorage } = await import("./reel-thumbnails");
+    await Promise.all(
+      pendingThumbs.map(async ({ postId, thumbnailUrl }) => {
+        const path = await cacheReelThumbnailToStorage(db, workspaceId, postId, thumbnailUrl);
+        if (path) {
+          await db
+            .from("posts_thunder")
+            .update({ thumbnail_path: path })
+            .eq("workspace_id", workspaceId)
+            .eq("id", postId)
+            .is("thumbnail_path", null);
+        }
+      }),
+    );
+  }
+
   return out;
 }
