@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type { NavbarWarningItem } from "@/lib/warnings";
 
@@ -15,8 +14,6 @@ export function NavbarWarningsClient({
   warnings: NavbarWarningItem[];
   sessionKey: string;
 }) {
-  const pathname = usePathname();
-  const isDashboard = pathname === "/dashboard" || pathname?.startsWith("/dashboard/");
   const prefersReducedMotion = useReducedMotion();
 
   const [open, setOpen] = useState(false);
@@ -163,14 +160,8 @@ export function NavbarWarningsClient({
           border: "1px solid rgba(255, 255, 255, 0.65)",
           boxShadow: "inset 0 1px 1px rgba(255, 255, 255, 0.85)",
         }}
-        className={`relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A1A] ${
-          isDashboard
-            ? open
-              ? "bg-white/35 backdrop-blur-[20px]"
-              : "bg-white/20 backdrop-blur-[20px] hover:bg-white/30"
-            : open
-              ? "bg-[#FFE8D5]"
-              : "bg-white/65 backdrop-blur-[20px] hover:bg-white/90"
+        className={`relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full backdrop-blur-[20px] transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A1A] ${
+          open ? "bg-white/40" : "bg-white/25 hover:bg-white/40"
         }`}
       >
         {/* Lucide TriangleAlert */}
