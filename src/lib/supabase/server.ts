@@ -10,6 +10,18 @@ export async function createClient() {
   // Supabase reads the clock (token expiry). Mark every DB access as request-time so
   // Cache Components never tries to prerender it.
   await connection();
+  return createCookieClient();
+}
+
+/**
+ * Cookie-bound Supabase client without `connection()`, for use inside `'use cache: private'`
+ * functions (which allow `cookies()` but forbid `connection()`).
+ */
+export async function createCachedClient() {
+  return createCookieClient();
+}
+
+async function createCookieClient() {
   const cookieStore = await cookies();
   return createServerClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
     db: { schema: "thunder" },
@@ -19,7 +31,7 @@ export async function createClient() {
         try {
           toSet.forEach(({ name, value, options }) => cookieStore.set(name, value, options));
         } catch {
-          // Called from a Server Component: cookies are read-only there. proxy.ts refreshes sessions.
+          // Called from a Server Component or cached scope: cookies are read-only there. proxy.ts refreshes sessions.
         }
       },
     },

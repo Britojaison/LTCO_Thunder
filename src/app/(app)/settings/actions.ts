@@ -1,6 +1,6 @@
 "use server";
 
-import { refresh } from "next/cache";
+import { refresh, updateTag } from "next/cache";
 import { requireWorkspace } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { ServiceError } from "@/lib/services/errors";
@@ -59,6 +59,7 @@ export async function brandingAction(_: State, form: FormData): Promise<State> {
   } catch (e) {
     return { error: message(e) };
   }
+  updateTag("workspace-session");
   refresh();
   return { ok: "Branding saved. Client reports use it from now on." };
 }

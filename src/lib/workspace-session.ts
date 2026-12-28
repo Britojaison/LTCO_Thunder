@@ -1,6 +1,6 @@
 import "server-only";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { cookies } from "next/headers";
 import { ACTIVE_WS_COOKIE } from "@/lib/auth";
 import { normalizeInviteToken } from "@/lib/invite-link";
@@ -12,6 +12,7 @@ export async function activateJoinedWorkspace(workspaceId: string) {
   (await cookies()).set(ACTIVE_WS_COOKIE, workspaceId, {
     path: "/", sameSite: "lax", httpOnly: true, maxAge: 60 * 60 * 24 * 365,
   });
+  updateTag("workspace-session");
   revalidatePath("/onboarding");
 }
 
