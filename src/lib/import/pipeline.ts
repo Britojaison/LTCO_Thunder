@@ -310,11 +310,7 @@ function diceCoefficient(a: string, b: string): number {
 function collectMappedValues(raw: Record<string, string>, mapping: ColumnMappingRecord): Partial<Record<ThunderFieldKey, string>> {
   const out: Partial<Record<ThunderFieldKey, string>> = {};
   for (const [col, target] of Object.entries(mapping)) {
-<<<<<<< HEAD
-    if (!target || target === "__custom__" || target.startsWith("__deal_")) continue;
-=======
     if (!target || isCustomFieldTarget(target)) continue;
->>>>>>> dashboard
     const val = raw[col];
     if (val !== undefined && val !== "") {
       out[target as ThunderFieldKey] = val;

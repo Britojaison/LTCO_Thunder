@@ -28,24 +28,6 @@ export interface ColumnMappingSuggestion {
 }
 
 export const CUSTOM_FIELD_TARGET = "__custom__" as const;
-<<<<<<< HEAD
-export const DEAL_FIELD_TARGETS = [
-  "__deal_client_price__",
-  "__deal_payout__",
-  "__deal_product__",
-  "__deal_payment_status__",
-] as const;
-export type DealFieldTarget = (typeof DEAL_FIELD_TARGETS)[number];
-export type ColumnMappingTarget = ThunderFieldKey | typeof CUSTOM_FIELD_TARGET | DealFieldTarget | null;
-export type ColumnMappingRecord = Record<string, ColumnMappingTarget>;
-
-const DEAL_HEADER_RULES: { target: DealFieldTarget; pattern: RegExp }[] = [
-  { target: "__deal_client_price__", pattern: /^(client[_\s]?price|cost[_\s]?to[_\s]?client|client[_\s]?fee|client[_\s]?budget|budget)$/i },
-  { target: "__deal_payout__", pattern: /^(payout|creator[_\s]?fee|creator[_\s]?payout)$/i },
-  { target: "__deal_product__", pattern: /^product$/i },
-  { target: "__deal_payment_status__", pattern: /^payment[_\s]?status$/i },
-];
-=======
 export const CUSTOM_FIELD_PREFIX = "__custom__:" as const;
 export type CustomFieldTarget = typeof CUSTOM_FIELD_TARGET | `${typeof CUSTOM_FIELD_PREFIX}${string}`;
 export type ColumnMappingTarget = ThunderFieldKey | CustomFieldTarget | null;
@@ -176,7 +158,6 @@ export function validateSampleValuesForField(
 
   return { valid: true };
 }
->>>>>>> dashboard
 
 function normalizeHeader(header: string): string {
   return header

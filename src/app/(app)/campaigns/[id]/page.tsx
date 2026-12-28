@@ -55,30 +55,12 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
     if (e instanceof ServiceError && e.code === "not_found") notFound();
     throw e;
   });
-<<<<<<< HEAD
-  const [ov, urls, team, activity, perfRows] = await Promise.all([
-    campaignOverview(db, workspace.id, id), signedUrls(db, [campaign.brand?.logo_path]),
-    listMembers(db, workspace.id), campaignActivity(db, workspace.id, id),
-    campaignPerformance(db, workspace.id, id),
-=======
   const [ov, urls, team, activity] = await Promise.all([
     campaignOverview(db, workspace.id, id),
     signedUrls(db, [campaign.brand?.logo_path]),
     listMembers(db, workspace.id),
     campaignActivity(db, workspace.id, id),
->>>>>>> dashboard
   ]);
-  const metricsByDeal = new Map<string, { views: number; likes: number }>();
-  let totalViews = 0;
-  let totalLikes = 0;
-  for (const row of perfRows) {
-    const m = sumMetrics(row.posts.map((p) => p.latest).filter(Boolean) as Metrics[]);
-    const v = m.views ?? 0;
-    const l = m.likes ?? 0;
-    metricsByDeal.set(row.deal.id, { views: v, likes: l });
-    totalViews += v;
-    totalLikes += l;
-  }
   const logo = campaign.brand?.logo_path ? urls[campaign.brand.logo_path] : undefined;
   const findHref = `/influencers?competitor_brand_id=${campaign.brand_id}&competitor_days=90`;
   const products = await brandProducts(db, workspace.id, campaign.brand_id);
@@ -207,27 +189,6 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
         </div>
       </header>
 
-<<<<<<< HEAD
-      {/* Row 4: 4 KPI glass cards */}
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="glass-card rounded-[20px] p-5">
-          <dt className="text-xs text-zinc-400">Cost to client</dt>
-          <dd className="kpi-number mt-2 text-2xl font-semibold tabular-nums text-zinc-100">{inr(ov.fin.cost_to_client)}</dd>
-        </div>
-        <div className="glass-card rounded-[20px] p-5">
-          <dt className="text-xs text-zinc-400">Cost to agency</dt>
-          <dd className="kpi-number mt-2 text-2xl font-semibold tabular-nums text-zinc-100">{ov.fin.cost_to_agency ? inr(ov.fin.cost_to_agency) : "NOT ENTERED"}</dd>
-        </div>
-        <div className="glass-card rounded-[20px] p-5">
-          <dt className="text-xs text-zinc-400">Cumulative views</dt>
-          <dd className="kpi-number mt-2 text-2xl font-semibold tabular-nums text-zinc-100">{totalViews > 0 ? compact(totalViews) : "–"}</dd>
-        </div>
-        <div className="glass-card rounded-[20px] p-5">
-          <dt className="text-xs text-zinc-400">Cumulative likes</dt>
-          <dd className="kpi-number mt-2 text-2xl font-semibold tabular-nums text-zinc-100">{totalLikes > 0 ? compact(totalLikes) : "–"}</dd>
-        </div>
-      </dl>
-=======
       {/* 3. Financial Summary Cards (4 equal columns) */}
       <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className={SOFT_IVORY_CARD}>
@@ -245,7 +206,6 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
             </p>
           )}
         </div>
->>>>>>> dashboard
 
         <div className={SOFT_IVORY_CARD}>
           <dt className="text-xs font-medium text-[#6B7280]">Cost to agency</dt>
@@ -364,70 +324,7 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
               </Link>
               .
             </p>
-<<<<<<< HEAD
-          ) : (
-            <div className="space-y-3">
-              <div className="overflow-x-auto rounded-xl border border-white/10">
-                <table className="w-full text-sm">
-                  <thead className="border-b border-white/10 bg-white/[0.04] text-left text-xs text-zinc-400">
-                    <tr>
-                      <th className="px-4 py-2.5 font-medium">Influencer</th>
-                      <th className="px-3 py-2.5 font-medium">Stage</th>
-                      <th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">Cost to client</th>
-                      <th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">Cost to agency</th>
-                      <th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">Views</th>
-                      <th className="whitespace-nowrap px-4 py-2.5 text-right font-medium">Likes</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {ov.deals.map((d) => (
-                      <tr key={d.id} className={`border-t border-white/10 first:border-t-0 ${d.dropped ? "text-zinc-500 line-through" : "text-zinc-200"}`}>
-                        <td className="px-4 py-2.5">
-                          <Link href={`/campaigns/${id}/deals/${d.id}`} className="font-medium text-[#FA7929] underline decoration-[#FA7929]/40 underline-offset-2 hover:decoration-[#FA7929]">{d.influencer?.name ?? "–"}</Link>
-                          <span className="ml-1.5 text-xs text-zinc-400">{d.influencer ? `@${d.influencer.handle} · ${compact(d.influencer.followers)}` : ""}</span>
-                          {d.product && <span className="ml-1.5 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[11px] text-zinc-200">{d.product}</span>}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-zinc-300">{d.stage}</td>
-                        {d.client_price === null && d.payout === null ? (
-                          <td colSpan={2} className="whitespace-nowrap px-3 py-2.5 text-right">
-                            <Link href={`/campaigns/${id}/deals/${d.id}`} className="text-xs font-medium text-[#FA7929] hover:underline">Set price →</Link>
-                          </td>
-                        ) : (
-                          <>
-                            <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{inr(d.client_price)}</td>
-                            <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{inr(d.payout)}</td>
-                          </>
-                        )}
-                        <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{inr(d.margin)}</td>
-                        <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums">{d.margin_pct === null ? "–" : `${d.margin_pct}%`}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p className="text-xs text-zinc-500">Click an influencer’s name to open their deal: price, payout, contract, contact log and payment. Use the Pipeline tab to move them through stages.</p>
-            </div>
-          )}
-        </Card>
-        <Card title="Details">
-          <dl className="space-y-3 text-sm text-zinc-200">
-            <div><dt className="text-xs text-zinc-400">Dates</dt><dd>{campaign.start_date ? `${dateIN(campaign.start_date)} – ${dateIN(campaign.end_date)}` : "No dates set"}</dd></div>
-            <div><dt className="text-xs text-zinc-400">Objective</dt><dd>{campaign.objective || "–"}</dd></div>
-            <div>
-              <dt className="text-xs text-zinc-400">Deliverables required</dt>
-              <dd>{campaign.deliverables.length ? campaign.deliverables.map((d) => `${d.count} ${cap(d.format)}${d.count > 1 ? "s" : ""}`).join(", ") : "–"}</dd>
-            </div>
-            <div><dt className="text-xs text-zinc-400">Brief</dt><dd className="whitespace-pre-line">{campaign.brief || "–"}</dd></div>
-          </dl>
-        </Card>
-      </div>
-
-      <Card title="Activity">
-        {activity.length === 0 ? (
-          <p className="text-sm text-zinc-400">No activity recorded yet.</p>
-=======
           </div>
->>>>>>> dashboard
         ) : (
           <CampaignInfluencersTable campaignId={id} deals={ov.deals} />
         )}
