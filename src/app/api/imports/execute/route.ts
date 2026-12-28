@@ -279,7 +279,7 @@ export async function POST(request: NextRequest) {
                   created_by: user.id,
                 };
               })
-              .filter(Boolean);
+              .filter((r): r is NonNullable<typeof r> => r !== null);
 
             for (let i = 0; i < metricRows.length; i += 200) {
               const { error: metricErr } = await db.from("metric_snapshots_thunder").insert(metricRows.slice(i, i + 200));

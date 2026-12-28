@@ -306,20 +306,6 @@ export function suggestColumnMappings(
       };
     }
 
-    const dealMatch = DEAL_HEADER_RULES.find((r) => r.pattern.test(sourceColumn.trim()) || r.pattern.test(norm));
-    if (dealMatch) {
-      return {
-        sourceColumn,
-        normalizedHeader: norm,
-        sampleValues,
-        targetField: dealMatch.target,
-        confidence: 0.95,
-        matchKind: "synonym" as MappingMatchKind,
-        needsReview: false,
-        reason: "Campaign deal field match",
-      };
-    }
-
     // Fuzzy search
     const fuzzyHits = FUSE.search(norm);
     if (fuzzyHits.length > 0) {
