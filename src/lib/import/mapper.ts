@@ -20,7 +20,7 @@ export interface ColumnMappingSuggestion {
   sourceColumn: string;
   normalizedHeader: string;
   sampleValues: string[];
-  targetField: ThunderFieldKey | null;
+  targetField: ColumnMappingTarget;
   confidence: number; // 0..1
   matchKind: MappingMatchKind;
   needsReview: boolean;

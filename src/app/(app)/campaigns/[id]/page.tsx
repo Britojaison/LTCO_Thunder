@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
 import { getCampaign, campaignOverview, campaignActivity, memberName } from "@/lib/services/campaigns";
+import { campaignPerformance } from "@/lib/services/posts";
+import { sumMetrics, type Metrics } from "@/lib/services/metrics";
 import { listMembers } from "@/lib/services/team";
 import { signedUrls } from "@/lib/services/storage";
 import { ServiceError } from "@/lib/services/errors";

@@ -245,7 +245,7 @@ export function NewCampaignWorkspace({
               : "text-zinc-200 hover:text-white"
           }`}
         >
-          Import file
+          Import Campaign (Excel / CSV)
         </button>
       </div>
 

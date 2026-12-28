@@ -106,6 +106,7 @@ export function ImportWizard({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [workspaceTab, setWorkspaceTab] = useState<"new" | "history">("new");
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
+  const [importMode, setImportMode] = useState<"campaign" | "influencers">("campaign");
   const [method, setMethod] = useState<ImportSourceType>("csv");
 
   // Step 1 state
