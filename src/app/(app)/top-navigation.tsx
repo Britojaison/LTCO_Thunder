@@ -62,12 +62,9 @@ function NavigationLinks({ pathname }: { pathname?: string }) {
   const prefersReducedMotion = useReducedMotion();
 
   const dockStyle = {
-    background: "rgba(255, 255, 255, 0.35)",
-    backdropFilter: "blur(24px) saturate(150%)",
-    WebkitBackdropFilter: "blur(24px) saturate(150%)",
-    border: "1px solid rgba(255, 255, 255, 0.75)",
-    boxShadow:
-      "inset 0 1px 1px rgba(255, 255, 255, 0.8), inset 0 -1px 1px rgba(0, 0, 0, 0.03)",
+    background: "transparent",
+    backdropFilter: "blur(3px) saturate(200%)",
+    WebkitBackdropFilter: "blur(3px) saturate(200%)",
   };
 
   return (
@@ -77,6 +74,19 @@ function NavigationLinks({ pathname }: { pathname?: string }) {
         style={{ ...dockStyle, padding: "4px" }}
         className="relative inline-flex items-center justify-center gap-1 overflow-hidden rounded-full"
       >
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-full"
+          style={{
+            padding: "1.25px",
+            background:
+              "linear-gradient(135deg, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.16) 24%, rgba(0, 0, 0, 0.06) 50%, rgba(0, 0, 0, 0.18) 76%, rgba(0, 0, 0, 0.58) 100%)",
+            WebkitMask:
+              "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
+            WebkitMaskComposite: "xor",
+            maskComposite: "exclude",
+          }}
+        />
         {links.map(([href, label]) => {
           const active = pathname === href || pathname?.startsWith(`${href}/`);
 
@@ -94,7 +104,7 @@ function NavigationLinks({ pathname }: { pathname?: string }) {
               className={`relative z-10 inline-flex h-[36px] shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3.5 text-[16px] font-light leading-none text-[#000000] transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 sm:px-4 ${
                 active
                   ? ""
-                  : "bg-transparent hover:bg-white/20 focus-visible:outline-[#FB923C]"
+                  : "bg-transparent hover:bg-white/20 focus-visible:outline-[#FA7929]"
               }`}
             >
               {active && (
@@ -106,7 +116,7 @@ function NavigationLinks({ pathname }: { pathname?: string }) {
                   }}
                   aria-hidden="true"
                   style={{
-                    backgroundColor: "#FB923C",
+                    backgroundColor: "#FA7929",
                     boxShadow:
                       "inset 0 1px 1px rgba(255, 255, 255, 0.35), 0 1px 4px rgba(28, 25, 23, 0.06)",
                   }}
