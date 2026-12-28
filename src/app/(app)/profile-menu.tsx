@@ -87,10 +87,12 @@ export function ProfileMenu({
         aria-expanded={open}
         title={`${displayName} · ${workspaceName}`}
         onClick={() => setOpen((prev) => !prev)}
-        className={`flex h-[35px] w-[35px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#FFE5CE] text-xs font-semibold text-[#B9540C] ring-1 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A1A] ${
-          open
-            ? "bg-[#FFD8B8] ring-[#FF7A1A]/45"
-            : "ring-[#FF7A1A]/20 hover:bg-[#FFD8B8]"
+        style={{
+          border: "1px solid rgba(255, 255, 255, 0.65)",
+          boxShadow: "inset 0 1px 1px rgba(255, 255, 255, 0.85)",
+        }}
+        className={`flex h-[35px] w-[35px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#FFE5CE] text-xs font-semibold text-[#B9540C] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A1A] ${
+          open ? "bg-[#FFD8B8]" : "hover:bg-[#FFD8B8]"
         }`}
       >
         {initials}

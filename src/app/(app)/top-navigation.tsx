@@ -43,13 +43,17 @@ export function SettingsNavLink() {
       aria-label="Settings"
       title="Settings"
       aria-current={active ? "page" : undefined}
-      style={{ color: "#1C1917" }}
-      className={`flex size-9 shrink-0 items-center justify-center rounded-full border transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A1A] ${
+      style={{
+        color: "#1C1917",
+        border: "1px solid rgba(255, 255, 255, 0.65)",
+        boxShadow: "inset 0 1px 1px rgba(255, 255, 255, 0.85)",
+      }}
+      className={`flex size-9 shrink-0 items-center justify-center rounded-full transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A1A] ${
         isDashboard
-          ? "border-white/25 bg-white/20 backdrop-blur-[20px] hover:bg-white/30"
+          ? "bg-white/20 backdrop-blur-[20px] hover:bg-white/30"
           : active
-            ? "border-[#FF7A1A]/25 bg-[#FFE8D5]"
-            : "border-white/90 bg-white/65 backdrop-blur-[20px] hover:bg-white/90"
+            ? "bg-[#FFE8D5]"
+            : "bg-white/65 backdrop-blur-[20px] hover:bg-white/90"
       }`}
     >
       <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -97,8 +101,8 @@ function NavigationLinks({ pathname }: { pathname?: string }) {
     <LayoutGroup id="top-navigation">
       <nav
         aria-label="Main navigation"
-        style={dockStyle}
-        className="relative inline-flex min-h-[46px] items-center justify-center gap-0.5 overflow-hidden rounded-full p-[4px]"
+        style={{ ...dockStyle, padding: "4px" }}
+        className="relative inline-flex items-center justify-center gap-1 overflow-hidden rounded-full"
       >
         <span
           aria-hidden="true"
@@ -125,7 +129,7 @@ function NavigationLinks({ pathname }: { pathname?: string }) {
               href={href}
               prefetch
               aria-current={active ? "page" : undefined}
-              className={`relative z-10 inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3.5 py-2 text-[14px] leading-none text-[#000000] transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 sm:px-4 ${
+              className={`relative z-10 inline-flex h-[36px] shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3.5 text-[14px] leading-none text-[#000000] transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 sm:px-4 ${
                 active
                   ? "font-semibold"
                   : isDashboard

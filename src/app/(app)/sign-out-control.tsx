@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 
 const CLOSE_MS = 180;
 
-export function SignOutControl({ variant = "sidebar" }: { variant?: "sidebar" | "topbar" | "button" }) {
+export function SignOutControl({ variant = "sidebar" }: { variant?: "sidebar" | "topbar" | "button" | "settings" }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
@@ -72,6 +72,17 @@ export function SignOutControl({ variant = "sidebar" }: { variant?: "sidebar" | 
             <path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5" /><path d="M14 16l4-4-4-4M18 12H9" />
           </svg>
           <span>Log out</span>
+        </button>
+      ) : variant === "settings" ? (
+        <button ref={triggerRef} type="button" aria-haspopup="dialog" aria-expanded={mounted}
+          onClick={show}
+          className="flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-sm font-medium text-[#6B7280] transition-colors duration-150 hover:bg-rose-50 hover:text-[#DC2626] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FB923C]">
+          <svg className="h-[17px] w-[17px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            <polyline points="16 17 21 12 16 7" />
+            <line x1="21" x2="9" y1="12" y2="12" />
+          </svg>
+          <span>Log Out</span>
         </button>
       ) : (
         <button ref={triggerRef} type="button" title="Sign out" aria-haspopup="dialog" aria-expanded={mounted}

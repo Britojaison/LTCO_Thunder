@@ -12,6 +12,7 @@ export const ENABLE_DASHBOARD_FINANCIAL_OVERVIEW =
 
 export type DashboardCampaignRow = {
   id: string;
+  name?: string | null;
   status: string;
   start_date: string | null;
   end_date: string | null;
@@ -23,10 +24,12 @@ export type DashboardDealRow = {
   id: string;
   campaign_id: string;
   due_date: string | null;
+  payment_due_date?: string | null;
   posting_date: string | null;
   payment_status: string | null;
   created_at?: string | null;
-  stage?: { kind?: string | null } | Array<{ kind?: string | null }> | null;
+  stage?: { kind?: string | null; name?: string | null } | Array<{ kind?: string | null; name?: string | null }> | null;
+  influencer?: { name?: string | null; handle?: string | null } | Array<{ name?: string | null; handle?: string | null }> | null;
   client_price?: number | null;
   payout?: number | null;
   amount_paid?: number | null;
@@ -41,6 +44,27 @@ export type DashboardStatusSlice = {
 };
 
 export type DashboardFinancialPeriod = "this_month" | "last_month" | "all_time";
+
+export type FinancialPerformancePeriod =
+  | "this_month"
+  | "last_3_months"
+  | "last_6_months"
+  | "all_time";
+
+export type FinancialPerformancePoint = {
+  monthKey: string;
+  label: string;
+  costToClient: number | null;
+  costToAgency: number | null;
+  dealCount: number;
+  missingClientPrice: number;
+  missingPayout: number;
+};
+
+export type FinancialPerformancePeriodData = {
+  summary: DashboardFinancialBucket;
+  series: FinancialPerformancePoint[];
+};
 
 export type DashboardFinancialBucket = {
   dealCount: number;
@@ -57,7 +81,8 @@ export type DashboardScheduleItem = {
   id: string;
   title: string;
   date: string;
-  kind: "launch" | "deadline" | "payment" | "task" | "reminder";
+  kind: "launch" | "deadline" | "review" | "payment" | "task" | "reminder";
+  campaignName?: string | null;
   href: string;
 };
 
@@ -87,6 +112,11 @@ export type DashboardSummary = {
     enabled: boolean;
     authorized: boolean;
     data: Record<DashboardFinancialPeriod, DashboardFinancialBucket> | null;
+  };
+  financialPerformance?: {
+    enabled: boolean;
+    authorized: boolean;
+    data: Record<FinancialPerformancePeriod, FinancialPerformancePeriodData> | null;
   };
   partialErrors: {
     campaigns: boolean;
@@ -303,6 +333,94 @@ export function computeDashboardFinancials(
   };
 }
 
+function formatMonthShort(monthKey: string): string {
+  const [y, m] = monthKey.split("-").map(Number);
+  if (!y || !m) return monthKey;
+  const d = new Date(Date.UTC(y, m - 1, 1));
+  if (Number.isNaN(d.getTime())) return monthKey;
+  return d.toLocaleDateString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" });
+}
+
+function buildPerformancePeriodData(
+  deals: DashboardDealRow[],
+  dealDateOf: (d: DashboardDealRow) => string,
+): FinancialPerformancePeriodData {
+  const summary = summarizeDealsBucket(deals);
+  const byMonth = new Map<string, DashboardDealRow[]>();
+
+  for (const d of deals) {
+    const mk = dealDateOf(d);
+    if (!/^\d{4}-\d{2}$/.test(mk)) continue;
+    const list = byMonth.get(mk) ?? [];
+    list.push(d);
+    byMonth.set(mk, list);
+  }
+
+  const series: FinancialPerformancePoint[] = Array.from(byMonth.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([monthKey, monthDeals]) => {
+      const bucket = summarizeDealsBucket(monthDeals);
+      return {
+        monthKey,
+        label: formatMonthShort(monthKey),
+        costToClient: bucket.missingClientPrice === bucket.dealCount ? null : bucket.costToClient,
+        costToAgency: bucket.missingPayout === bucket.dealCount ? null : bucket.costToAgency,
+        dealCount: bucket.dealCount,
+        missingClientPrice: bucket.missingClientPrice,
+        missingPayout: bucket.missingPayout,
+      };
+    });
+
+  return { summary, series };
+}
+
+export function computeDashboardFinancialPerformance(
+  campaigns: DashboardCampaignRow[],
+  deals: DashboardDealRow[],
+  today: string,
+): Record<FinancialPerformancePeriod, FinancialPerformancePeriodData> {
+  const activeCampaignMap = new Map(
+    campaigns.filter((c) => c.status !== "archived").map((c) => [c.id, c]),
+  );
+  const eligibleDeals = deals.filter((d) => {
+    if (!activeCampaignMap.has(d.campaign_id)) return false;
+    const stageKind = one(d.stage)?.kind ?? "open";
+    return stageKind !== "dropped";
+  });
+
+  const thisMonthPrefix = getMonthPrefix(today, 0);
+  const threeMonthsStart = getMonthPrefix(today, -2);
+  const sixMonthsStart = getMonthPrefix(today, -5);
+
+  const dealDateOf = (d: DashboardDealRow): string => {
+    const campaign = activeCampaignMap.get(d.campaign_id);
+    const raw = d.posting_date ?? campaign?.start_date ?? d.created_at ?? "";
+    return raw.slice(0, 7);
+  };
+
+  return {
+    this_month: buildPerformancePeriodData(
+      eligibleDeals.filter((d) => dealDateOf(d) === thisMonthPrefix),
+      dealDateOf,
+    ),
+    last_3_months: buildPerformancePeriodData(
+      eligibleDeals.filter((d) => {
+        const mk = dealDateOf(d);
+        return mk >= threeMonthsStart && mk <= thisMonthPrefix;
+      }),
+      dealDateOf,
+    ),
+    last_6_months: buildPerformancePeriodData(
+      eligibleDeals.filter((d) => {
+        const mk = dealDateOf(d);
+        return mk >= sixMonthsStart && mk <= thisMonthPrefix;
+      }),
+      dealDateOf,
+    ),
+    all_time: buildPerformancePeriodData(eligibleDeals, dealDateOf),
+  };
+}
+
 /**
  * Loads workspace-scoped dashboard metrics with section-level fault isolation
  * and server-enforced financial permissions.
@@ -341,8 +459,8 @@ export async function loadDashboardSummary(
   const showFinancials = ENABLE_DASHBOARD_FINANCIAL_OVERVIEW && authorized;
 
   const dealCols = authorized
-    ? "id, campaign_id, due_date, posting_date, payment_status, created_at, client_price, payout, amount_paid, stage:pipeline_stages_thunder(kind)"
-    : "id, campaign_id, due_date, posting_date, payment_status, created_at, stage:pipeline_stages_thunder(kind)";
+    ? "id, campaign_id, due_date, payment_due_date, posting_date, payment_status, created_at, client_price, payout, amount_paid, stage:pipeline_stages_thunder(kind, name), influencer:influencers_thunder(name, handle)"
+    : "id, campaign_id, due_date, payment_due_date, posting_date, payment_status, created_at, stage:pipeline_stages_thunder(kind, name), influencer:influencers_thunder(name, handle)";
 
   const dealsPromise = db
     .from("deals_thunder")
@@ -386,22 +504,34 @@ export async function loadDashboardSummary(
       ? computeDashboardFinancials(campaigns, deals, today)
       : null;
 
+  const financialPerformanceData =
+    showFinancials && !campaignsRes.error && !dealsRes.error
+      ? computeDashboardFinancialPerformance(campaigns, deals, today)
+      : null;
+
   // Build upcoming schedule & extra attention counts from real DB records
+  const campaignNameMap = new Map<string, string>();
+  for (const c of campaigns) {
+    if (c.name) campaignNameMap.set(c.id, c.name);
+  }
+
   const upcomingSchedule: DashboardScheduleItem[] = [];
-  for (const c of campaigns as Array<DashboardCampaignRow & { name?: string }>) {
+  for (const c of campaigns) {
     if (c.status === "planning" && c.start_date && c.start_date >= today) {
       upcomingSchedule.push({
         id: `launch-${c.id}`,
-        title: `${c.name ?? "Campaign"} launch`,
+        title: "Campaign launch",
+        campaignName: c.name ?? "Campaign",
         date: c.start_date,
         kind: "launch",
         href: `/campaigns/${c.id}`,
       });
     }
-    if (c.status === "live" && c.end_date && c.end_date >= today) {
+    if ((c.status === "live" || c.status === "planning") && c.end_date && c.end_date >= today) {
       upcomingSchedule.push({
         id: `end-${c.id}`,
-        title: `${c.name ?? "Campaign"} deadline`,
+        title: "Campaign deadline",
+        campaignName: c.name ?? "Campaign",
         date: c.end_date,
         kind: "deadline",
         href: `/campaigns/${c.id}`,
@@ -411,16 +541,42 @@ export async function loadDashboardSummary(
 
   let overduePaymentsCount = 0;
   for (const d of deals) {
-    const stageKind = one(d.stage)?.kind ?? "open";
+    const stageObj = one(d.stage);
+    const stageKind = stageObj?.kind ?? "open";
     if (stageKind === "dropped") continue;
-    if (d.payment_status !== "paid" && d.due_date) {
-      if (d.due_date < today) {
+
+    const infObj = one(d.influencer);
+    const infLabel = infObj?.handle ? `@${infObj.handle}` : (infObj?.name ?? null);
+    const campaignName = campaignNameMap.get(d.campaign_id) ?? null;
+
+    if (d.due_date && d.due_date >= today && stageKind !== "completed") {
+      const isReview = (stageObj?.name ?? "").toLowerCase().includes("review");
+      upcomingSchedule.push({
+        id: `deliv-${d.id}`,
+        title: isReview
+          ? infLabel
+            ? `Content review — ${infLabel}`
+            : "Content review"
+          : infLabel
+            ? `Deliverable due — ${infLabel}`
+            : "Deliverable due",
+        campaignName,
+        date: d.due_date,
+        kind: isReview ? "review" : "deadline",
+        href: `/campaigns/${d.campaign_id}/deals/${d.id}`,
+      });
+    }
+
+    const payDate = d.payment_due_date ?? d.due_date;
+    if (d.payment_status !== "paid" && payDate) {
+      if (payDate < today) {
         overduePaymentsCount++;
       } else {
         upcomingSchedule.push({
           id: `pay-${d.id}`,
-          title: "Expected payout due",
-          date: d.due_date,
+          title: infLabel ? `Payment due — ${infLabel}` : "Payment due",
+          campaignName,
+          date: payDate,
           kind: "payment",
           href: `/campaigns/${d.campaign_id}/deals/${d.id}`,
         });
@@ -453,11 +609,20 @@ export async function loadDashboardSummary(
     if (isOverdue) {
       if (item.item_type !== "reminder") overdueTasksCount++;
     } else if (itemDate) {
+      const isReview =
+        item.item_type === "content_deadline" ||
+        item.title.toLowerCase().includes("review");
       upcomingSchedule.push({
         id: `cal-${item.id}`,
         title: item.title,
+        campaignName: item.campaign_id ? (campaignNameMap.get(item.campaign_id) ?? null) : null,
         date: itemDate,
-        kind: item.item_type === "reminder" ? "reminder" : "task",
+        kind:
+          item.item_type === "reminder"
+            ? "reminder"
+            : isReview
+              ? "review"
+              : "task",
         href: item.campaign_id ? `/campaigns/${item.campaign_id}` : "/calendar",
       });
     }
@@ -484,6 +649,11 @@ export async function loadDashboardSummary(
       enabled: ENABLE_DASHBOARD_FINANCIAL_OVERVIEW,
       authorized,
       data: financialData,
+    },
+    financialPerformance: {
+      enabled: ENABLE_DASHBOARD_FINANCIAL_OVERVIEW,
+      authorized,
+      data: financialPerformanceData,
     },
     partialErrors: {
       campaigns: Boolean(campaignsRes.error),

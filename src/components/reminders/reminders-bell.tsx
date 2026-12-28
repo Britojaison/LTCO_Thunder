@@ -133,15 +133,19 @@ export function RemindersBell() {
         aria-expanded={open}
         title="Notes & Reminders"
         onClick={() => setOpen((prev) => !prev)}
-        style={{ color: "#1C1917" }}
-        className={`relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A1A] ${
+        style={{
+          color: "#1C1917",
+          border: "1px solid rgba(255, 255, 255, 0.65)",
+          boxShadow: "inset 0 1px 1px rgba(255, 255, 255, 0.85)",
+        }}
+        className={`relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A1A] ${
           isDashboard
             ? open
-              ? "border-white/50 bg-white/35 backdrop-blur-[20px]"
-              : "border-white/25 bg-white/20 backdrop-blur-[20px] hover:bg-white/30"
+              ? "bg-white/35 backdrop-blur-[20px]"
+              : "bg-white/20 backdrop-blur-[20px] hover:bg-white/30"
             : open
-              ? "border-[#FF7A1A]/30 bg-[#FFE8D5]"
-              : "border-white/90 bg-white/65 backdrop-blur-[20px] hover:bg-white/90"
+              ? "bg-[#FFE8D5]"
+              : "bg-white/65 backdrop-blur-[20px] hover:bg-white/90"
         }`}
       >
         <svg

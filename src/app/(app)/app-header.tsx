@@ -5,6 +5,7 @@ import { GlassEntrance } from "./glass-entrance";
 import { LiquidGlassBar } from "./liquid-glass-bar";
 import { DashboardLogoLink } from "./dashboard-logo-link";
 import { RemindersBell } from "@/components/reminders/reminders-bell";
+import { NavbarWarnings } from "@/components/warnings/navbar-warnings";
 
 export function AppHeader() {
   return (
@@ -15,6 +16,9 @@ export function AppHeader() {
           <Suspense fallback={<TopNavigationFallback />}><TopNavigation /></Suspense>
         </div>
         <div className="relative z-10 order-2 flex shrink-0 items-center gap-2 lg:order-none lg:justify-self-end">
+          <Suspense fallback={<span aria-hidden="true" className="size-9 shrink-0" />}>
+            <NavbarWarnings />
+          </Suspense>
           <RemindersBell />
           <Suspense fallback={<span aria-hidden="true" className="size-9 shrink-0" />}>
             <SettingsNavLink />
