@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidInvoiceUrl } from "@/lib/import/payment-status";
 import type { Db } from "@/lib/supabase/server";
 import { ServiceError, fromDb } from "./errors";
 import { loadCreatorCardImages } from "./influencers";
@@ -24,12 +25,13 @@ export type DealRow = {
   deliverables: { format: string; count: number }[]; product: string | null;
   client_price: number | null; payout: number | null; margin: number | null; margin_pct: number | null;
   due_date: string | null; posting_date: string | null; payment_status: string; payment_due_date: string | null;
+  invoice_path: string | null;
   influencer: { id: string; name: string; handle: string; followers: number | null; city: string | null } | undefined;
   owner: { full_name: string | null; email: string } | undefined;
 };
 
 const DEAL_LIST = `id, stage_id, position, owner_id, deliverables, product, client_price, payout, margin, margin_pct, due_date, posting_date,
-  payment_status, payment_due_date,
+  payment_status, payment_due_date, invoice_path,
   influencer:influencers_thunder(id, name, handle, followers, city),
   owner:workspace_members_thunder(full_name, email)`;
 
@@ -381,6 +383,35 @@ export async function detachDealFile(db: Db, workspaceId: string, dealId: string
   const column = kind === "contract" ? "contract_path" : "invoice_path";
   const { error } = await db.from("deals_thunder").update({ [column]: null }).eq("workspace_id", workspaceId).eq("id", dealId);
   fromDb(error, "Removing file");
+}
+
+export async function updateDealInvoiceLink(
+  db: Db,
+  workspaceId: string,
+  dealId: string,
+  rawUrl: string | null | undefined,
+): Promise<string | null> {
+  const trimmed = typeof rawUrl === "string" ? rawUrl.trim() : "";
+  if (!trimmed) {
+    const { error } = await db
+      .from("deals_thunder")
+      .update({ invoice_path: null })
+      .eq("workspace_id", workspaceId)
+      .eq("id", dealId);
+    fromDb(error, "Removing invoice link");
+    return null;
+  }
+  if (!isValidInvoiceUrl(trimmed)) {
+    throw new ServiceError("Enter a valid invoice URL starting with https:// or http://.", "validation");
+  }
+  const safeUrl = trimmed.slice(0, 500);
+  const { error } = await db
+    .from("deals_thunder")
+    .update({ invoice_path: safeUrl })
+    .eq("workspace_id", workspaceId)
+    .eq("id", dealId);
+  fromDb(error, "Saving invoice link");
+  return safeUrl;
 }
 
 // ── CSV export (internal: includes payouts) ──────────────────

@@ -7,7 +7,9 @@ import { createPortal } from "react-dom";
 import { PendingButton } from "@/components/ui/pending-button";
 import { THUNDER_FIELDS, type ThunderFieldDef } from "@/lib/import/fields";
 import {
+  CAMPAIGN_FINANCIAL_TARGETS,
   getCustomFieldName,
+  isCampaignFinancialTarget,
   isCustomFieldTarget,
   makeCustomFieldTarget,
   type ColumnMappingTarget,
@@ -121,7 +123,7 @@ function SearchableDestinationSelect({
 }: {
   header: string;
   value: ColumnMappingTarget;
-  mappedTargetsColumns: Map<ThunderFieldKey, string[]>;
+  mappedTargetsColumns: Map<string, string[]>;
   isDealColumn: boolean;
   isOpen: boolean;
   onToggleOpen: () => void;
@@ -189,11 +191,14 @@ function SearchableDestinationSelect({
   }, [isOpen, onClose]);
 
   const isCustom = isCustomFieldTarget(value);
+  const isDealFinancial = isCampaignFinancialTarget(value);
   const currentLabel = isCustom
     ? `Custom: ${getCustomFieldName(header, value)}`
-    : value
-      ? (THUNDER_FIELDS.find((f) => f.key === value)?.label ?? value)
-      : "Skip this column";
+    : isDealFinancial
+      ? (CAMPAIGN_FINANCIAL_TARGETS.find((t) => t.key === value)?.label ?? value)
+      : value
+        ? (THUNDER_FIELDS.find((f) => f.key === value)?.label ?? value)
+        : "Skip this column";
 
   const q = query.trim().toLowerCase();
 
@@ -302,6 +307,52 @@ function SearchableDestinationSelect({
                 </div>
                 {isCustom && <span>✓</span>}
               </button>
+
+              {(() => {
+                const finItems = CAMPAIGN_FINANCIAL_TARGETS.filter(
+                  (f) =>
+                    !q ||
+                    f.label.toLowerCase().includes(q) ||
+                    f.description.toLowerCase().includes(q),
+                );
+                if (finItems.length === 0) return null;
+                return (
+                  <div className="mt-2 border-t border-[#E4E4E7] pt-2">
+                    <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
+                      Campaign Deal Financials
+                    </div>
+                    {finItems.map((f) => {
+                      const claimedByOther = (mappedTargetsColumns.get(f.key) ?? []).filter((c) => c !== header);
+                      const isTakenElsewhere = claimedByOther.length > 0;
+                      const selected = value === f.key;
+                      return (
+                        <button
+                          key={f.key}
+                          type="button"
+                          disabled={isTakenElsewhere}
+                          onClick={() => {
+                            onChange(f.key);
+                            onClose();
+                          }}
+                          className={`flex w-full items-start justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors ${
+                            selected
+                              ? "bg-[#FF7A1A]/15 text-[#FF7A1A]"
+                              : isTakenElsewhere
+                                ? "cursor-not-allowed text-zinc-600"
+                                : "text-[#18181B] hover:bg-[#F8F9FB]"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate font-medium">{f.label}</div>
+                            <div className="truncate text-[10px] text-[#71717A]">{f.description}</div>
+                          </div>
+                          {selected && <span className="shrink-0">✓</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
 
               {SMART_GROUPS.map((groupName) => {
                 const fields = THUNDER_FIELDS.filter(
@@ -414,7 +465,7 @@ export function SmartMappingStep({
   busy: boolean;
   maxRows: number;
   duplicateMappingConflicts: MappingConflict[];
-  mappedTargetsColumns: Map<ThunderFieldKey, string[]>;
+  mappedTargetsColumns: Map<string, string[]>;
   onFileParse: (file: File, opts?: { sheetName?: string; headerRow?: number }) => Promise<void>;
   onGoogleSheetParse: (headerRow?: number) => Promise<void>;
   onApplyTemplate: (templateId: string) => void;
@@ -436,6 +487,7 @@ export function SmartMappingStep({
   const [sawUnresolved, setSawUnresolved] = useState(false);
   const [openDropdownHeader, setOpenDropdownHeader] = useState<string | null>(null);
   const [flaggedForAi, setFlaggedForAi] = useState<Set<string>>(() => new Set());
+  const [ignoredByUser, setIgnoredByUser] = useState<Set<string>>(() => new Set());
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiRetryable, setAiRetryable] = useState(false);
@@ -451,6 +503,54 @@ export function SmartMappingStep({
   const rowRefs = useRef<Map<string, HTMLTableRowElement>>(new Map());
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const inferredContext = useMemo(() => {
+    const joined = parseData.parsed.headers.map((h) => h.toLowerCase()).join(" ");
+    if (/(campaign|cost to client|client price|payout|deal|invoice|payment status|profit)/.test(joined)) {
+      return "campaign" as const;
+    }
+    if (/(rate card|reel rate|story rate|carousel rate|barter|gst)/.test(joined)) {
+      return "rate_card" as const;
+    }
+    return "general" as const;
+  }, [parseData.parsed.headers]);
+
+  const handleMappingChange = (sourceColumn: string, target: ColumnMappingTarget) => {
+    setIgnoredByUser((prev) => {
+      const next = new Set(prev);
+      if (target === null) next.add(sourceColumn);
+      else next.delete(sourceColumn);
+      return next;
+    });
+    if (target === null) {
+      setFlaggedForAi((prev) => {
+        if (!prev.has(sourceColumn)) return prev;
+        const next = new Set(prev);
+        next.delete(sourceColumn);
+        return next;
+      });
+    } else if (rememberMappings && !isCustomFieldTarget(target)) {
+      const sug = suggestions.find((x) => x.sourceColumn === sourceColumn);
+      const icon = inferDataTypeIcon(sourceColumn, (sug?.sampleValues ?? []).join(" "));
+      void fetch("/api/imports/mapping-knowledge", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          remember: true,
+          entries: [
+            {
+              sourceColumn,
+              destinationField: target,
+              importContext: inferredContext,
+              dataType: icon.label.toLowerCase(),
+              mappingSource: "manual",
+            },
+          ],
+        }),
+      }).catch(() => undefined);
+    }
+    onUpdateColumnMapping(sourceColumn, target);
+  };
+
   const stats = useMemo(() => {
     let autoMatched = 0;
     let manualMatched = 0;
@@ -461,7 +561,8 @@ export function SmartMappingStep({
       const target = mapping[header] ?? null;
       const sug = suggestions.find((s) => s.sourceColumn === header);
       if (target === null) {
-        if (sug?.needsReview) needsReview += 1;
+        const isSkipped = ignoredByUser.has(header) || Boolean(sug?.isSkipped);
+        if (!isSkipped && sug?.needsReview) needsReview += 1;
         else ignored += 1;
       } else if (sug && sug.targetField === target && !sug.needsReview) {
         autoMatched += 1;
@@ -476,27 +577,29 @@ export function SmartMappingStep({
     const completionPct = total > 0 ? Math.round((reviewed / total) * 100) : 100;
 
     return { total, autoMatched, manualMatched, mapped, needsReview, ignored, completionPct };
-  }, [parseData.parsed.headers, mapping, suggestions]);
+  }, [parseData.parsed.headers, mapping, suggestions, ignoredByUser]);
 
   const visibleHeaders = useMemo(() => {
     return parseData.parsed.headers.filter((header) => {
       const sug = suggestions.find((s) => s.sourceColumn === header);
       const target = mapping[header] ?? null;
-      const isNeedsReview = target === null && Boolean(sug?.needsReview);
+      const isSkipped = ignoredByUser.has(header) || Boolean(sug?.isSkipped);
+      const isNeedsReview = target === null && !isSkipped && Boolean(sug?.needsReview);
       if (mappingFilter === "mapped") return target !== null;
       if (mappingFilter === "review") return isNeedsReview;
       if (mappingFilter === "ignored") return target === null && !isNeedsReview;
       return true;
     });
-  }, [parseData.parsed.headers, mapping, suggestions, mappingFilter]);
+  }, [parseData.parsed.headers, mapping, suggestions, mappingFilter, ignoredByUser]);
 
   const unresolvedHeaders = useMemo(() => {
     return parseData.parsed.headers.filter((header) => {
       const target = mapping[header] ?? null;
       const sug = suggestions.find((s) => s.sourceColumn === header);
-      return target === null && Boolean(sug?.needsReview);
+      const isSkipped = ignoredByUser.has(header) || Boolean(sug?.isSkipped);
+      return target === null && !isSkipped && Boolean(sug?.needsReview);
     });
-  }, [parseData.parsed.headers, mapping, suggestions]);
+  }, [parseData.parsed.headers, mapping, suggestions, ignoredByUser]);
 
   useEffect(() => {
     if (stats.needsReview > 0) {
@@ -546,20 +649,11 @@ export function SmartMappingStep({
     return parseData.parsed.headers.filter((header) => {
       if (flaggedForAi.has(header)) return true;
       const target = mapping[header] ?? null;
-      return target === null;
+      if (target !== null) return false;
+      const sug = suggestions.find((s) => s.sourceColumn === header);
+      return !ignoredByUser.has(header) && !sug?.isSkipped;
     });
-  }, [parseData.parsed.headers, mapping, flaggedForAi]);
-
-  const inferredContext = useMemo(() => {
-    const joined = parseData.parsed.headers.map((h) => h.toLowerCase()).join(" ");
-    if (/(campaign|cost to client|client price|payout|deal|invoice|payment status|profit)/.test(joined)) {
-      return "campaign" as const;
-    }
-    if (/(rate card|reel rate|story rate|carousel rate|barter|gst)/.test(joined)) {
-      return "rate_card" as const;
-    }
-    return "general" as const;
-  }, [parseData.parsed.headers]);
+  }, [parseData.parsed.headers, mapping, flaggedForAi, suggestions, ignoredByUser]);
 
   async function handleAiAssist() {
     if (aiBusy || aiTargetHeaders.length === 0) return;
@@ -1019,7 +1113,8 @@ export function SmartMappingStep({
                     const isDealColumn = DEAL_COLUMN_PATTERN.test(header.trim());
                     const sampleText = sug?.sampleValues.length ? sug.sampleValues.join(" · ") : "–";
                     const icon = inferDataTypeIcon(header, sampleText);
-                    const isNeedsReview = target === null && Boolean(sug?.needsReview);
+                    const isSkipped = ignoredByUser.has(header) || Boolean(sug?.isSkipped);
+                    const isNeedsReview = target === null && !isSkipped && Boolean(sug?.needsReview);
                     const isAutoMatched = target !== null && sug?.targetField === target && !sug.needsReview;
                     const isSuggested = target !== null && sug?.targetField === target && Boolean(sug.needsReview);
                     const isFocused = focusedColumn === header;
@@ -1124,7 +1219,7 @@ export function SmartMappingStep({
                             }
                             onClose={() => setOpenDropdownHeader(null)}
                             onFocusColumn={() => setFocusedColumn(header)}
-                            onChange={(next) => onUpdateColumnMapping(header, next)}
+                            onChange={(next) => handleMappingChange(header, next)}
                           />
                         </td>
 

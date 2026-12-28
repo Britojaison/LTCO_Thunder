@@ -1,6 +1,9 @@
 import type { CountryCode } from "libphonenumber-js";
 import { mediaUrlKey, uniqueMedia, uniqueMediaUrls } from "@/lib/reel-links";
 import { categorizeInfluencer } from "./categorizer";
+import { computeRowFinancials, type RowFinancialCalculation } from "./financial-calc";
+import { extractEmailStatusRaw, normalizeEmailStatus } from "./email-status";
+import { validatePaymentAndInvoice } from "./payment-status";
 import {
   cleanMultilineText,
   cleanText,
@@ -21,7 +24,7 @@ import {
   standardizeCategories,
 } from "./cleaner";
 import type { ThunderFieldKey } from "./fields";
-import { getCustomFieldName, isCustomFieldTarget, type ColumnMappingRecord } from "./mapper";
+import { getCustomFieldName, isCampaignFinancialTarget, isCustomFieldTarget, type ColumnMappingRecord } from "./mapper";
 import { classifyPlatformTiers, type PlatformTiers } from "./tiers";
 
 /**
@@ -163,6 +166,7 @@ export interface AnalyzedImportRow {
   isDuplicate?: boolean;
   comparisons: FieldComparison[];
   excluded: boolean;
+  financial?: RowFinancialCalculation;
 }
 
 export interface ImportAnalysisSummary {
@@ -310,7 +314,7 @@ function diceCoefficient(a: string, b: string): number {
 function collectMappedValues(raw: Record<string, string>, mapping: ColumnMappingRecord): Partial<Record<ThunderFieldKey, string>> {
   const out: Partial<Record<ThunderFieldKey, string>> = {};
   for (const [col, target] of Object.entries(mapping)) {
-    if (!target || isCustomFieldTarget(target)) continue;
+    if (!target || isCustomFieldTarget(target) || isCampaignFinancialTarget(target)) continue;
     const val = raw[col];
     if (val !== undefined && val !== "") {
       out[target as ThunderFieldKey] = val;
@@ -865,6 +869,15 @@ export function analyzeImportDataset(
       continue;
     }
     const { normalized, errors, warnings } = normalizeAndValidateRow(raw, mapping, options);
+    const financial = computeRowFinancials(raw, mapping, options.defaultCurrency ?? null);
+    if (financial.errors.length > 0) errors.push(...financial.errors);
+    if (financial.warnings.length > 0) warnings.push(...financial.warnings);
+
+    const payInvoiceCheck = validatePaymentAndInvoice(raw, mapping);
+    if (payInvoiceCheck.warnings.length > 0) warnings.push(...payInvoiceCheck.warnings);
+
+    const emailStatusCheck = normalizeEmailStatus(extractEmailStatusRaw(raw, mapping));
+    if (emailStatusCheck.warning) warnings.push(emailStatusCheck.warning);
 
     if (errors.length > 0) {
       analyzed.push({
@@ -880,6 +893,7 @@ export function analyzeImportDataset(
         duplicateOfRow: null,
         comparisons: [],
         excluded: false,
+        financial,
       });
       continue;
     }
@@ -928,7 +942,7 @@ export function analyzeImportDataset(
         rowNumber, raw, normalized, classification: "invalid",
         errors: ["Account or media links match different influencers. Correct the identifiers before importing."],
         warnings, matchedInfluencerId: null, matchedInfluencerName: null, matchReason: null,
-        duplicateOfRow: null, duplicatePostMatch, comparisons: [], excluded: false,
+        duplicateOfRow: null, duplicatePostMatch, comparisons: [], excluded: false, financial,
       });
       continue;
     }
@@ -950,6 +964,7 @@ export function analyzeImportDataset(
         duplicatePostMatch,
         comparisons: buildComparisons(matched, normalized),
         excluded: false,
+        financial,
       });
       continue;
     }
@@ -1065,6 +1080,7 @@ export function analyzeImportDataset(
         duplicatePostMatch,
         comparisons: potentialMatch ? buildComparisons(potentialMatch, normalized) : [],
         excluded: false,
+        financial,
       });
       continue;
     }
@@ -1084,6 +1100,7 @@ export function analyzeImportDataset(
       duplicatePostMatch,
       comparisons: [],
       excluded: false,
+      financial,
     });
   }
 

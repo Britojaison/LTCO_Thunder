@@ -193,7 +193,7 @@ export function ImportWizard({
   }, [method, bulkUrlsText, maxRows]);
 
   const mappedTargetsColumns = useMemo(() => {
-    const used = new Map<ThunderFieldKey, string[]>();
+    const used = new Map<string, string[]>();
     for (const [col, target] of Object.entries(mapping)) {
       if (!target || isCustomFieldTarget(target)) continue;
       const list = used.get(target);

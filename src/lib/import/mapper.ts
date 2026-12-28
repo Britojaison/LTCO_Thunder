@@ -24,13 +24,65 @@ export interface ColumnMappingSuggestion {
   confidence: number; // 0..1
   matchKind: MappingMatchKind;
   needsReview: boolean;
+  isSkipped?: boolean;
   reason: string;
 }
 
 export const CUSTOM_FIELD_TARGET = "__custom__" as const;
 export const CUSTOM_FIELD_PREFIX = "__custom__:" as const;
 export type CustomFieldTarget = typeof CUSTOM_FIELD_TARGET | `${typeof CUSTOM_FIELD_PREFIX}${string}`;
-export type ColumnMappingTarget = ThunderFieldKey | CustomFieldTarget | null;
+
+export const CAMPAIGN_FINANCIAL_TARGETS = [
+  {
+    key: "__deal_payout__",
+    label: "Cost to Influencer (payout)",
+    description: "Campaign-specific payment to the creator",
+  },
+  {
+    key: "__deal_client_price__",
+    label: "Client Price (client_price)",
+    description: "Amount charged to the brand for this campaign",
+  },
+  {
+    key: "__deal_profit__",
+    label: "Campaign Profit (calculation input)",
+    description: "Derived or validated profit (Cost to Client - Cost to Influencer)",
+  },
+  {
+    key: "__deal_payment_status__",
+    label: "Payment Status (payment_status)",
+    description: "Campaign deal payment status (pending, partly_paid, paid)",
+  },
+  {
+    key: "__deal_invoice_url__",
+    label: "Campaign Invoice URL (invoice_path)",
+    description: "Invoice link or reference URL for the campaign deal",
+  },
+  {
+    key: "__deal_poc__",
+    label: "Campaign Point of Contact (POC)",
+    description: "Internal agency POC / owner for this campaign deal",
+  },
+  {
+    key: "__deal_email_status__",
+    label: "Email Status",
+    description: "Whether the campaign email has been sent to the influencer (Sent / Not Sent / Unknown)",
+  },
+] as const;
+
+export type CampaignFinancialTarget = (typeof CAMPAIGN_FINANCIAL_TARGETS)[number]["key"];
+const CAMPAIGN_FINANCIAL_TARGET_SET = new Set<string>(
+  CAMPAIGN_FINANCIAL_TARGETS.map((t) => t.key),
+);
+const CAMPAIGN_FINANCIAL_BY_KEY = new Map<string, (typeof CAMPAIGN_FINANCIAL_TARGETS)[number]>(
+  CAMPAIGN_FINANCIAL_TARGETS.map((t) => [t.key, t]),
+);
+
+export function isCampaignFinancialTarget(target: unknown): target is CampaignFinancialTarget {
+  return typeof target === "string" && CAMPAIGN_FINANCIAL_TARGET_SET.has(target);
+}
+
+export type ColumnMappingTarget = ThunderFieldKey | CustomFieldTarget | CampaignFinancialTarget | null;
 export type ColumnMappingRecord = Record<string, ColumnMappingTarget>;
 
 export function isCustomFieldTarget(target: unknown): target is CustomFieldTarget {
@@ -68,7 +120,7 @@ export interface MappingConflict {
  *   custom field names are unique (case-insensitive).
  */
 export function findMappingConflicts(mapping: ColumnMappingRecord): MappingConflict[] {
-  const standardClaims = new Map<ThunderFieldKey, string[]>();
+  const standardClaims = new Map<string, string[]>();
   const customClaims = new Map<string, { displayName: string; columns: string[] }>();
 
   for (const [col, target] of Object.entries(mapping)) {
@@ -92,9 +144,13 @@ export function findMappingConflicts(mapping: ColumnMappingRecord): MappingConfl
   const conflicts: MappingConflict[] = [];
   for (const [field, columns] of standardClaims.entries()) {
     if (columns.length > 1) {
+      const label =
+        CAMPAIGN_FINANCIAL_BY_KEY.get(field)?.label ??
+        FIELD_BY_KEY.get(field as ThunderFieldKey)?.label ??
+        field;
       conflicts.push({
         field,
-        label: FIELD_BY_KEY.get(field)?.label ?? field,
+        label,
         columns,
         isCustom: false,
       });
@@ -115,6 +171,52 @@ export function findMappingConflicts(mapping: ColumnMappingRecord): MappingConfl
 
 const SKIP_HEADER_PATTERN = /^(row\s*(no|num|number|id|index|#)|s\s*no|sr\s*no|sl\s*no|serial\s*(no|num|number)|index|idx|row)$/i;
 
+const CAMPAIGN_ONLY_HEADER_PATTERN = /^(campaign(\s*(name|title|id|status))?|deal\s*(status|stage)|paid\s*on|amount\s*paid|payment\s*due\s*date|invoice(\s*(no|num|number|date|status))?|outreach\s*status|product|stage|pipeline\s*stage|posting\s*date|post\s*date|due\s*date|live\s*date|start\s*date|end\s*date)$/i;
+
+const CAMPAIGN_FINANCIAL_HEADER_RULES: Array<{
+  target: CampaignFinancialTarget;
+  pattern: RegExp;
+  reason: string;
+}> = [
+  {
+    target: "__deal_payout__",
+    pattern: /^(cost\s*to\s*influencer|influencer\s*cost|cost\s*to\s*agency|agency\s*cost|agency\s*payout|campaign\s*cost|campaign\s*payout|deal\s*cost|deal\s*payout|payout|creator\s*fee|creator\s*payout|cost)$/i,
+    reason: "Campaign deal payout (Cost to Influencer)",
+  },
+  {
+    target: "__deal_client_price__",
+    pattern: /^(cost\s*to\s*client|client\s*price|client\s*cost|client\s*fee|client\s*budget|budget)$/i,
+    reason: "Campaign deal client price (Cost to Client)",
+  },
+  {
+    target: "__deal_profit__",
+    pattern: /^(profit|estimated\s*profit|net\s*profit|agency\s*profit|margin)$/i,
+    reason: "Campaign profit (calculation input)",
+  },
+  {
+    target: "__deal_payment_status__",
+    pattern: /^(payment\s*status|payout\s*status)$/i,
+    reason: "Campaign deal payment status (payment_status)",
+  },
+  {
+    target: "__deal_invoice_url__",
+    pattern: /^(invoice\s*(link|url))$/i,
+    reason: "Campaign invoice URL (invoice_path)",
+  },
+  {
+    target: "__deal_poc__",
+    pattern: /^((campaign|agency|account)\s*poc(\s*name)?|point\s*of\s*contact)$/i,
+    reason: "Campaign Point of Contact (POC)",
+  },
+  {
+    target: "__deal_email_status__",
+    pattern: /^(email\s*status|mail\s*status|mail\s*sent|email\s*sent)$/i,
+    reason: "Campaign deal email status (email_status)",
+  },
+];
+
+const AMBIGUOUS_POC_PATTERN = /^((influencer|creator|brand|client|project|team)\s+)?poc(\s*(name|contact|email|phone))?$/i;
+
 /** Returns true for spreadsheet row-index/serial headers that should default to Skip. */
 export function isDeterministicSkipHeader(header: string): boolean {
   const norm = normalizeHeader(header);
@@ -123,13 +225,39 @@ export function isDeterministicSkipHeader(header: string): boolean {
   return SKIP_HEADER_PATTERN.test(norm);
 }
 
+/** Returns true for recognized campaign/deal-only columns that should be skipped for influencer profiles. */
+export function isCampaignOnlyHeader(header: string): boolean {
+  const norm = normalizeHeader(header);
+  if (!norm) return false;
+  return CAMPAIGN_ONLY_HEADER_PATTERN.test(norm);
+}
+
 /** Validates that non-empty sample values are plausible for a destination field. */
 export function validateSampleValuesForField(
-  field: ThunderFieldKey,
+  field: ColumnMappingTarget,
   sampleValues: string[],
 ): { valid: boolean; reason?: string } {
   const nonEmpty = sampleValues.map((v) => v.trim()).filter(Boolean);
-  if (nonEmpty.length === 0) return { valid: true };
+  if (nonEmpty.length === 0 || !field) return { valid: true };
+
+  if (field === "__deal_invoice_url__") {
+    const looksLikeUrlOrRef = nonEmpty.some((v) => /^https?:\/\//i.test(v) || /\.[a-z]{2,}/i.test(v) || /^inv/i.test(v));
+    if (!looksLikeUrlOrRef) {
+      return { valid: false, reason: "Sample values do not look like invoice URLs or references" };
+    }
+    return { valid: true };
+  }
+
+  if (field === "__deal_payout__" || field === "__deal_client_price__" || field === "__deal_profit__") {
+    if (nonEmpty.every((v) => !/\d/.test(v))) {
+      return { valid: false, reason: "Sample values are text, not numeric currency amounts" };
+    }
+    return { valid: true };
+  }
+
+  if (isCampaignFinancialTarget(field) || isCustomFieldTarget(field)) {
+    return { valid: true };
+  }
 
   if (field === "phone" || field === "whatsapp") {
     const hasPlausiblePhone = nonEmpty.some((val) => {
@@ -204,18 +332,18 @@ const FUSE = new Fuse(FUZZY_ENTRIES, {
 export function suggestColumnMappings(
   headers: string[],
   rows: Record<string, string>[],
-  customSynonyms?: Record<string, ThunderFieldKey>,
+  customSynonyms?: Record<string, ColumnMappingTarget>,
   conflictingHeaders?: Set<string>,
 ): ColumnMappingSuggestion[] {
-  const customLookup = new Map<string, ThunderFieldKey>();
+  const customLookup = new Map<string, ColumnMappingTarget>();
   if (customSynonyms) {
     for (const [k, v] of Object.entries(customSynonyms)) {
-      customLookup.set(normalizeHeader(k), v);
+      if (v) customLookup.set(normalizeHeader(k), v);
     }
   }
 
   // First pass: score every header independently
-  const candidates = headers.map((sourceColumn) => {
+  const candidates: ColumnMappingSuggestion[] = headers.map((sourceColumn) => {
     const norm = normalizeHeader(sourceColumn);
     const sampleValues = rows
       .map((r) => (r[sourceColumn] ?? "").trim())
@@ -227,7 +355,7 @@ export function suggestColumnMappings(
         sourceColumn,
         normalizedHeader: norm,
         sampleValues,
-        targetField: null as ThunderFieldKey | null,
+        targetField: null,
         confidence: 0,
         matchKind: "unmapped" as MappingMatchKind,
         needsReview: false,
@@ -240,11 +368,53 @@ export function suggestColumnMappings(
         sourceColumn,
         normalizedHeader: norm,
         sampleValues,
-        targetField: null as ThunderFieldKey | null,
+        targetField: null,
         confidence: 0,
         matchKind: "unmapped" as MappingMatchKind,
         needsReview: false,
+        isSkipped: true,
         reason: "Row/serial index column — skipped by default",
+      };
+    }
+
+    const finRule = CAMPAIGN_FINANCIAL_HEADER_RULES.find((r) => r.pattern.test(norm));
+    if (finRule) {
+      return {
+        sourceColumn,
+        normalizedHeader: norm,
+        sampleValues,
+        targetField: finRule.target,
+        confidence: 0.98,
+        matchKind: "exact" as MappingMatchKind,
+        needsReview: false,
+        reason: finRule.reason,
+      };
+    }
+
+    if (isCampaignOnlyHeader(sourceColumn)) {
+      return {
+        sourceColumn,
+        normalizedHeader: norm,
+        sampleValues,
+        targetField: null,
+        confidence: 0,
+        matchKind: "unmapped" as MappingMatchKind,
+        needsReview: false,
+        isSkipped: true,
+        reason: "Campaign/deal field — skipped for influencer profile (preserved for campaign linking)",
+      };
+    }
+
+    if (AMBIGUOUS_POC_PATTERN.test(norm)) {
+      return {
+        sourceColumn,
+        normalizedHeader: norm,
+        sampleValues,
+        targetField: "__deal_poc__",
+        confidence: 0.72,
+        matchKind: "synonym" as MappingMatchKind,
+        needsReview: true,
+        reason: "Mapped POC to Campaign Point of Contact (not Influencer Manager) — verify if needed",
       };
     }
 
@@ -263,6 +433,19 @@ export function suggestColumnMappings(
 
     const customMatch = customLookup.get(norm);
     if (customMatch) {
+      const sampleCheck = validateSampleValuesForField(customMatch, sampleValues);
+      if (!sampleCheck.valid) {
+        return {
+          sourceColumn,
+          normalizedHeader: norm,
+          sampleValues,
+          targetField: null,
+          confidence: 0.45,
+          matchKind: "unmapped" as MappingMatchKind,
+          needsReview: true,
+          reason: `${sampleCheck.reason} — verify learned workspace mapping`,
+        };
+      }
       return {
         sourceColumn,
         normalizedHeader: norm,
@@ -371,7 +554,7 @@ export function suggestColumnMappings(
   });
 
   // Second pass: prevent multiple columns from auto-claiming the same destination field.
-  const claimed = new Map<ThunderFieldKey, { idx: number; confidence: number }>();
+  const claimed = new Map<string, { idx: number; confidence: number }>();
   for (let i = 0; i < candidates.length; i++) {
     const target = candidates[i].targetField;
     if (!target) continue;

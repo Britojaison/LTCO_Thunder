@@ -5,7 +5,9 @@ import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
 import { getCampaign } from "@/lib/services/campaigns";
 import { listDeals, listStages, listMembers, brandProducts } from "@/lib/services/deals";
+import { signedUrls } from "@/lib/services/storage";
 import { ProductCell } from "./product-cell";
+import { InvoiceLinkControl } from "@/components/campaigns/invoice-link-control";
 import { ServiceError } from "@/lib/services/errors";
 import { Badge, btnPrimary, Card, pillSelectCls } from "@/components/ui";
 import { compact, dateIN, inr } from "@/lib/format";
@@ -31,6 +33,7 @@ async function Table({ params, searchParams }: { params: PageProps<"/campaigns/[
   const [stages, members, deals, products] = await Promise.all([
     listStages(db, workspace.id), listMembers(db, workspace.id), listDeals(db, workspace.id, id, f), brandProducts(db, workspace.id, campaign.brand_id),
   ]);
+  const invoiceUrls = await signedUrls(db, deals.map((d) => d.invoice_path));
   const stageName = new Map(stages.map((s) => [s.id, s.name]));
   const query = new URLSearchParams(Object.entries(f).filter(([, v]) => v) as [string, string][]).toString();
   const totals = deals.reduce((t, d) => ({ c: t.c + (d.client_price ?? 0), p: t.p + (d.payout ?? 0) }), { c: 0, p: 0 });
@@ -143,7 +146,17 @@ async function Table({ params, searchParams }: { params: PageProps<"/campaigns/[
                   <td className={`p-3 text-right tabular-nums ${(d.margin ?? 0) < 0 ? "text-[#DC2626]" : ""}`}>{d.payout === null ? <span className="text-xs text-[#D97706]">No payout</span> : inr(d.margin)}</td>
                   <td className="p-3 text-right tabular-nums">{d.margin_pct === null ? "–" : `${d.margin_pct}%`}</td>
                   <td className="whitespace-nowrap p-3 text-[#475569]">{dateIN(d.posting_date)}</td>
-                  <td className="p-3"><Badge tone={PAY_TONE[d.payment_status as keyof typeof PAY_TONE] ?? "zinc"}>{d.payment_status.replace("_", " ")}</Badge></td>
+                  <td className="p-3">
+                    <div className="flex flex-col items-start gap-1.5">
+                      <Badge tone={PAY_TONE[d.payment_status as keyof typeof PAY_TONE] ?? "zinc"}>{d.payment_status.replace("_", " ")}</Badge>
+                      <InvoiceLinkControl
+                        dealId={d.id}
+                        invoicePath={d.invoice_path}
+                        resolvedUrl={d.invoice_path ? invoiceUrls[d.invoice_path] : undefined}
+                        compact
+                      />
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>

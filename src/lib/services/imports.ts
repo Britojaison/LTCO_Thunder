@@ -10,7 +10,7 @@ import {
   type ThunderFieldKey,
 } from "@/lib/import/fields";
 import { buildCsvDocument, DEFAULT_MAX_ROWS } from "@/lib/import/parser";
-import { findMappingConflicts, isCustomFieldTarget, type ColumnMappingRecord } from "@/lib/import/mapper";
+import { findMappingConflicts, isCampaignFinancialTarget, isCustomFieldTarget, type ColumnMappingRecord } from "@/lib/import/mapper";
 import {
   analyzeImportDataset,
   buildDbInsertPayload,
@@ -272,7 +272,7 @@ export async function saveMappingTemplate(
   const sanitizedMapping: ColumnMappingRecord = {};
   for (const [col, target] of Object.entries(input.mapping ?? {})) {
     if (target === null) sanitizedMapping[col] = null;
-    else if (isCustomFieldTarget(target)) sanitizedMapping[col] = target;
+    else if (isCustomFieldTarget(target) || isCampaignFinancialTarget(target)) sanitizedMapping[col] = target;
     else if (typeof target === "string" && validKeys.has(target)) sanitizedMapping[col] = target as ThunderFieldKey;
   }
 

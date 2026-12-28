@@ -383,7 +383,7 @@ export const THUNDER_FIELDS: ThunderFieldDef[] = [
     isMoney: true,
     synonyms: [
       "reel pricing", "reel cost", "reel rate", "reel charges", "reel price", "ig reel rate", "reel fee",
-      "cost", "rate", "pricing", "charges", "fee", "payout", "budget", "commercials",
+      "permanent reel pricing", "permanent reel rate", "rate", "pricing", "charges", "fee", "commercials",
     ],
   },
   {
@@ -452,7 +452,7 @@ export const THUNDER_FIELDS: ThunderFieldDef[] = [
     dbColumn: "manager_name",
     group: "Management & Meta",
     description: "Talent manager or agency POC name",
-    synonyms: ["manager name", "agency name", "talent manager", "poc name", "agent name"],
+    synonyms: ["manager name", "talent manager", "agent name", "creator manager", "influencer manager"],
   },
   {
     key: "manager_contact",
@@ -460,7 +460,7 @@ export const THUNDER_FIELDS: ThunderFieldDef[] = [
     dbColumn: "manager_contact",
     group: "Management & Meta",
     description: "Manager phone / email / contact details",
-    synonyms: ["manager contact", "manager", "agency contact", "poc contact", "manager phone", "manager email"],
+    synonyms: ["manager contact", "manager", "manager phone", "manager email"],
   },
   {
     key: "negotiation_notes",

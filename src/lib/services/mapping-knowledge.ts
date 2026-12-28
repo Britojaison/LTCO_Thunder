@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { THUNDER_FIELD_MAP, type ThunderFieldKey } from "@/lib/import/fields";
+import { isCampaignFinancialTarget, type ColumnMappingTarget } from "@/lib/import/mapper";
 import type { Db } from "@/lib/supabase/server";
 import { fromDb, ServiceError } from "./errors";
 
@@ -64,7 +65,7 @@ export async function loadWorkspaceMappingKnowledge(
   workspaceId: string,
   importContext: ImportContext,
 ): Promise<{
-  customSynonyms: Record<string, ThunderFieldKey>;
+  customSynonyms: Record<string, ColumnMappingTarget>;
   conflictingHeaders: Set<string>;
 }> {
   const { data, error } = await db
@@ -82,8 +83,8 @@ export async function loadWorkspaceMappingKnowledge(
     fromDb(error, "Loading learned column mappings");
   }
 
-  const byNorm = new Map<string, Set<ThunderFieldKey>>();
-  const bestByNorm = new Map<string, { field: ThunderFieldKey; count: number; exactContext: boolean }>();
+  const byNorm = new Map<string, Set<ColumnMappingTarget>>();
+  const bestByNorm = new Map<string, { field: ColumnMappingTarget; count: number; exactContext: boolean }>();
 
   for (const row of (data ?? []) as Array<{
     normalized_source_column: string;
@@ -91,15 +92,18 @@ export async function loadWorkspaceMappingKnowledge(
     import_context: ImportContext;
     confirmation_count: number;
   }>) {
-    const field = row.destination_field as ThunderFieldKey;
-    if (!THUNDER_FIELD_MAP.has(field)) continue;
+    const isValidTarget =
+      THUNDER_FIELD_MAP.has(row.destination_field as ThunderFieldKey) ||
+      isCampaignFinancialTarget(row.destination_field);
+    if (!isValidTarget) continue;
+    const field = row.destination_field as ColumnMappingTarget;
 
     // Never reuse ambiguous financial mappings across different contexts
-    const sensitive = isSensitiveFinancialMapping(row.normalized_source_column, field);
+    const sensitive = isSensitiveFinancialMapping(row.normalized_source_column, String(field));
     if (sensitive && row.import_context !== importContext) continue;
     if (!sensitive && row.import_context !== "general" && row.import_context !== importContext) continue;
 
-    const set = byNorm.get(row.normalized_source_column) ?? new Set<ThunderFieldKey>();
+    const set = byNorm.get(row.normalized_source_column) ?? new Set<ColumnMappingTarget>();
     set.add(field);
     byNorm.set(row.normalized_source_column, set);
 
@@ -118,7 +122,7 @@ export async function loadWorkspaceMappingKnowledge(
     }
   }
 
-  const customSynonyms: Record<string, ThunderFieldKey> = {};
+  const customSynonyms: Record<string, ColumnMappingTarget> = {};
   const conflictingHeaders = new Set<string>();
 
   for (const [norm, fields] of byNorm.entries()) {
@@ -147,7 +151,11 @@ export async function saveMappingKnowledge(
   userId: string,
   entries: z.infer<typeof saveKnowledgeEntrySchema>[],
 ): Promise<{ saved: number }> {
-  const valid = entries.filter((e) => THUNDER_FIELD_MAP.has(e.destinationField as ThunderFieldKey));
+  const valid = entries.filter(
+    (e) =>
+      THUNDER_FIELD_MAP.has(e.destinationField as ThunderFieldKey) ||
+      isCampaignFinancialTarget(e.destinationField),
+  );
   if (valid.length === 0) return { saved: 0 };
 
   let saved = 0;

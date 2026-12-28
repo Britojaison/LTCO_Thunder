@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { compact, inr } from "@/lib/format";
+import { formatEmailStatusLabel } from "@/lib/import/email-status";
+import { InvoiceLinkControl } from "@/components/campaigns/invoice-link-control";
 
 export type OverviewDealRow = {
   id: string;
@@ -13,6 +15,10 @@ export type OverviewDealRow = {
   margin: number | null;
   margin_pct: number | null;
   product: string | null;
+  payment_status?: string | null;
+  invoice_path?: string | null;
+  invoice_url?: string | null;
+  email_status?: string | null;
   influencer?: {
     id: string;
     name: string;
@@ -52,6 +58,24 @@ function DealAvatar({ id, name }: { id?: string; name: string }) {
       {initials}
     </span>
   );
+}
+
+function emailStatusBadgeCls(status: string | null | undefined): string {
+  if (status === "sent") return "border-emerald-200 bg-emerald-50 text-emerald-700";
+  if (status === "not_sent") return "border-amber-200 bg-amber-50 text-amber-800";
+  return "border-[#E4DCCD] bg-[#F5F1E8]/70 text-[#6B7280]";
+}
+
+function paymentStatusLabel(status: string | null | undefined): string {
+  if (status === "paid") return "Paid";
+  if (status === "partly_paid") return "Partly paid";
+  return "Pending";
+}
+
+function paymentStatusBadgeCls(status: string | null | undefined): string {
+  if (status === "paid") return "border-emerald-200 bg-emerald-50 text-emerald-700";
+  if (status === "partly_paid") return "border-amber-200 bg-amber-50 text-amber-800";
+  return "border-[#E4DCCD] bg-[#F5F1E8]/70 text-[#6B7280]";
 }
 
 const PAGE_SIZE = 10;
@@ -154,6 +178,8 @@ export function CampaignInfluencersTable({
             <tr>
               <th className="px-4 py-2.5">Influencer</th>
               <th className="px-3 py-2.5">Stage</th>
+              <th className="whitespace-nowrap px-3 py-2.5">Email</th>
+              <th className="whitespace-nowrap px-3 py-2.5">Payment &amp; Invoice</th>
               <th className="whitespace-nowrap px-3 py-2.5 text-right">Cost to client</th>
               <th className="whitespace-nowrap px-3 py-2.5 text-right">Cost to agency</th>
               <th className="whitespace-nowrap px-3 py-2.5 text-right">Profit</th>
@@ -163,7 +189,7 @@ export function CampaignInfluencersTable({
           <tbody className="divide-y divide-[#E9E3D9]">
             {paged.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-xs text-[#6B7280]">
+                <td colSpan={8} className="px-4 py-8 text-center text-xs text-[#6B7280]">
                   No influencers match this filter.
                 </td>
               </tr>
@@ -213,6 +239,24 @@ export function CampaignInfluencersTable({
                     <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${stageBadgeCls(d.stage, d.dropped)}`}>
                       {d.stage}
                     </span>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2.5 align-middle">
+                    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${emailStatusBadgeCls(d.email_status)}`}>
+                      {formatEmailStatusLabel(d.email_status)}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2.5 align-middle">
+                    <div className="flex flex-col items-start gap-1">
+                      <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${paymentStatusBadgeCls(d.payment_status)}`}>
+                        {paymentStatusLabel(d.payment_status)}
+                      </span>
+                      <InvoiceLinkControl
+                        dealId={d.id}
+                        invoicePath={d.invoice_path}
+                        resolvedUrl={d.invoice_url}
+                        compact
+                      />
+                    </div>
                   </td>
                   {d.client_price === null && d.payout === null ? (
                     <td colSpan={2} className="whitespace-nowrap px-3 py-2.5 text-right align-middle">

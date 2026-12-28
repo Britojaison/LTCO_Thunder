@@ -351,7 +351,7 @@ describe("Duplicate detection, merging & bulk URLs", () => {
     expect(map["Shares"]).toBe("avg_shares");
     expect(map["Saves"]).toBe("avg_saves");
     expect(map["Reposts"]).toBe("avg_reposts");
-    expect(map["Cost"]).toBe("rate_reel");
+    expect(map["Cost"]).toBe("__deal_payout__");
 
     // Also ensure "IG Link" containing /reel/ sample values auto-maps to sample_posts instead of instagram_profile_url
     const igLinkSugs = suggestColumnMappings(

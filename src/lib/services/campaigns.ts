@@ -4,6 +4,7 @@ import { CAMPAIGN_CARD_COLOR_KEYS, type CampaignCardColorKey } from "@/lib/campa
 import { ServiceError, fromDb, isMissingColumn } from "./errors";
 import { createInfluencer, findByHandle, normalizeHandle } from "./influencers";
 import { listStages } from "./deals";
+import { signedUrls } from "./storage";
 import { memberDirectory, personLabel } from "./team";
 import { ensureInitialCampaignReport } from "./client-report";
 
@@ -141,14 +142,25 @@ export async function getCampaign(db: Db, workspaceId: string, id: string) {
 
 /** Campaign overview: money, influencers per stage, and the deal list. */
 export async function campaignOverview(db: Db, workspaceId: string, id: string) {
-  const [fin, stages, deals] = await Promise.all([
+  const selectWithEmail = "id, stage_id, product, client_price, payout, margin, margin_pct, posting_date, payment_status, invoice_path, email_status, influencer:influencers_thunder(id, name, handle, followers), owner:workspace_members_thunder(full_name, email)";
+  const selectFallback = "id, stage_id, product, client_price, payout, margin, margin_pct, posting_date, payment_status, invoice_path, influencer:influencers_thunder(id, name, handle, followers), owner:workspace_members_thunder(full_name, email)";
+  const [fin, stages, initialDeals] = await Promise.all([
     financialsFor(db, workspaceId, [id]),
     listStages(db, workspaceId),
     db.from("deals_thunder")
-      .select("id, stage_id, product, client_price, payout, margin, margin_pct, posting_date, influencer:influencers_thunder(id, name, handle, followers), owner:workspace_members_thunder(full_name, email)")
+      .select(selectWithEmail)
       .eq("workspace_id", workspaceId).eq("campaign_id", id).is("deleted_at", null).order("created_at"),
   ]);
+  const deals = isMissingColumn(initialDeals.error, "email_status")
+    ? await db.from("deals_thunder")
+      .select(selectFallback)
+      .eq("workspace_id", workspaceId).eq("campaign_id", id).is("deleted_at", null).order("created_at")
+    : initialDeals;
   fromDb(deals.error, "Loading deals");
+  const invoiceUrls = await signedUrls(
+    db,
+    (deals.data ?? []).map((d) => d.invoice_path as string | null),
+  );
   const counts = new Map<string, number>();
   for (const d of deals.data ?? []) counts.set(d.stage_id, (counts.get(d.stage_id) ?? 0) + 1);
   const stageList = stages.map((s) => ({ ...s, count: counts.get(s.id) ?? 0 }));
@@ -156,17 +168,24 @@ export async function campaignOverview(db: Db, workspaceId: string, id: string) 
   return {
     fin: fin.get(id) ?? EMPTY_FIN,
     stages: stageList,
-    deals: (deals.data ?? []).map((d) => ({
-      id: d.id as string,
-      stage: stageName.get(d.stage_id)?.name ?? "–",
-      dropped: stageName.get(d.stage_id)?.kind === "dropped",
-      client_price: d.client_price as number | null, payout: d.payout as number | null,
-      margin: d.margin as number | null, margin_pct: d.margin_pct as number | null,
-      product: d.product as string | null,
-      posting_date: d.posting_date as string | null,
-      influencer: one(d.influencer as unknown as { id: string; name: string; handle: string; followers: number | null } | null),
-      owner: one(d.owner as unknown as { full_name: string | null; email: string } | null),
-    })),
+    deals: (deals.data ?? []).map((d) => {
+      const invoicePath = (d.invoice_path as string | null) ?? null;
+      return {
+        id: d.id as string,
+        stage: stageName.get(d.stage_id)?.name ?? "–",
+        dropped: stageName.get(d.stage_id)?.kind === "dropped",
+        client_price: d.client_price as number | null, payout: d.payout as number | null,
+        margin: d.margin as number | null, margin_pct: d.margin_pct as number | null,
+        product: d.product as string | null,
+        posting_date: d.posting_date as string | null,
+        payment_status: ((d.payment_status as string | null) ?? "pending"),
+        invoice_path: invoicePath,
+        invoice_url: invoicePath ? (invoiceUrls[invoicePath] ?? null) : null,
+        email_status: ("email_status" in d ? (d.email_status as string | null) : null) ?? "unknown",
+        influencer: one(d.influencer as unknown as { id: string; name: string; handle: string; followers: number | null } | null),
+        owner: one(d.owner as unknown as { full_name: string | null; email: string } | null),
+      };
+    }),
   };
 }
 

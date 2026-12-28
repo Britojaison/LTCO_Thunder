@@ -2,8 +2,15 @@
 
 import { useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { inr } from "@/lib/format";
 import { friendlyValidationMessage } from "@/lib/import/friendly-messages";
 import type { AnalyzedImportRow } from "../types";
+
+function formatDealAmount(amount: number | null, currency: string | null): string {
+  if (amount === null) return "—";
+  if (!currency || currency === "INR") return inr(amount);
+  return `${currency} ${amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+}
 
 type StatusTone = "green" | "amber" | "red" | "gray";
 
@@ -226,11 +233,17 @@ export function RowStatusCell({
   const prefersReducedMotion = useReducedMotion();
   const status = resolveRowStatus(row, isWarning, confirmedMatch);
 
+  const fin = row.financial;
+  const hasFinancialSummary = Boolean(
+    fin && (fin.costToClient !== null || fin.costToInfluencer !== null || fin.profit !== null),
+  );
+
   const hasDetails = Boolean(
     status.matchedName ||
       status.matchedHandle ||
       status.duplicateDetail ||
-      status.issues.length > 0,
+      status.issues.length > 0 ||
+      hasFinancialSummary,
   );
 
   return (
@@ -300,6 +313,45 @@ export function RowStatusCell({
 
               {status.duplicateDetail && (
                 <div>{status.duplicateDetail}</div>
+              )}
+
+              {hasFinancialSummary && fin && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-[#E4E4E7] bg-[#F8F9FB] px-2 py-1 text-[11px] tabular-nums">
+                  <span>
+                    <span className="text-[#64748B]">Client: </span>
+                    <strong className="font-medium text-[#18181B]">
+                      {formatDealAmount(fin.costToClient, fin.currency)}
+                    </strong>
+                    {fin.derivedField === "costToClient" && (
+                      <span className="ml-1 rounded border border-sky-200 bg-sky-50 px-1 py-0.2 text-[9px] font-medium text-sky-700">
+                        Auto-calculated
+                      </span>
+                    )}
+                  </span>
+                  <span>
+                    <span className="text-[#64748B]">Influencer: </span>
+                    <strong className="font-medium text-[#18181B]">
+                      {formatDealAmount(fin.costToInfluencer, fin.currency)}
+                    </strong>
+                    {fin.derivedField === "costToInfluencer" && (
+                      <span className="ml-1 rounded border border-sky-200 bg-sky-50 px-1 py-0.2 text-[9px] font-medium text-sky-700">
+                        Auto-calculated
+                      </span>
+                    )}
+                  </span>
+                  <span>
+                    <span className="text-[#64748B]">Profit: </span>
+                    <strong className={`font-medium ${fin.isLoss ? "text-[#DC2626]" : "text-[#15803D]"}`}>
+                      {formatDealAmount(fin.profit, fin.currency)}
+                      {fin.isLoss ? " (Loss)" : ""}
+                    </strong>
+                    {fin.derivedField === "profit" && (
+                      <span className="ml-1 rounded border border-sky-200 bg-sky-50 px-1 py-0.2 text-[9px] font-medium text-sky-700">
+                        Auto-calculated
+                      </span>
+                    )}
+                  </span>
+                </div>
               )}
 
               {status.issues.map((issue, idx) => (

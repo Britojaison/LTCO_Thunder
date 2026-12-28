@@ -3,13 +3,16 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { CountryCode } from "libphonenumber-js";
 import { requireWorkspaceForApi } from "@/lib/auth";
 import { apiErrorResponse } from "@/lib/import/api-response";
-import { normalizePrice } from "@/lib/import/cleaner";
+import { computeRowFinancials } from "@/lib/import/financial-calc";
+import { extractEmailStatusRaw, normalizeEmailStatus } from "@/lib/import/email-status";
+import { validatePaymentAndInvoice } from "@/lib/import/payment-status";
 import type { ColumnMappingRecord } from "@/lib/import/mapper";
 import type { DuplicateStrategy } from "@/lib/import/pipeline";
 import { createCampaign } from "@/lib/services/campaigns";
 import { ensureInitialCampaignReport } from "@/lib/services/client-report";
 import { listStages } from "@/lib/services/deals";
-import { ServiceError, fromDb } from "@/lib/services/errors";
+import { listMembers } from "@/lib/services/team";
+import { ServiceError, fromDb, isMissingColumn } from "@/lib/services/errors";
 import { executeImportJob, attachCampaignToImportJob } from "@/lib/services/imports";
 
 function extractRawField(raw: Record<string, string> | undefined, pattern: RegExp): string | null {
@@ -20,14 +23,6 @@ function extractRawField(raw: Record<string, string> | undefined, pattern: RegEx
     }
   }
   return null;
-}
-
-function parsePaymentStatus(raw: string | null): "pending" | "partly_paid" | "paid" {
-  if (!raw) return "pending";
-  const lower = raw.toLowerCase();
-  if (lower.includes("part")) return "partly_paid";
-  if (lower === "paid" || lower.includes("completed") || lower.includes("settled")) return "paid";
-  return "pending";
 }
 
 export async function POST(request: NextRequest) {
@@ -181,8 +176,16 @@ export async function POST(request: NextRequest) {
         };
 
         if (rowsByInfluencer.size > 0) {
-          const stages = await listStages(db, workspace.id);
+          const [stages, members] = await Promise.all([
+            listStages(db, workspace.id),
+            listMembers(db, workspace.id).catch(() => []),
+          ]);
           const stageId = (stages.find((s) => s.name.toLowerCase() === "shortlisted") ?? stages[0])?.id;
+          const memberIdByLabel = new Map<string, string>();
+          for (const m of members) {
+            if (m.full_name?.trim()) memberIdByLabel.set(m.full_name.trim().toLowerCase(), m.user_id);
+            if (m.email?.trim()) memberIdByLabel.set(m.email.trim().toLowerCase(), m.user_id);
+          }
 
           const dealRows = [...rowsByInfluencer.entries()].map(([influencer_id, rows]) => {
             const r = rows[0];
@@ -194,37 +197,58 @@ export async function POST(request: NextRequest) {
               custom_fields?: Record<string, unknown>;
             } | null) ?? {};
             const currency = norm.rate_currency ?? null;
-            const rawClientPrice = getMappedRaw(raw, "__deal_client_price__") ?? extractRawField(raw, /^(client[_\s]?price|cost[_\s]?to[_\s]?client|client[_\s]?fee|client[_\s]?budget|budget)$/i);
-            const rawPayout = getMappedRaw(raw, "__deal_payout__") ?? extractRawField(raw, /^(payout|creator[_\s]?fee|creator[_\s]?payout|reel[_\s]?rate|cost|fee)$/i);
-            const rawPaymentStatus = getMappedRaw(raw, "__deal_payment_status__") ?? extractRawField(raw, /^payment[_\s]?status$/i);
+            const fin = raw ? computeRowFinancials(raw, body.mapping, currency) : null;
+            const payInvoice = raw ? validatePaymentAndInvoice(raw, body.mapping) : null;
+            const emailStatus = raw ? normalizeEmailStatus(extractEmailStatusRaw(raw, body.mapping)).status : "unknown";
             const rawProduct = getMappedRaw(raw, "__deal_product__") ?? extractRawField(raw, /^product$/i);
+            const rawPoc = getMappedRaw(raw, "__deal_poc__") ?? extractRawField(raw, /^(?:(?:campaign|agency|account)[_\s]*)?poc(?:[_\s]*name)?$/i);
+            const resolvedOwnerId = rawPoc ? (memberIdByLabel.get(rawPoc.toLowerCase()) ?? user.id) : user.id;
 
-            const clientPrice = rawClientPrice ? normalizePrice(rawClientPrice, currency).amount : null;
-            const payout = rawPayout
-              ? normalizePrice(rawPayout, currency).amount
-              : norm.rate_reel ?? norm.rate_collab ?? norm.rate_carousel ?? norm.rate_story ?? null;
+            const clientPrice =
+              fin && fin.errors.length === 0 && fin.costToClient !== null && fin.costToClient >= 0
+                ? fin.costToClient
+                : null;
+            const payout =
+              fin && fin.errors.length === 0 && fin.costToInfluencer !== null && fin.costToInfluencer >= 0
+                ? fin.costToInfluencer
+                : norm.rate_reel ?? norm.rate_collab ?? norm.rate_carousel ?? norm.rate_story ?? null;
 
             return {
               workspace_id: workspace.id,
               campaign_id: targetCampaignId,
               influencer_id,
-              owner_id: user.id,
+              owner_id: resolvedOwnerId,
               created_by: user.id,
               ...(stageId ? { stage_id: stageId } : {}),
               ...(clientPrice !== null ? { client_price: clientPrice } : {}),
               ...(payout !== null ? { payout } : {}),
               ...(rawProduct ? { product: rawProduct.slice(0, 120) } : {}),
-              payment_status: parsePaymentStatus(rawPaymentStatus),
+              ...(payInvoice?.invoiceUrl ? { invoice_path: payInvoice.invoiceUrl.slice(0, 500) } : {}),
+              payment_status: payInvoice ? payInvoice.paymentStatus.status : "pending",
+              email_status: emailStatus,
               deliverables: [],
             };
           });
 
           const insertedDeals: { id: string; influencer_id: string }[] = [];
           for (let i = 0; i < dealRows.length; i += 200) {
-            const { data: createdDeals, error: dealInsertErr } = await db
+            const batch = dealRows.slice(i, i + 200);
+            let { data: createdDeals, error: dealInsertErr } = await db
               .from("deals_thunder")
-              .insert(dealRows.slice(i, i + 200))
+              .insert(batch)
               .select("id, influencer_id");
+            if (isMissingColumn(dealInsertErr, "email_status")) {
+              const fallbackBatch = batch.map(({ email_status: _omit, ...rest }) => {
+                void _omit;
+                return rest;
+              });
+              const retry = await db
+                .from("deals_thunder")
+                .insert(fallbackBatch)
+                .select("id, influencer_id");
+              createdDeals = retry.data;
+              dealInsertErr = retry.error;
+            }
             fromDb(dealInsertErr, "Linking creators to campaign");
             if (createdDeals) insertedDeals.push(...(createdDeals as { id: string; influencer_id: string }[]));
           }

@@ -13,6 +13,7 @@ import { removeDealAction } from "../../../deal-actions";
 import { DealForm } from "./deal-form";
 import { PaymentForm } from "./payment-form";
 import { FileField } from "./file-field";
+import { InvoiceLinkControl } from "@/components/campaigns/invoice-link-control";
 import { ContactForm } from "./contact-form";
 import { PostsSection } from "./posts-section";
 
@@ -94,8 +95,16 @@ async function Deal({ params }: { params: PageProps<"/campaigns/[id]/deals/[deal
         </div>
         <div className="space-y-4">
           <PaymentForm dealId={dealId} initial={{ ...deal, amount_paid: Number(deal.amount_paid ?? 0) }} payout={deal.payout}>
-            <div className="mt-3">
-              <FileField dealId={dealId} kind="invoice" label="Invoice" url={deal.invoice_path ? urls[deal.invoice_path] : undefined} />
+            <div className="mt-3 space-y-2.5 border-t border-zinc-100 pt-3">
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="w-20 text-xs font-medium text-zinc-600">Invoice link</span>
+                <InvoiceLinkControl
+                  dealId={dealId}
+                  invoicePath={deal.invoice_path}
+                  resolvedUrl={deal.invoice_path ? urls[deal.invoice_path] : undefined}
+                />
+              </div>
+              <FileField dealId={dealId} kind="invoice" label="Invoice file" url={deal.invoice_path ? urls[deal.invoice_path] : undefined} />
             </div>
           </PaymentForm>
 

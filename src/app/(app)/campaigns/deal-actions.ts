@@ -7,7 +7,7 @@ import { formToDefaults, formToObject } from "@/lib/form";
 import { ServiceError } from "@/lib/services/errors";
 import {
   moveDeal, updateDeal, updatePayment, removeDeal, addContact, updateDealProduct,
-  createDealUpload, attachDealFile, detachDealFile, createStage, deleteStage, addDealToStage,
+  createDealUpload, attachDealFile, detachDealFile, updateDealInvoiceLink, createStage, deleteStage, addDealToStage,
 } from "@/lib/services/deals";
 import { refreshPostsFromInstagram, type RefreshResult } from "@/lib/services/instagram";
 import { addPost, deletePost, saveSnapshot, deleteSnapshot, createScreenshotUpload, updatePostThumbnail } from "@/lib/services/posts";
@@ -126,6 +126,17 @@ export async function removeFileAction(dealId: string, kind: string): Promise<{ 
   const { db, workspace } = await requireWorkspace();
   try {
     await detachDealFile(db, workspace.id, dealId, kind);
+  } catch (e) {
+    return { error: message(e) };
+  }
+  refresh();
+  return {};
+}
+
+export async function updateInvoiceLinkAction(dealId: string, url: string | null): Promise<{ error?: string }> {
+  const { db, workspace } = await requireWorkspace();
+  try {
+    await updateDealInvoiceLink(db, workspace.id, dealId, url);
   } catch (e) {
     return { error: message(e) };
   }
