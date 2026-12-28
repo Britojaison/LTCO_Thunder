@@ -48,10 +48,10 @@ export function CampaignForm({ action, deleteAction, brands, members, initial = 
   }
 
   return (
-    <form action={formAction} key={JSON.stringify(v ?? "init")} className="max-w-3xl space-y-4">
+    <form action={formAction} key={JSON.stringify(v ?? "init")} className="w-full space-y-5">
       {state.error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>}
-      <Card title="Campaign">
-        <div className="grid gap-3 sm:grid-cols-2">
+      <Card>
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Brand *">
             <select name="brand_id" required defaultValue={s("brand_id")} className={inputCls}>
               <option value="">Choose a brand</option>
