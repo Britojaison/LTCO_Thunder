@@ -7,9 +7,10 @@ import { ServiceError, fromDb, isMissingColumn } from "./errors";
 import {
   EXPORT_TEMPLATE_COLUMNS,
   THUNDER_FIELDS,
+  type ThunderFieldKey,
 } from "@/lib/import/fields";
 import { buildCsvDocument, DEFAULT_MAX_ROWS } from "@/lib/import/parser";
-import type { ColumnMappingRecord } from "@/lib/import/mapper";
+import { findMappingConflicts, isCustomFieldTarget, type ColumnMappingRecord } from "@/lib/import/mapper";
 import {
   analyzeImportDataset,
   buildDbInsertPayload,
@@ -199,8 +200,37 @@ export async function prepareImportPreview(
     throw new ServiceError(`Maximum ${DEFAULT_MAX_ROWS} rows per import.`, "validation");
   }
 
+  const conflicts = findMappingConflicts(input.mapping);
+  if (conflicts.length > 0) {
+    throw new ServiceError(
+      `Duplicate destination mappings: ${conflicts.map((c) => `${c.label} (${c.columns.join(", ")})`).join("; ")}`,
+      "validation",
+    );
+  }
+
   const existing = await loadExistingInfluencersForDedupe(db, workspaceId);
-  return analyzeImportDataset(input.rows, input.mapping, existing, input.options);
+  const hasInstagramLink = input.rows.some((r) =>
+    Object.values(r).some((v) => typeof v === "string" && /instagram\.com/i.test(v)),
+  );
+  if (!hasInstagramLink) {
+    return analyzeImportDataset(input.rows, input.mapping, existing, input.options);
+  }
+  const { enrichRowsWithReelCreators } = await import("./reel-discovery-import");
+  const { enrichedRows, enrichedMapping, unresolvedReelRows } = await enrichRowsWithReelCreators(
+    input.rows,
+    input.mapping,
+    existing,
+  );
+  const result = analyzeImportDataset(enrichedRows, enrichedMapping, existing, input.options);
+  if (unresolvedReelRows.length > 0) {
+    const unresolvedSet = new Set(unresolvedReelRows);
+    for (const row of result.rows) {
+      if (unresolvedSet.has(row.rowNumber) && !row.normalized.handle) {
+        row.warnings.push("Creator could not be identified automatically from this Reel link. Enter or select an Instagram username.");
+      }
+    }
+  }
+  return result;
 }
 
 // ── Mapping Templates ────────────────────────────────────────
@@ -238,11 +268,20 @@ export async function saveMappingTemplate(
   const parsedName = z.string().trim().min(1, "Template name is required").max(120).safeParse(input.name);
   if (!parsedName.success) throw new ServiceError(parsedName.error.issues[0].message, "validation");
 
-  const validKeys = new Set(THUNDER_FIELDS.map((f) => f.key));
+  const validKeys = new Set<string>(THUNDER_FIELDS.map((f) => f.key));
   const sanitizedMapping: ColumnMappingRecord = {};
   for (const [col, target] of Object.entries(input.mapping ?? {})) {
     if (target === null) sanitizedMapping[col] = null;
-    else if (validKeys.has(target)) sanitizedMapping[col] = target;
+    else if (isCustomFieldTarget(target)) sanitizedMapping[col] = target;
+    else if (typeof target === "string" && validKeys.has(target)) sanitizedMapping[col] = target as ThunderFieldKey;
+  }
+
+  const conflicts = findMappingConflicts(sanitizedMapping);
+  if (conflicts.length > 0) {
+    throw new ServiceError(
+      `Duplicate destination mappings: ${conflicts.map((c) => `${c.label} (${c.columns.join(", ")})`).join("; ")}`,
+      "validation",
+    );
   }
 
   const { data: existing } = await db
@@ -371,6 +410,14 @@ export async function executeImportJob(
     }
   }
 
+  const execConflicts = findMappingConflicts(input.mapping);
+  if (execConflicts.length > 0) {
+    throw new ServiceError(
+      `Duplicate destination mappings: ${execConflicts.map((c) => `${c.label} (${c.columns.join(", ")})`).join("; ")}`,
+      "validation",
+    );
+  }
+
   await checkImportRateLimit(db, workspaceId);
 
   const startedAt = Date.now();
@@ -388,7 +435,19 @@ export async function executeImportJob(
     existingList.filter((e) => e.handle).map((e) => [e.handle!.toLowerCase(), e]),
   );
 
-  const analysis = analyzeImportDataset(effectiveRows, input.mapping, existingList, {
+  const hasInstagramLink = effectiveRows.some((r) =>
+    Object.values(r).some((v) => typeof v === "string" && /instagram\.com/i.test(v)),
+  );
+  let enrichedRows = effectiveRows;
+  let enrichedMapping = input.mapping;
+  if (hasInstagramLink) {
+    const { enrichRowsWithReelCreators } = await import("./reel-discovery-import");
+    const enriched = await enrichRowsWithReelCreators(effectiveRows, input.mapping, existingList);
+    enrichedRows = enriched.enrichedRows;
+    enrichedMapping = enriched.enrichedMapping;
+  }
+
+  const analysis = analyzeImportDataset(enrichedRows, enrichedMapping, existingList, {
     defaultCountry: input.defaultCountry ?? "IN",
     defaultCurrency: input.defaultCurrency ?? null,
     autoCategorize: input.autoCategorize ?? true,

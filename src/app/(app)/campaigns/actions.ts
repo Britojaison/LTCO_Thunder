@@ -15,6 +15,7 @@ export async function createCampaignAction(_: FormState, form: FormData): Promis
   let id: string;
   try {
     id = await createCampaign(db, workspace.id, user.id, formToObject(form));
+    revalidatePath("/campaigns");
   } catch (e) {
     return { error: message(e), values: formToDefaults(form) };
   }
@@ -25,6 +26,8 @@ export async function updateCampaignAction(id: string, _: FormState, form: FormD
   const { db, workspace } = await requireWorkspace();
   try {
     await updateCampaign(db, workspace.id, id, formToObject(form));
+    revalidatePath("/campaigns");
+    revalidatePath(`/campaigns/${id}`);
   } catch (e) {
     return { error: message(e), values: formToDefaults(form) };
   }

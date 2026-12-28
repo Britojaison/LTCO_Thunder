@@ -75,7 +75,7 @@ export function SnapshotForm({ postId, defaultPoint, existing }: { postId: strin
 export function DeletePostButton({ postId }: { postId: string }) {
   const [busy, start] = useTransition();
   const [confirm, setConfirm] = useState(false);
-  if (!confirm) return <button type="button" onClick={() => setConfirm(true)} className="text-xs text-zinc-400 hover:text-red-600">Remove post</button>;
+  if (!confirm) return <button type="button" onClick={() => setConfirm(true)} className="text-xs text-[#64748B] hover:text-red-600">Remove post</button>;
   return (
     <span className="text-xs">
       Remove this post and hide its metrics?{" "}
@@ -90,6 +90,6 @@ export function DeleteSnapshotButton({ snapshotId }: { snapshotId: string }) {
   return (
     <button type="button" disabled={busy} title="Delete this snapshot" aria-label="Delete snapshot"
       onClick={() => { if (confirm("Delete this snapshot?")) start(async () => { await deleteSnapshotAction(snapshotId); }); }}
-      className="text-zinc-300 hover:text-red-600">×</button>
+      className="text-[#475569] hover:text-red-600">×</button>
   );
 }

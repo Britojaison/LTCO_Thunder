@@ -11,7 +11,12 @@ import {
   parseAbbreviatedCount,
 } from "@/lib/import/cleaner";
 import { parseGoogleSheetUrl } from "@/lib/import/google-sheets";
-import { mappingRecordFromSuggestions, suggestColumnMappings } from "@/lib/import/mapper";
+import {
+  findMappingConflicts,
+  makeCustomFieldTarget,
+  mappingRecordFromSuggestions,
+  suggestColumnMappings,
+} from "@/lib/import/mapper";
 import { buildCsvDocument, escapeCsvCell, parseCsvText, parseExcelBuffer, validateUploadedFileMeta } from "@/lib/import/parser";
 import { analyzeImportDataset, buildDbPatchForExisting, type ExistingInfluencerSnapshot } from "@/lib/import/pipeline";
 import { classifyFollowerTier, classifyPlatformTiers } from "@/lib/import/tiers";
@@ -412,5 +417,59 @@ describe("Duplicate detection, merging & bulk URLs", () => {
     // 3. Accent/punctuation-normalized name + city synonym ("Jose Dsouza", "Bangalore") catches "José D'Souza" ("Bengaluru")
     expect(analysis.rows[2].classification).toBe("potential_duplicate");
     expect(analysis.rows[2].matchedInfluencerId).toBe("inf-jose");
+  });
+
+  it("allows multiple distinct custom fields without duplicate conflict, detects duplicate custom names, and stores values separately", () => {
+    const validMapping = {
+      Name: "name" as const,
+      IG: "handle" as const,
+      "Agency Tier": makeCustomFieldTarget("Agency Tier"),
+      "Shoot Location": makeCustomFieldTarget("Shoot Location"),
+      "Legacy Note": "__custom__" as const,
+      "Unused A": null,
+      "Unused B": null,
+    };
+
+    expect(findMappingConflicts(validMapping)).toEqual([]);
+
+    const dupCustomMapping = {
+      Name: "name" as const,
+      "Col A": makeCustomFieldTarget("Notes"),
+      "Col B": makeCustomFieldTarget("notes"),
+    };
+    const customConflicts = findMappingConflicts(dupCustomMapping);
+    expect(customConflicts).toHaveLength(1);
+    expect(customConflicts[0].isCustom).toBe(true);
+    expect(customConflicts[0].columns).toEqual(["Col A", "Col B"]);
+
+    const dupStandardMapping = {
+      "Name 1": "name" as const,
+      "Name 2": "name" as const,
+    };
+    const stdConflicts = findMappingConflicts(dupStandardMapping);
+    expect(stdConflicts).toHaveLength(1);
+    expect(stdConflicts[0].isCustom).toBe(false);
+
+    const analysis = analyzeImportDataset(
+      [
+        {
+          Name: "Aarav",
+          IG: "@aarav",
+          "Agency Tier": "Gold",
+          "Shoot Location": "Chennai",
+          "Legacy Note": "Fast reply",
+          "Unused A": "x",
+          "Unused B": "y",
+        },
+      ],
+      validMapping,
+      [],
+    );
+
+    expect(analysis.rows[0].normalized.custom_fields).toEqual({
+      "Agency Tier": "Gold",
+      "Shoot Location": "Chennai",
+      "Legacy Note": "Fast reply",
+    });
   });
 });

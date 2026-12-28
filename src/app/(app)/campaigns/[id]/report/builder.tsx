@@ -7,7 +7,7 @@ import { useState, useTransition } from "react";
 import { ReportDocument } from "@/components/report/report-document";
 import type { ReportData } from "@/lib/services/reports";
 import {
-  REPORT_METRICS, REPORT_METRIC_LABELS, REPORT_SECTIONS, REPORT_SNAPSHOTS, SECTION_LABELS,
+  REPORT_METRICS, REPORT_METRIC_LABELS, REPORT_SECTIONS, SECTION_LABELS,
   defaultReportConfig, type ReportConfig,
 } from "@/lib/services/report-config";
 import { createReportAction, saveTemplateAction, deleteTemplateAction } from "../../report-actions";
@@ -67,7 +67,7 @@ export function ReportBuilder({ data, templates, past, brandId }: { data: Report
               onClick={() => run("save", async () => { const r = await saveTemplateAction(brandId, tplName, config); setMsg(r); if (r.ok) setTplName(""); })}>Save</PendingButton>
           </div>
           {templateId && (
-            <PendingButton pending={busy && activeAction === "delete"} className="mt-1 text-xs text-zinc-400 hover:text-red-600"
+            <PendingButton pending={busy && activeAction === "delete"} className="mt-1 text-xs text-[#64748B] hover:text-red-600"
               onClick={() => run("delete", async () => { await deleteTemplateAction(templateId); setTemplateId(""); })}>Delete this template</PendingButton>
           )}
           {msg.ok && <p className="mt-1 text-xs text-emerald-700">{msg.ok}</p>}
@@ -78,28 +78,17 @@ export function ReportBuilder({ data, templates, past, brandId }: { data: Report
           <textarea value={config.intro} onChange={(e) => set("intro", e.target.value)} rows={3} placeholder="Intro note for the client (optional)" className={`${inputCls} mt-2`} />
         </Panel>
 
-        <Panel title="Numbers from">
-          <div className="flex flex-wrap gap-1">
-            {REPORT_SNAPSHOTS.map((s) => (
-              <button key={s} onClick={() => set("snapshot", s)}
-                className={`rounded-md border px-2.5 py-1 text-xs ${config.snapshot === s ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-300"}`}>
-                {s === "latest" ? "Latest" : s}
-              </button>
-            ))}
-          </div>
-        </Panel>
-
         <Panel title="Cost figures">
           <label className="flex items-center gap-2 text-sm"><input type="radio" checked={config.costs === "client_price"} onChange={() => set("costs", "client_price")} /> Show client price and cost per view / engagement</label>
           <label className="mt-1 flex items-center gap-2 text-sm"><input type="radio" checked={config.costs === "hidden"} onChange={() => set("costs", "hidden")} /> Hide all cost figures</label>
-          <p className="mt-2 text-xs text-zinc-400">Payouts, margins, internal notes and team ratings are never included.</p>
+          <p className="mt-2 text-xs text-[#64748B]">Payouts, margins, internal notes and team ratings are never included.</p>
         </Panel>
 
         <Panel title="Influencer details">
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={config.showProduct} onChange={() => set("showProduct", !config.showProduct)} /> Show product
           </label>
-          {!data.influencers.some((i) => i.product) && <p className="mt-1 text-xs text-zinc-400">No products entered for this campaign yet.</p>}
+          {!data.influencers.some((i) => i.product) && <p className="mt-1 text-xs text-[#64748B]">No products entered for this campaign yet.</p>}
         </Panel>
 
         <Panel title="Sections">
@@ -130,8 +119,8 @@ export function ReportBuilder({ data, templates, past, brandId }: { data: Report
                 <li key={i.deal_id}>
                   <label className="flex items-center gap-2 text-sm">
                     <input type="checkbox" checked={!off} onChange={() => set("excludedDeals", toggle(config.excludedDeals, i.deal_id))} />
-                    <span className={off ? "text-zinc-400 line-through" : ""}>{i.name}</span>
-                    <span className="text-xs text-zinc-400">{i.posts.length} post{i.posts.length === 1 ? "" : "s"}</span>
+                    <span className={off ? "text-[#64748B] line-through" : ""}>{i.name}</span>
+                    <span className="text-xs text-[#64748B]">{i.posts.length} post{i.posts.length === 1 ? "" : "s"}</span>
                   </label>
                   {!off && i.posts.length > 1 && (
                     <ul className="ml-6">
@@ -157,7 +146,7 @@ export function ReportBuilder({ data, templates, past, brandId }: { data: Report
               {past.slice(0, 10).map((r) => (
                 <li key={r.id} className="flex justify-between gap-2">
                   <Link href={`/print/reports/${r.id}`} className="truncate text-blue-700 hover:underline">{r.title || "Report"}</Link>
-                  <span className="shrink-0 text-xs text-zinc-400">{new Date(r.created_at).toLocaleDateString("en-IN")}</span>
+                  <span className="shrink-0 text-xs text-[#64748B]">{new Date(r.created_at).toLocaleDateString("en-IN")}</span>
                 </li>
               ))}
             </ul>

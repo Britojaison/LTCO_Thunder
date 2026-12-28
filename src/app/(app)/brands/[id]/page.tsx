@@ -56,7 +56,7 @@ async function Brand({ params }: { params: PageProps<"/brands/[id]">["params"] }
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card title="Client contacts">
-          {brand.client_contacts.length === 0 ? <p className="text-sm text-zinc-400">No contacts yet.</p> : (
+          {brand.client_contacts.length === 0 ? <p className="text-sm text-[#64748B]">No contacts yet.</p> : (
             <ul className="space-y-2 text-sm">
               {brand.client_contacts.map((c, i) => (
                 <li key={i}>
@@ -68,7 +68,7 @@ async function Brand({ params }: { params: PageProps<"/brands/[id]">["params"] }
           )}
         </Card>
         <Card title="Competitor brands">
-          {(brand.competitor_brands as string[]).length === 0 ? <p className="text-sm text-zinc-400">None listed.</p> : (
+          {(brand.competitor_brands as string[]).length === 0 ? <p className="text-sm text-[#64748B]">None listed.</p> : (
             <div className="flex flex-wrap gap-1">{(brand.competitor_brands as string[]).map((c) => <Badge key={c}>{c}</Badge>)}</div>
           )}
           <Link href={`/influencers?competitor_brand_id=${id}&competitor_days=90`} className="mt-3 inline-block text-sm text-zinc-600 underline">

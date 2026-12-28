@@ -4,81 +4,63 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import Loader from "./Loader";
 
-const INITIAL_MIN_MS = 1100;
-const ROUTE_MIN_MS = 650;
-const FADE_MS = 280;
-const SAFETY_TIMEOUT_MS = 5000;
+const PENDING_THRESHOLD_MS = 80;
+const FADE_MS = 150;
+const SAFETY_TIMEOUT_MS = 10000;
 
 /**
- * Displays the full-screen Loader on initial page load and during client-side
- * route navigation, holding briefly so the lens-flare animation is visible.
+ * Displays the Thunder Loader promptly when client-side route navigation is pending
+ * (> 80ms), keeping it strictly below the persistent navbar on authenticated pages
+ * and hiding immediately once the destination route renders.
  */
 export function NavigationLoader() {
   const pathname = usePathname();
-  const [mounted, setMounted] = useState(true);
+  const [mounted, setMounted] = useState(false);
   const [fading, setFading] = useState(false);
+  const [contained, setContained] = useState(true);
 
-  const shownAtRef = useRef(0);
-  const hideTimerRef = useRef<number | null>(null);
+  const pendingTimerRef = useRef<number | null>(null);
   const unmountTimerRef = useRef<number | null>(null);
   const safetyTimerRef = useRef<number | null>(null);
-  const minHoldRef = useRef(INITIAL_MIN_MS);
   const prevPathRef = useRef(pathname);
 
   const clearTimers = () => {
-    if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
+    if (pendingTimerRef.current) window.clearTimeout(pendingTimerRef.current);
     if (unmountTimerRef.current) window.clearTimeout(unmountTimerRef.current);
     if (safetyTimerRef.current) window.clearTimeout(safetyTimerRef.current);
-    hideTimerRef.current = null;
+    pendingTimerRef.current = null;
     unmountTimerRef.current = null;
     safetyTimerRef.current = null;
   };
 
-  const scheduleHide = () => {
+  const hideNow = () => {
     clearTimers();
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const elapsed = performance.now() - shownAtRef.current;
-    const waitMs = reduceMotion ? 0 : Math.max(0, minHoldRef.current - elapsed);
-
-    hideTimerRef.current = window.setTimeout(() => {
+    setMounted((isMounted) => {
+      if (!isMounted) return false;
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (reduceMotion) {
+        setFading(false);
+        return false;
+      }
       setFading(true);
       unmountTimerRef.current = window.setTimeout(() => {
         setMounted(false);
         setFading(false);
-      }, reduceMotion ? 0 : FADE_MS);
-    }, waitMs);
+      }, FADE_MS);
+      return true;
+    });
   };
 
-  const showLoader = (minHoldMs: number) => {
-    clearTimers();
-    minHoldRef.current = minHoldMs;
-    shownAtRef.current = performance.now();
-    setFading(false);
-    setMounted(true);
-
-    safetyTimerRef.current = window.setTimeout(() => {
-      scheduleHide();
-    }, SAFETY_TIMEOUT_MS);
-  };
-
-  // Initial page load reveal.
-  useEffect(() => {
-    shownAtRef.current = performance.now();
-    scheduleHide();
-    return clearTimers;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Hide loader once Next.js finishes transitioning to the new pathname.
+  // Hide loader immediately once Next.js finishes transitioning to the new pathname.
   useEffect(() => {
     if (prevPathRef.current !== pathname) {
       prevPathRef.current = pathname;
-      scheduleHide();
+      hideNow();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
 
-  // Show loader when clicking internal navigation links.
+  // Show loader promptly when clicking internal navigation links; cancel on popstate.
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
       if (
@@ -109,11 +91,35 @@ export function NavigationLoader() {
       if (url.pathname.startsWith("/api/") || url.pathname.endsWith("/export")) return;
       if (url.pathname === window.location.pathname) return;
 
-      showLoader(ROUTE_MIN_MS);
+      const inAppShell = Boolean(document.querySelector('[data-persistent-app-shell="true"]'));
+      const nonAppDestination = /^\/(login|onboarding|invite|register|print|forgot-password)(\/|$)/.test(
+        url.pathname,
+      );
+      const useContained = inAppShell && !nonAppDestination;
+
+      clearTimers();
+      setContained(useContained);
+
+      pendingTimerRef.current = window.setTimeout(() => {
+        setFading(false);
+        setMounted(true);
+        safetyTimerRef.current = window.setTimeout(() => {
+          hideNow();
+        }, SAFETY_TIMEOUT_MS);
+      }, PENDING_THRESHOLD_MS);
+    };
+
+    const onPopState = () => {
+      hideNow();
     };
 
     document.addEventListener("click", onClick);
-    return () => document.removeEventListener("click", onClick);
+    window.addEventListener("popstate", onPopState);
+    return () => {
+      clearTimers();
+      document.removeEventListener("click", onClick);
+      window.removeEventListener("popstate", onPopState);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -121,11 +127,13 @@ export function NavigationLoader() {
 
   return (
     <div
-      className={`fixed inset-0 z-[10000] transition-opacity duration-[280ms] ease-out ${
+      className={`${
+        contained ? "fixed top-[84px] inset-x-0 bottom-0 z-[900]" : "fixed inset-0 z-[10000]"
+      } transition-opacity duration-150 ease-out ${
         fading ? "pointer-events-none opacity-0" : "opacity-100"
       }`}
     >
-      <Loader />
+      <Loader contained={contained} />
     </div>
   );
 }

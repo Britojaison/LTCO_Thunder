@@ -157,11 +157,18 @@ export function personLabel(dir: Map<string, Person>, uid: unknown) {
   return p ? (p.current ? p.name : `${p.name} (removed)`) : "a former member";
 }
 
-export type TeamEvent = { at: string; text: string };
+export type TeamEventCategory = "joined" | "added" | "removed" | "invited" | "revoked";
+
+export type TeamEvent = {
+  at: string;
+  text: string;
+  actor?: string;
+  category?: TeamEventCategory;
+};
 
 /** Joins, removals, invites and revocations, newest first. Removals also say how many
  *  campaigns lost their POC and how many deals lost their owner. */
-export async function teamHistory(db: Db, workspaceId: string, limit = 50): Promise<TeamEvent[]> {
+export async function teamHistory(db: Db, workspaceId: string, limit = 100): Promise<TeamEvent[]> {
   const cols = "at, actor_id, action, table_name, record_id, before, after";
   const [dir, people, invites, cleared] = await Promise.all([
     memberDirectory(db, workspaceId),
@@ -182,20 +189,44 @@ export async function teamHistory(db: Db, workspaceId: string, limit = 50): Prom
     const row = (r.after ?? r.before ?? {}) as Record<string, unknown>;
     const name = displayName(row.full_name, row.email);
     if (r.action === "insert") {
-      events.push({ at: r.at, text: r.actor_id === r.record_id ? `${name} joined the team` : `${who(r.actor_id)} added ${name} to the team` });
+      const selfJoined = r.actor_id === r.record_id;
+      events.push({
+        at: r.at,
+        actor: selfJoined ? name : who(r.actor_id),
+        category: selfJoined ? "joined" : "added",
+        text: selfJoined ? `${name} joined the team` : `${who(r.actor_id)} added ${name} to the team`,
+      });
     } else {
       const uid = String(r.record_id);
       const same = (cleared.data ?? []).filter((c) => c.at === r.at);
       const camps = same.filter((c) => c.table_name === "campaigns_thunder" && (c.before as Record<string, unknown>)?.poc_id === uid).length;
       const deals = same.filter((c) => c.table_name === "deals_thunder" && (c.before as Record<string, unknown>)?.owner_id === uid).length;
       const extra = [camps && `${camps} campaign${camps > 1 ? "s" : ""} now ${camps > 1 ? "have" : "has"} no POC`, deals && `${deals} deal${deals > 1 ? "s" : ""} now ${deals > 1 ? "have" : "has"} no owner`].filter(Boolean).join(", ");
-      events.push({ at: r.at, text: `${who(r.actor_id)} removed ${name} (${String(row.email ?? "")}) from the team${extra ? `. ${extra}` : ""}` });
+      events.push({
+        at: r.at,
+        actor: who(r.actor_id),
+        category: "removed",
+        text: `${who(r.actor_id)} removed ${name} (${String(row.email ?? "")}) from the team${extra ? `. ${extra}` : ""}`,
+      });
     }
   }
   for (const r of invites.data ?? []) {
     const row = (r.after ?? r.before ?? {}) as Record<string, unknown>;
-    if (r.action === "insert") events.push({ at: r.at, text: `${who(r.actor_id)} invited ${String(row.email)}` });
-    else if (!row.accepted_at) events.push({ at: r.at, text: `${who(r.actor_id)} cancelled the invite for ${String(row.email)}` });
+    if (r.action === "insert") {
+      events.push({
+        at: r.at,
+        actor: who(r.actor_id),
+        category: "invited",
+        text: `${who(r.actor_id)} invited ${String(row.email)}`,
+      });
+    } else if (!row.accepted_at) {
+      events.push({
+        at: r.at,
+        actor: who(r.actor_id),
+        category: "revoked",
+        text: `${who(r.actor_id)} cancelled the invite for ${String(row.email)}`,
+      });
+    }
   }
   return events.sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, limit);
 }

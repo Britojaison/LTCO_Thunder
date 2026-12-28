@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { PendingButton } from "@/components/ui/pending-button";
 import { useActionState, useState } from "react";
@@ -8,7 +9,9 @@ import { signIn, signUp, signInWithGoogle, type AuthState } from "./actions";
 
 export function LoginForm() {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
-  const next = useSearchParams().get("next") ?? "/";
+  const searchParams = useSearchParams();
+  const next = searchParams.get("next") ?? "/";
+  const resetSuccess = searchParams.get("reset") === "success";
   const [state, action, pending] = useActionState<AuthState, FormData>(
     mode === "signin" ? signIn : signUp,
     {},
@@ -16,30 +19,48 @@ export function LoginForm() {
 
   return (
     <div className="space-y-4">
+      {resetSuccess && (
+        <div
+          role="status"
+          className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-[#15803D]"
+        >
+          Password updated successfully
+        </div>
+      )}
       <form action={action} className="space-y-3">
         <input type="hidden" name="next" value={next} />
         <label className="block">
-          <span className="text-sm font-medium text-[#E4E4E7]">Email</span>
+          <span className="text-sm font-medium text-[#18181B]">Email</span>
           <input name="email" type="email" required autoComplete="email" placeholder="you@agency.com"
-            className="mt-1 w-full rounded-lg border border-[#3F3F46] bg-[#18181B] px-3 py-2 text-sm text-[#F4F4F5] placeholder:text-[#A1A1AA] outline-none transition focus:border-[#FA7929] focus:ring-2 focus:ring-[#FA7929]/25" />
+            className="mt-1 w-full rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 py-2 text-sm text-[#18181B] placeholder:text-[#71717A] outline-none transition focus:border-[#FF7A1A] focus:ring-2 focus:ring-[#FF7A1A]/20" />
         </label>
         <label className="block">
-          <span className="text-sm font-medium text-[#E4E4E7]">Password</span>
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium text-[#18181B]">Password</span>
+            {mode === "signin" && (
+              <Link
+                href="/forgot-password"
+                className="text-xs font-medium text-[#FF7A1A] transition hover:underline"
+              >
+                Forgot password?
+              </Link>
+            )}
+          </div>
           <input name="password" type="password" required minLength={8} placeholder="••••••••"
             autoComplete={mode === "signin" ? "current-password" : "new-password"}
-            className="mt-1 w-full rounded-lg border border-[#3F3F46] bg-[#18181B] px-3 py-2 text-sm text-[#F4F4F5] placeholder:text-[#A1A1AA] outline-none transition focus:border-[#FA7929] focus:ring-2 focus:ring-[#FA7929]/25" />
+            className="mt-1 w-full rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 py-2 text-sm text-[#18181B] placeholder:text-[#71717A] outline-none transition focus:border-[#FF7A1A] focus:ring-2 focus:ring-[#FF7A1A]/20" />
         </label>
-        {state.error && <p className="text-sm text-red-400">{state.error}</p>}
-        {state.message && <p className="text-sm text-emerald-400">{state.message}</p>}
+        {state.error && <p className="text-sm text-[#DC2626]">{state.error}</p>}
+        {state.message && <p className="text-sm text-[#15803D]">{state.message}</p>}
         <PendingButton pending={pending}
-          className="w-full rounded-lg border border-white/10 bg-[#FFFFFF] px-3 py-2.5 text-sm font-semibold text-[#09090B] shadow-sm transition hover:bg-[#E4E4E7] disabled:opacity-50">
+          className="w-full rounded-lg bg-[#FF7A1A] px-3 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#e86b10] disabled:opacity-50">
           {mode === "signin" ? "Sign in" : "Create account"}
         </PendingButton>
       </form>
 
       <form action={signInWithGoogle}>
         <input type="hidden" name="next" value={next} />
-        <SubmitButton className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#3F3F46] bg-[#1F2026] px-3 py-2.5 text-sm font-medium text-[#F4F4F5] transition hover:border-[#52525B] hover:bg-[#27272F]">
+        <SubmitButton className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 py-2.5 text-sm font-medium text-[#18181B] transition hover:bg-[#F8F9FB]">
           <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
             <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
             <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" />
@@ -51,7 +72,7 @@ export function LoginForm() {
       </form>
 
       <button type="button" onClick={() => setMode(mode === "signin" ? "signup" : "signin")}
-        className="w-full text-sm text-[#D4D4D8] transition hover:text-white hover:underline">
+        className="w-full text-sm text-[#71717A] transition hover:text-[#18181B] hover:underline">
         {mode === "signin" ? "New here? Create an account" : "Already have an account? Sign in"}
       </button>
     </div>

@@ -84,17 +84,17 @@ function TemplateSection({ title, open, dark = false, children }: { title: strin
   return (
     <details
       open={open}
-      className={dark ? "min-w-0 w-full rounded-lg border border-white/20 bg-white/[0.02]" : "rounded-lg border border-slate-200"}
+      className={dark ? "min-w-0 w-full rounded-lg border border-white/20 bg-[#F8F9FB]" : "rounded-lg border border-slate-200"}
       onToggle={(e) => setIsOpen(e.currentTarget.open)}
     >
-      <summary className={`cursor-pointer rounded-lg px-3 py-2.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-thunder-primary ${dark ? "font-medium text-zinc-100" : "font-semibold text-slate-900"}`}>
+      <summary className={`cursor-pointer rounded-lg px-3 py-2.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-thunder-primary ${dark ? "font-medium text-[#18181B]" : "font-semibold text-slate-900"}`}>
         {title}
       </summary>
       <motion.div
         initial={false}
         animate={isOpen ? { opacity: 1, y: 0 } : { opacity: 0, y: -4 }}
         transition={{ duration: 0.18, ease: "easeOut" }}
-        className={`space-y-3 border-t p-3 ${dark ? "border-white/10" : "border-slate-200"}`}
+        className={`space-y-3 border-t p-3 ${dark ? "border-[#E4E4E7]" : "border-slate-200"}`}
       >
         {children}
       </motion.div>
@@ -123,10 +123,10 @@ function Checklist({ title, empty, options, selected, onChange }: {
       countLabel={`${selected.size} of ${options.length} selected`} detailsRef={details}>
       <div className="flex justify-end gap-3 text-xs font-semibold">
         <button type="button" aria-label={`Select all ${label}`}
-          className="text-orange-700 hover:text-thunder-primary disabled:text-slate-400"
+          className="text-orange-700 hover:text-thunder-primary disabled:text-[#64748B]"
           disabled={selected.size === options.length} onClick={() => onChange(options.map(({ id }) => id))}>Select all</button>
         <button type="button" aria-label={`Clear ${label}`}
-          className="text-slate-600 hover:text-thunder-primary disabled:text-slate-400"
+          className="text-slate-600 hover:text-thunder-primary disabled:text-[#64748B]"
           disabled={!selected.size} onClick={() => onChange([])}>Clear</button>
       </div>
       {options.length ? (
@@ -169,7 +169,7 @@ function ReportDetails({ filters, content, onChange, dark = false }: {
         <fieldset className="space-y-1.5">
           <legend className="mb-1 text-sm font-semibold">Sections</legend>
           {(Object.keys(REPORT_SECTIONS) as (keyof typeof REPORT_SECTIONS)[]).map((key) => (
-            <label key={key} className={`flex items-center gap-2 text-sm ${dark ? "text-zinc-300" : "text-slate-700"}`}>
+            <label key={key} className={`flex items-center gap-2 text-sm ${dark ? "text-[#475569]" : "text-slate-700"}`}>
               <input type="checkbox" checked={content.sections[key]}
                 onChange={(e) => {
                   const { checked } = e.target;
@@ -424,6 +424,28 @@ export function BrandReportWorkspace({
     setExportStatus("Report text downloaded.");
   }
 
+  function downloadCsv() {
+    if (!canExport) return;
+    const headers = ["Name", "Handle", "Followers", "Location", "Deliverables", "Client Cost", "Status"];
+    const rows = reportData.influencers.map((inf) => [
+      inf.creatorName || "Creator",
+      inf.handle ? `@${inf.handle.replace(/^@/, "")}` : "",
+      inf.followers != null ? String(inf.followers) : "",
+      inf.city || "",
+      (inf.deliverables ?? []).map((d) => `${d.count} ${d.format}`).join(", "),
+      inf.costToClient != null ? String(inf.costToClient) : "",
+      inf.status ?? "Active",
+    ]);
+    const csv = buildCsvDocument(headers, rows);
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${reportTitle(activeCampaign, content).replace(/[<>:"/\\|?*\x00-\x1f]/g, "-")}.csv`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setExportStatus("Report CSV downloaded.");
+  }
+
   const printReport = async () => {
     await document.fonts.ready;
     window.print();
@@ -451,7 +473,7 @@ export function BrandReportWorkspace({
               )}
             </div>
 
-            <h1 className="text-center text-3xl font-medium leading-none tracking-normal text-zinc-100 sm:text-[36px] md:justify-self-center">
+            <h1 className="text-center text-3xl font-medium leading-none tracking-normal text-[#18181B] sm:text-[36px] md:justify-self-center">
               <Link href={`/campaigns/${campaignId ?? campaignHeader.brandId}`} className="transition hover:text-[#FA7929]">
                 {campaignHeader.name}
               </Link>
@@ -460,29 +482,29 @@ export function BrandReportWorkspace({
             <div className="flex items-center gap-2.5 md:justify-self-end">
               <Link
                 href={`/brands/${campaignHeader.brandId}`}
-                className="text-sm font-medium leading-none text-zinc-200 transition hover:text-[#FA7929] sm:text-base"
+                className="text-sm font-medium leading-none text-[#18181B] transition hover:text-[#FA7929] sm:text-base"
               >
                 {campaignHeader.brandName}
               </Link>
             </div>
           </div>
-          {exportStatus && <p role="status" className="text-xs text-zinc-400">{exportStatus}</p>}
+          {exportStatus && <p role="status" className="text-xs text-[#64748B]">{exportStatus}</p>}
         </div>
 
         {/* Row 2: Left controls sidebar · Right preview */}
         {hasReportTarget ? (
           <div className="grid items-start gap-6 lg:grid-cols-[278px_minmax(0,1fr)] lg:gap-x-[34px] print:block">
             <div className="no-print min-w-0">
-              <p className="mb-[30px] text-sm leading-none text-zinc-200">
-                Campaign report for <span className="font-medium text-zinc-100">{activeCampaign.name}</span>
+              <p className="mb-[30px] text-sm leading-none text-[#18181B]">
+                Campaign report for <span className="font-medium text-[#18181B]">{activeCampaign.name}</span>
               </p>
               <aside className="glass-card min-w-0 w-full rounded-[20px] p-4" aria-label="Template settings">
                 <div className="mb-4 space-y-1">
                   <div className="flex items-baseline gap-2.5">
-                    <h2 className="text-sm font-medium text-zinc-100">Template</h2>
-                    <h3 className="text-sm font-normal text-zinc-200">Performance deck</h3>
+                    <h2 className="text-sm font-medium text-[#18181B]">Template</h2>
+                    <h3 className="text-sm font-normal text-[#18181B]">Performance deck</h3>
                   </div>
-                  <p className="text-xs text-zinc-400">
+                  <p className="text-xs text-[#64748B]">
                     Campaign report for {activeCampaign.name}
                   </p>
                 </div>
@@ -535,7 +557,7 @@ export function BrandReportWorkspace({
                   </div>
                 </fieldset>
                 {saveStatus && (
-                  <p role={saveStatus.error ? "alert" : "status"} className={`mt-2.5 text-xs ${saveStatus.error ? "text-red-400" : "text-emerald-400"}`}>
+                  <p role={saveStatus.error ? "alert" : "status"} className={`mt-2.5 text-xs ${saveStatus.error ? "text-[#DC2626]" : "text-[#059669]"}`}>
                     {saveStatus.text}
                   </p>
                 )}
@@ -543,12 +565,12 @@ export function BrandReportWorkspace({
             </div>
 
             <div className="min-w-0">
-              <div className="no-print mb-[30px] flex items-center justify-between gap-2 text-xs leading-none text-zinc-400">
+              <div className="no-print mb-[30px] flex items-center justify-between gap-2 text-xs leading-none text-[#64748B]">
                 <span>Report preview</span>
                 {dirty && <span>Unsaved edits</span>}
               </div>
               {previewMessage ? (
-                <p role="status" className="glass-card p-5 text-sm text-zinc-400">{previewMessage}</p>
+                <p role="status" className="glass-card p-5 text-sm text-[#64748B]">{previewMessage}</p>
               ) : (
                 <article ref={preview} aria-label="Client report preview">
                   <BrandReportDocument
@@ -567,7 +589,7 @@ export function BrandReportWorkspace({
             </div>
           </div>
         ) : (
-          <p className="glass-card p-5 text-sm text-zinc-400">Add a campaign for this brand to generate a client report.</p>
+          <p className="glass-card p-5 text-sm text-[#64748B]">Add a campaign for this brand to generate a client report.</p>
         )}
       </section>
     );
@@ -578,12 +600,12 @@ export function BrandReportWorkspace({
       <div className="no-print flex flex-wrap items-end justify-between gap-3">
         {!campaignId ? (
           <div>
-            <Link href={`/brands/${brandId}`} className="text-sm text-zinc-400 hover:underline">← {data.brandName}</Link>
-            <h1 className="mt-1 text-2xl font-semibold text-[#F4F4F5]">Client report</h1>
+            <Link href={`/brands/${brandId}`} className="text-sm text-[#64748B] hover:underline">← {data.brandName}</Link>
+            <h1 className="mt-1 text-2xl font-semibold text-[#18181B]">Client report</h1>
           </div>
         ) : (
-          <p className="text-sm text-zinc-400">
-            Campaign report for <span className="font-semibold text-[#F4F4F5]">{activeCampaign.name}</span>
+          <p className="text-sm text-[#64748B]">
+            Campaign report for <span className="font-semibold text-[#18181B]">{activeCampaign.name}</span>
           </p>
         )}
         <div className="flex flex-wrap gap-2" aria-label="Export report preview">
@@ -600,7 +622,7 @@ export function BrandReportWorkspace({
             </>
           )}
         </div>
-        {exportStatus && <p role="status" className="w-full text-right text-sm text-zinc-400">{exportStatus}</p>}
+        {exportStatus && <p role="status" className="w-full text-right text-sm text-[#64748B]">{exportStatus}</p>}
       </div>
       {hasReportTarget ? (
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(290px,360px)_minmax(0,1fr)] print:block">
@@ -655,12 +677,12 @@ export function BrandReportWorkspace({
           </aside>
           <div className="min-w-0 space-y-4">
             {!previewMessage && (
-              <div className="no-print rounded-2xl border border-[#2A2C33] bg-[#141518] p-5">
-                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#27272A] pb-4">
+              <div className="no-print rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] p-5 shadow-xs">
+                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E4E4E7] pb-4">
                   <div>
-                    <div className="text-xs font-medium text-[#A1A1AA]">{data.brandName}</div>
-                    <h2 className="mt-0.5 text-lg font-semibold text-[#F4F4F5]">{activeCampaign.name}</h2>
-                    <p className="mt-1 text-xs text-[#A1A1AA]">
+                    <div className="text-xs font-medium text-[#64748B]">{data.brandName}</div>
+                    <h2 className="mt-0.5 text-lg font-semibold text-[#18181B]">{activeCampaign.name}</h2>
+                    <p className="mt-1 text-xs text-[#64748B]">
                       {activeCampaign.startDate
                         ? `${dateIN(activeCampaign.startDate)} – ${dateIN(activeCampaign.endDate)}`
                         : "Dates not set"}
@@ -669,12 +691,12 @@ export function BrandReportWorkspace({
                   </div>
                   <div className="flex flex-wrap gap-4 text-right">
                     <div>
-                      <div className="text-xs text-[#A1A1AA]">Total Influencers</div>
-                      <div className="mt-0.5 text-lg font-bold tabular-nums text-[#F4F4F5]">{reportData.influencers.length}</div>
+                      <div className="text-xs text-[#64748B]">Total Influencers</div>
+                      <div className="mt-0.5 text-lg font-bold tabular-nums text-[#18181B]">{reportData.influencers.length}</div>
                     </div>
                     <div>
-                      <div className="text-xs text-[#A1A1AA]">Total Client Cost</div>
-                      <div className="mt-0.5 text-lg font-bold tabular-nums text-[#4ADE80]">
+                      <div className="text-xs text-[#64748B]">Total Client Cost</div>
+                      <div className="mt-0.5 text-lg font-bold tabular-nums text-[#047857]">
                         {activeCampaign.costToClient != null ? inr(activeCampaign.costToClient) : "—"}
                       </div>
                     </div>
@@ -684,7 +706,7 @@ export function BrandReportWorkspace({
                 {reportData.influencers.length > 0 ? (
                   <div className="mt-4 overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="border-b border-[#27272A] text-[#A1A1AA]">
+                      <thead className="border-b border-[#E4E4E7] text-[#64748B]">
                         <tr>
                           <th className="py-2 pr-3 font-medium">Name</th>
                           <th className="py-2 pr-3 font-medium">Handle / Profile Link</th>
@@ -695,14 +717,14 @@ export function BrandReportWorkspace({
                           <th className="py-2 font-medium">Status</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#27272A]/60 text-[#F4F4F5]">
+                      <tbody className="divide-y divide-[#E4E4E7] text-[#18181B]">
                         {reportData.influencers.map((inf) => {
                           const handle = inf.handle ? inf.handle.replace(/^@/, "") : "";
                           const deliv = (inf.deliverables ?? []).map((d) => `${d.count} ${d.format}`).join(", ") || "—";
                           return (
                             <tr key={`${inf.campaignId}-${inf.creatorId}`}>
                               <td className="py-2.5 pr-3 font-medium">{inf.creatorName || "Creator"}</td>
-                              <td className="py-2.5 pr-3 text-sky-300">
+                              <td className="py-2.5 pr-3 text-sky-700">
                                 {handle ? (
                                   <a
                                     href={`https://www.instagram.com/${handle}/`}
@@ -713,19 +735,19 @@ export function BrandReportWorkspace({
                                     @{handle}
                                   </a>
                                 ) : (
-                                  <span className="text-[#A1A1AA]">—</span>
+                                  <span className="text-[#64748B]">—</span>
                                 )}
                               </td>
-                              <td className="py-2.5 pr-3 text-right tabular-nums text-[#D4D4D8]">
+                              <td className="py-2.5 pr-3 text-right tabular-nums text-[#475569]">
                                 {inf.followers != null ? compact(inf.followers) : "—"}
                               </td>
-                              <td className="py-2.5 pr-3 text-[#A1A1AA]">{inf.city || "—"}</td>
-                              <td className="py-2.5 pr-3 text-right tabular-nums font-medium text-[#4ADE80]">
+                              <td className="py-2.5 pr-3 text-[#64748B]">{inf.city || "—"}</td>
+                              <td className="py-2.5 pr-3 text-right tabular-nums font-medium text-[#047857]">
                                 {inf.costToClient != null ? inr(inf.costToClient) : "—"}
                               </td>
-                              <td className="py-2.5 pr-3 text-[#D4D4D8]">{deliv}</td>
+                              <td className="py-2.5 pr-3 text-[#475569]">{deliv}</td>
                               <td className="py-2.5">
-                                <span className="rounded-full border border-[#3F3F46] bg-[#18191D] px-2 py-0.5 text-[11px] text-[#D4D4D8]">
+                                <span className="rounded-full border border-[#E4E4E7] bg-[#F8F9FB] px-2 py-0.5 text-[11px] text-[#475569]">
                                   {inf.status ?? "Active"}
                                 </span>
                               </td>
@@ -736,12 +758,12 @@ export function BrandReportWorkspace({
                     </table>
                   </div>
                 ) : (
-                  <p className="mt-3 text-xs text-[#A1A1AA]">No influencers linked to this campaign yet.</p>
+                  <p className="mt-3 text-xs text-[#64748B]">No influencers linked to this campaign yet.</p>
                 )}
               </div>
             )}
 
-            <div className="no-print mb-2 flex justify-between gap-2 text-xs text-zinc-400">
+            <div className="no-print mb-2 flex justify-between gap-2 text-xs text-[#64748B]">
               <span className="font-semibold">Report preview</span>
               {dirty && <span>Unsaved edits</span>}
             </div>

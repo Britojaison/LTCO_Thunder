@@ -117,6 +117,53 @@ export async function searchInfluencers(db: Db, workspaceId: string, filters: Fi
   return { rows, total: rows[0] ? Number(rows[0].total_count) : 0 };
 }
 
+export type IgRefreshTarget = { id: string; name: string; handle: string };
+
+/** Lists influencers with an Instagram handle for bulk refresh (selected IDs or all matching filters). */
+export async function listInfluencersForIgRefresh(
+  db: Db,
+  workspaceId: string,
+  filters: Filters,
+  selectedIds?: string[],
+): Promise<IgRefreshTarget[]> {
+  if (selectedIds && selectedIds.length > 0) {
+    const { data, error } = await db
+      .from("influencers_thunder")
+      .select("id, name, handle")
+      .eq("workspace_id", workspaceId)
+      .in("id", selectedIds)
+      .is("deleted_at", null)
+      .not("handle", "is", null);
+    fromDb(error, "Loading selected influencers");
+    return ((data ?? []) as Array<{ id: string; name: string; handle: string | null }>)
+      .filter((r): r is IgRefreshTarget => Boolean(r.handle?.trim()))
+      .map((r) => ({ id: r.id, name: r.name, handle: r.handle.trim() }));
+  }
+
+  const targets: IgRefreshTarget[] = [];
+  const batchLimit = 200;
+  let offset = 0;
+  while (true) {
+    const { data, error } = await db.rpc("search_influencers_thunder", {
+      p_workspace_id: workspaceId,
+      p_filters: filters,
+      p_sort: "fit",
+      p_limit: batchLimit,
+      p_offset: offset,
+    });
+    fromDb(error, "Loading influencers for Instagram refresh");
+    const rows = (data ?? []) as SearchRow[];
+    for (const r of rows) {
+      if (r.handle?.trim()) {
+        targets.push({ id: r.id, name: r.name, handle: r.handle.trim() });
+      }
+    }
+    if (rows.length < batchLimit) break;
+    offset += batchLimit;
+  }
+  return targets;
+}
+
 export type CreatorCardImages = { portrait?: string; instagram?: string };
 
 export async function loadCreatorCardImages(db: Db, workspaceId: string, ids: string[]): Promise<Record<string, CreatorCardImages>> {
@@ -256,6 +303,47 @@ export async function softDeleteInfluencer(db: Db, workspaceId: string, id: stri
     .eq("workspace_id", workspaceId)
     .eq("id", id);
   fromDb(error, "Deleting influencer");
+}
+
+export async function countActiveLinksForInfluencers(db: Db, workspaceId: string, ids: string[]) {
+  const validIds = ids.filter((id) => z.uuid().safeParse(id).success);
+  if (!validIds.length) return { linkedDeals: 0, linkedReels: 0 };
+
+  const { data: deals, error: dealsError } = await db
+    .from("deals_thunder")
+    .select("id")
+    .eq("workspace_id", workspaceId)
+    .in("influencer_id", validIds)
+    .is("deleted_at", null);
+  fromDb(dealsError, "Checking linked campaigns");
+
+  const dealIds = (deals ?? []).map((d) => d.id as string);
+  if (!dealIds.length) return { linkedDeals: 0, linkedReels: 0 };
+
+  const { count: reelsCount, error: postsError } = await db
+    .from("posts_thunder")
+    .select("id", { count: "exact", head: true })
+    .eq("workspace_id", workspaceId)
+    .in("deal_id", dealIds)
+    .is("deleted_at", null);
+  fromDb(postsError, "Checking linked reels");
+
+  return { linkedDeals: dealIds.length, linkedReels: reelsCount ?? 0 };
+}
+
+export async function bulkSoftDeleteInfluencers(db: Db, workspaceId: string, ids: string[]) {
+  const validIds = [...new Set(ids.filter((id) => z.uuid().safeParse(id).success))];
+  if (!validIds.length) throw new ServiceError("Select at least one influencer to delete.", "validation");
+
+  const { data, error } = await db
+    .from("influencers_thunder")
+    .update({ deleted_at: new Date().toISOString() })
+    .eq("workspace_id", workspaceId)
+    .in("id", validIds)
+    .is("deleted_at", null)
+    .select("id");
+  fromDb(error, "Deleting influencers");
+  return (data ?? []).length;
 }
 
 export async function restoreInfluencer(db: Db, workspaceId: string, id: string) {

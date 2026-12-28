@@ -2,9 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
-  // "/" has no page of its own; send people to the campaigns page.
+  // "/" has no page of its own; send people to the dashboard page.
   async redirects() {
-    return [{ source: "/", destination: "/campaigns", permanent: false }];
+    return [{ source: "/", destination: "/dashboard", permanent: false }];
   },
   partialPrefetching: true,
   poweredByHeader: false,

@@ -10,11 +10,23 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/services/campaigns", () => ({
   listCampaigns: vi.fn(),
   pipelineMix: async () => new Map([["ongoing", { total: 18, working: 5, confirmed: 4, done: 8, dropped: 1 }]]),
+  campaignInfluencersMap: async () =>
+    new Map([
+      [
+        "ongoing",
+        [
+          { id: "inf-1", name: "Asha Rao", handle: "asha_rao" },
+          { id: "inf-2", name: "Dev Kapoor", handle: "dev_kapoor" },
+          { id: "inf-3", name: "Meera Nair", handle: "meera_nair" },
+          { id: "inf-4", name: "Rohan Verma", handle: "rohan_verma" },
+          { id: "inf-5", name: "Tara Singh", handle: "tara_singh" },
+        ],
+      ],
+    ]),
   memberName: vi.fn(),
 }));
 vi.mock("@/lib/services/team", () => ({ listMembers: async () => [] }));
 vi.mock("@/lib/services/storage", () => ({ signedUrls: async () => ({}) }));
-vi.mock("@/lib/services/posts", () => ({ listDueSnapshots: async () => [] }));
 
 const fin: Financials = {
   influencer_count: 0, missing_client_price: 0, missing_payout: 0,
@@ -22,7 +34,7 @@ const fin: Financials = {
 };
 const campaign = {
   status: "live" as const, start_date: "2026-11-01", brand_id: "brand", brand: "Example",
-  brand_logo: null, poc_id: null, poc: null, fin,
+  brand_logo: null, card_color: null, poc_id: null, poc: null, fin,
 };
 const campaigns = [
   { ...campaign, id: "closing", name: "Skyr 4P UGC", start_date: null, end_date: "2026-11-04" },
@@ -63,6 +75,8 @@ describe("Campaign dashboard cards", () => {
     expect(review).toContain("md:grid-cols-2");
     expect(html).not.toContain("Campaigns this month");
     expect(html).not.toContain("Live campaigns");
+    expect(html).not.toContain("Snapshots due");
+    expect(html).not.toContain("snapshot due");
   });
 
   it("keeps the active and pending-closure filters consistent with the section headings", async () => {

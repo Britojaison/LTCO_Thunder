@@ -21,7 +21,7 @@ export async function PendingInvites() {
           <JoinForm token={i.token} agency={i.workspace_name} />
         </div>
       ))}
-      <p className="text-center text-xs text-zinc-400">Or set up a separate agency of your own below.</p>
+      <p className="text-center text-xs text-[#64748B]">Or set up a separate agency of your own below.</p>
     </div>
   );
 }

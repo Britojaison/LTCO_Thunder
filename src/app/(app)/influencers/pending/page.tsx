@@ -45,7 +45,7 @@ async function Queue() {
           const p = item.payload as Payload;
           return (
             <Card key={item.id} title={`${p.name ?? "Unnamed"} · @${String(p.handle ?? "").replace(/^@/, "")}`}
-              actions={<span className="text-xs text-zinc-400">{dateIN(item.created_at)}</span>}>
+              actions={<span className="text-xs text-[#64748B]">{dateIN(item.created_at)}</span>}>
               <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
                 {[
                   ["City", p.city], ["State", p.state], ["Languages", p.languages], ["Niches", p.niche_tags],
@@ -62,7 +62,7 @@ async function Queue() {
                 <form action={approvePendingAction}><input type="hidden" name="id" value={item.id} /><SubmitButton className={btnPrimary}>Approve</SubmitButton></form>
                 <form action={rejectPendingAction}><input type="hidden" name="id" value={item.id} /><SubmitButton className={btnSecondary}>Reject</SubmitButton></form>
               </div>
-              <p className="mt-2 text-xs text-zinc-400">If the handle already exists, approving links this registration to the existing profile instead of creating a duplicate.</p>
+              <p className="mt-2 text-xs text-[#64748B]">If the handle already exists, approving links this registration to the existing profile instead of creating a duplicate.</p>
             </Card>
           );
         })

@@ -42,6 +42,8 @@ export default function TiltCard({
     const rotateX = (0.5 - py) * 2 * maxTilt;
 
     el.style.transition = "transform 110ms ease-out, box-shadow 220ms ease";
+    el.style.setProperty("--tilt-x", `${(px * 100).toFixed(1)}%`);
+    el.style.setProperty("--tilt-y", `${(py * 100).toFixed(1)}%`);
     el.style.transform = `perspective(1000px) rotateX(${rotateX.toFixed(2)}deg) rotateY(${rotateY.toFixed(2)}deg) scale3d(1.01, 1.01, 1.01)`;
   };
 
@@ -49,6 +51,8 @@ export default function TiltCard({
     const el = cardRef.current;
     if (el) {
       el.style.transition = "transform 320ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 250ms ease";
+      el.style.setProperty("--tilt-x", "78%");
+      el.style.setProperty("--tilt-y", "18%");
       el.style.transform = "perspective(1000px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)";
     }
   };

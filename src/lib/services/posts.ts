@@ -95,8 +95,30 @@ export async function addPost(db: Db, workspaceId: string, userId: string, dealI
   if (!p.success) throw new ServiceError(p.error.issues[0].message, "validation");
   const postedAt = p.data.posted_at ? toIstTimestamp(p.data.posted_at) : null;
   const image = thumbnail ? await prepareThumbnail(db, workspaceId, thumbnail) : {};
+  const postId = crypto.randomUUID();
+  let resolvedPath: string | null = null;
+  if (!image.thumbnail_path && !image.thumbnail_url && p.data.format !== "story") {
+    try {
+      const { data: deal } = await db
+        .from("deals_thunder")
+        .select("influencer:influencers_thunder(handle)")
+        .eq("workspace_id", workspaceId)
+        .eq("id", dealId)
+        .maybeSingle();
+      const inf = deal?.influencer as unknown as { handle?: string | null } | { handle?: string | null }[] | null;
+      const handle = (Array.isArray(inf) ? inf[0]?.handle : inf?.handle) ?? undefined;
+      const { resolveReelThumbnail, cacheReelThumbnailToStorage } = await import("./reel-thumbnails");
+      const thumbUrl = await resolveReelThumbnail(p.data.url, handle);
+      if (thumbUrl) {
+        resolvedPath = await cacheReelThumbnailToStorage(db, workspaceId, postId, thumbUrl);
+        if (resolvedPath) image.thumbnail_path = resolvedPath;
+      }
+    } catch {
+      // Best-effort thumbnail lookup should never block adding a post
+    }
+  }
   const { error } = await writeWithThumbnail(image, (fields) => db.from("posts_thunder").insert({
-    workspace_id: workspaceId, deal_id: dealId, url: canonicalMediaUrl(p.data.url), format: p.data.format,
+    id: postId, workspace_id: workspaceId, deal_id: dealId, url: canonicalMediaUrl(p.data.url), format: p.data.format,
     posted_at: postedAt, caption: p.data.caption ?? null, created_by: userId, ...fields,
   }));
   if (error && image.thumbnail_path) await db.storage.from(BUCKET).remove([image.thumbnail_path]);

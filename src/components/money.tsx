@@ -4,10 +4,10 @@ import { inr } from "@/lib/format";
 /** Internal money summary. Never used in client reports. */
 export function MoneyCards({ fin }: { fin: Financials }) {
   const noPayouts = fin.influencer_count > 0 && fin.missing_payout === fin.influencer_count;
-  const tone = noPayouts ? "text-zinc-100" : fin.profit < 0 ? "text-red-400" : "text-emerald-400";
+  const tone = noPayouts ? "text-[#18181B]" : fin.profit < 0 ? "text-[#DC2626]" : "text-[#059669]";
   const items = [
-    { label: "Cost to client", value: inr(fin.cost_to_client), cls: "text-zinc-100" },
-    { label: "Cost to agency", value: noPayouts ? "Not entered" : inr(fin.cost_to_agency), cls: "text-zinc-100" },
+    { label: "Cost to client", value: inr(fin.cost_to_client), cls: "text-[#18181B]" },
+    { label: "Cost to agency", value: noPayouts ? "Not entered" : inr(fin.cost_to_agency), cls: "text-[#18181B]" },
     { label: fin.missing_payout && !noPayouts ? "Profit (partial)" : "Profit", value: noPayouts ? "Payouts missing" : inr(fin.profit), cls: tone },
     { label: fin.missing_payout && !noPayouts ? "Profit % (partial)" : "Profit %", value: noPayouts ? "—" : fin.profit_pct === null ? "—" : `${fin.profit_pct}%`, cls: tone },
   ];
@@ -15,7 +15,7 @@ export function MoneyCards({ fin }: { fin: Financials }) {
     <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
       {items.map((i) => (
         <div key={i.label} className="glass-card rounded-[20px] px-5 py-6 text-center">
-          <dt className="text-xs font-normal text-zinc-300">{i.label}</dt>
+          <dt className="text-xs font-normal text-[#475569]">{i.label}</dt>
           <dd className={`mt-2 kpi-number uppercase tracking-wide tabular-nums ${i.cls}`}>{i.value}</dd>
         </div>
       ))}

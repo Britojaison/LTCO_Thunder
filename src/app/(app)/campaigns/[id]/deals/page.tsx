@@ -45,14 +45,14 @@ async function Table({ params, searchParams }: { params: PageProps<"/campaigns/[
           </a>
         </div>
 
-        <h1 className="text-center text-3xl font-medium leading-none tracking-normal text-zinc-100 sm:text-[36px] md:justify-self-center">
+        <h1 className="text-center text-3xl font-medium leading-none tracking-normal text-[#18181B] sm:text-[36px] md:justify-self-center">
           {campaign.name}
         </h1>
 
         <div className="flex items-center gap-2.5 md:justify-self-end">
           <Link
             href={`/brands/${campaign.brand_id}`}
-            className="text-sm font-medium leading-none text-zinc-200 transition hover:text-[#FA7929] sm:text-base"
+            className="text-sm font-medium leading-none text-[#18181B] transition hover:text-[#FA7929] sm:text-base"
           >
             {campaign.brand?.name}
           </Link>
@@ -65,7 +65,7 @@ async function Table({ params, searchParams }: { params: PageProps<"/campaigns/[
 
         <Form action="" className="flex flex-wrap items-center gap-2.5 whitespace-nowrap">
           <div className="flex items-center gap-2.5">
-            <label htmlFor="table-owner" className="text-xs font-normal text-zinc-400">Owner</label>
+            <label htmlFor="table-owner" className="text-xs font-normal text-[#64748B]">Owner</label>
             <div className="relative">
               <AutoSubmitSelect
                 key={f.owner ?? ""}
@@ -117,10 +117,10 @@ async function Table({ params, searchParams }: { params: PageProps<"/campaigns/[
       </div>
 
       <datalist id="table-products">{products.map((p) => <option key={p} value={p} />)}</datalist>
-      {deals.length === 0 ? <Card><p className="text-sm text-zinc-400">No influencers match.</p></Card> : (
+      {deals.length === 0 ? <Card><p className="text-sm text-[#64748B]">No influencers match.</p></Card> : (
         <div className="glass-card overflow-x-auto rounded-[20px]">
-          <table className="w-full text-sm text-zinc-200">
-            <thead className="border-b border-white/10 bg-white/[0.04] text-left text-xs text-zinc-400">
+          <table className="w-full text-sm text-[#18181B]">
+            <thead className="border-b border-[#E4E4E7] bg-[#F8F9FB] text-left text-xs text-[#64748B]">
               <tr>
                 <th className="p-3">Influencer</th><th className="p-3">Product</th><th className="p-3">Stage</th><th className="p-3">Owner</th><th className="p-3">Deliverables</th>
                 <th className="p-3 text-right">Cost to client</th><th className="p-3 text-right">Cost to agency</th><th className="p-3 text-right">Profit</th>
@@ -129,25 +129,25 @@ async function Table({ params, searchParams }: { params: PageProps<"/campaigns/[
             </thead>
             <tbody>
               {deals.map((d) => (
-                <tr key={d.id} className="border-b border-white/10">
+                <tr key={d.id} className="border-b border-[#E4E4E7]">
                   <td className="p-3">
                     <Link href={`/campaigns/${id}/deals/${d.id}`} className="font-medium text-[#FA7929] underline decoration-[#FA7929]/40 underline-offset-2 hover:decoration-[#FA7929]">{d.influencer?.name}</Link>
-                    <div className="text-xs text-zinc-400">@{d.influencer?.handle} · {compact(d.influencer?.followers)}</div>
+                    <div className="text-xs text-[#64748B]">@{d.influencer?.handle} · {compact(d.influencer?.followers)}</div>
                   </td>
                   <td className="p-3"><ProductCell dealId={d.id} value={d.product} listId="table-products" /></td>
-                  <td className="p-3 text-zinc-200">{stageName.get(d.stage_id ?? "") ?? "–"}</td>
-                  <td className="p-3 text-zinc-300">{d.owner?.full_name || d.owner?.email || "–"}</td>
-                  <td className="p-3 text-zinc-300">{d.deliverables.map((x) => `${x.count} ${x.format}`).join(", ") || "–"}</td>
+                  <td className="p-3 text-[#18181B]">{stageName.get(d.stage_id ?? "") ?? "–"}</td>
+                  <td className="p-3 text-[#475569]">{d.owner?.full_name || d.owner?.email || "–"}</td>
+                  <td className="p-3 text-[#475569]">{d.deliverables.map((x) => `${x.count} ${x.format}`).join(", ") || "–"}</td>
                   <td className="p-3 text-right tabular-nums">{inr(d.client_price)}</td>
                   <td className="p-3 text-right tabular-nums">{inr(d.payout)}</td>
-                  <td className={`p-3 text-right tabular-nums ${(d.margin ?? 0) < 0 ? "text-red-400" : ""}`}>{d.payout === null ? <span className="text-xs text-amber-400">No payout</span> : inr(d.margin)}</td>
+                  <td className={`p-3 text-right tabular-nums ${(d.margin ?? 0) < 0 ? "text-[#DC2626]" : ""}`}>{d.payout === null ? <span className="text-xs text-[#D97706]">No payout</span> : inr(d.margin)}</td>
                   <td className="p-3 text-right tabular-nums">{d.margin_pct === null ? "–" : `${d.margin_pct}%`}</td>
-                  <td className="whitespace-nowrap p-3 text-zinc-300">{dateIN(d.posting_date)}</td>
+                  <td className="whitespace-nowrap p-3 text-[#475569]">{dateIN(d.posting_date)}</td>
                   <td className="p-3"><Badge tone={PAY_TONE[d.payment_status as keyof typeof PAY_TONE] ?? "zinc"}>{d.payment_status.replace("_", " ")}</Badge></td>
                 </tr>
               ))}
             </tbody>
-            <tfoot className="bg-white/[0.04] font-medium text-zinc-100">
+            <tfoot className="bg-[#F8F9FB] font-medium text-[#18181B]">
               <tr>
                 <td className="p-3" colSpan={5}>Total ({deals.length})</td>
                 <td className="p-3 text-right tabular-nums">{inr(totals.c)}</td>

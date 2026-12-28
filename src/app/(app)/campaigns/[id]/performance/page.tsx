@@ -3,11 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
 import { getCampaign } from "@/lib/services/campaigns";
-import { campaignPerformance, listDueSnapshots } from "@/lib/services/posts";
+import { campaignPerformance } from "@/lib/services/posts";
 import { derive, sumMetrics, type Metrics } from "@/lib/services/metrics";
 import { ServiceError } from "@/lib/services/errors";
 import { btnPrimary, Card } from "@/components/ui";
-import { DueSnapshots } from "@/components/due-snapshots";
 import { RefreshPostsButton } from "@/components/instagram";
 import { compact, inr } from "@/lib/format";
 import { CampaignTabs } from "../../campaign-tabs";
@@ -29,7 +28,7 @@ async function Perf({ params, searchParams }: { params: PageProps<"/campaigns/[i
     if (e instanceof ServiceError && e.code === "not_found") notFound();
     throw e;
   });
-  const [rows, due] = await Promise.all([campaignPerformance(db, workspace.id, id), listDueSnapshots(db, workspace.id, { campaignId: id })]);
+  const rows = await campaignPerformance(db, workspace.id, id);
 
   const lines = rows.map(({ deal, posts }) => {
     const m = sumMetrics(posts.map((p) => p.latest).filter(Boolean) as Metrics[]);
@@ -53,14 +52,14 @@ async function Perf({ params, searchParams }: { params: PageProps<"/campaigns/[i
           <RefreshPostsButton campaignId={id} label="Refresh posts" compact />
         </div>
 
-        <h1 className="text-center text-3xl font-medium leading-none tracking-normal text-zinc-100 sm:text-[36px] md:justify-self-center">
+        <h1 className="text-center text-3xl font-medium leading-none tracking-normal text-[#18181B] sm:text-[36px] md:justify-self-center">
           {campaign.name}
         </h1>
 
         <div className="flex items-center gap-2.5 md:justify-self-end">
           <Link
             href={`/brands/${campaign.brand_id}`}
-            className="text-sm font-medium leading-none text-zinc-200 transition hover:text-[#FA7929] sm:text-base"
+            className="text-sm font-medium leading-none text-[#18181B] transition hover:text-[#FA7929] sm:text-base"
           >
             {campaign.brand?.name}
           </Link>
@@ -80,22 +79,22 @@ async function Perf({ params, searchParams }: { params: PageProps<"/campaigns/[i
           [`Cost per view (${basis === "payout" ? "payout" : "client"})`, money2(td.costPerView)],
         ].map(([label, value]) => (
           <div key={label} className="glass-card rounded-[20px] px-5 py-5">
-            <dt className="text-xs font-normal text-zinc-400">{label}</dt>
-            <dd className="kpi-number mt-1.5 tabular-nums text-zinc-100">{value}</dd>
+            <dt className="text-xs font-normal text-[#64748B]">{label}</dt>
+            <dd className="kpi-number mt-1.5 tabular-nums text-[#18181B]">{value}</dd>
           </div>
         ))}
       </dl>
 
       {/* Row 4: Costs based on segmented control */}
       <div className="flex flex-wrap items-center gap-3 text-xs">
-        <span className="text-zinc-400">Costs based on:</span>
-        <div className="inline-flex items-center rounded-xl border border-white/15 bg-white/[0.06] p-0.5 backdrop-blur-md">
+        <span className="text-[#64748B]">Costs based on:</span>
+        <div className="inline-flex items-center rounded-xl border border-[#E4E4E7] bg-[#F8F9FB] p-0.5 backdrop-blur-md">
           <Link
             href={`/campaigns/${id}/performance`}
             className={`rounded-[10px] px-3.5 py-1.5 text-xs transition ${
               basis === "client"
                 ? "bg-[radial-gradient(142.61%_59.77%_at_50%_50%,#FC7312_0%,#F1A522_100%)] font-medium text-white shadow-[0_4px_12px_rgba(252,115,18,0.28),inset_0_1px_0_rgba(255,255,255,0.35)]"
-                : "text-zinc-300 hover:text-white"
+                : "text-[#475569] hover:text-[#18181B]"
             }`}
           >
             Client cost
@@ -105,7 +104,7 @@ async function Perf({ params, searchParams }: { params: PageProps<"/campaigns/[i
             className={`rounded-[10px] px-3.5 py-1.5 text-xs transition ${
               basis === "payout"
                 ? "bg-[radial-gradient(142.61%_59.77%_at_50%_50%,#FC7312_0%,#F1A522_100%)] font-medium text-white shadow-[0_4px_12px_rgba(252,115,18,0.28),inset_0_1px_0_rgba(255,255,255,0.35)]"
-                : "text-zinc-300 hover:text-white"
+                : "text-[#475569] hover:text-[#18181B]"
             }`}
           >
             Our cost
@@ -113,11 +112,10 @@ async function Perf({ params, searchParams }: { params: PageProps<"/campaigns/[i
         </div>
       </div>
 
-      {/* Row 5: Performance table + Snapshots due */}
-      <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
-        <div className="glass-card overflow-x-auto rounded-[20px]">
-          <table className="w-full text-sm text-zinc-200">
-            <thead className="border-b border-white/10 bg-white/[0.04] text-left text-xs text-zinc-400">
+      {/* Row 5: Performance table */}
+      <div className="glass-card overflow-x-auto rounded-[20px]">
+          <table className="w-full text-sm text-[#18181B]">
+            <thead className="border-b border-[#E4E4E7] bg-[#F8F9FB] text-left text-xs text-[#64748B]">
               <tr>
                 <th className="p-3">Influencer</th><th className="p-3 text-right">Posts</th>
                 {cols.map((c) => <th key={c} className="p-3 text-right capitalize">{c}</th>)}
@@ -126,10 +124,10 @@ async function Perf({ params, searchParams }: { params: PageProps<"/campaigns/[i
             </thead>
             <tbody>
               {lines.map(({ deal, posts, m, d, price }) => (
-                <tr key={deal.id} className="border-b border-white/10">
+                <tr key={deal.id} className="border-b border-[#E4E4E7]">
                   <td className="p-3">
                     <Link href={`/campaigns/${id}/deals/${deal.id}`} className="font-medium text-[#FA7929] hover:underline">{deal.influencer?.name}</Link>
-                    <div className="text-xs text-zinc-400">{[deal.product, price !== null ? inr(price) : "no price"].filter(Boolean).join(" · ")}</div>
+                    <div className="text-xs text-[#64748B]">{[deal.product, price !== null ? inr(price) : "no price"].filter(Boolean).join(" · ")}</div>
                   </td>
                   <td className="p-3 text-right tabular-nums">{posts.length || <span className="text-zinc-500">0</span>}</td>
                   {cols.map((c) => <td key={c} className="p-3 text-right tabular-nums">{n(m[c])}</td>)}
@@ -140,7 +138,7 @@ async function Perf({ params, searchParams }: { params: PageProps<"/campaigns/[i
               ))}
             </tbody>
             {withData.length > 0 && (
-              <tfoot className="bg-white/[0.04] font-medium text-zinc-100">
+              <tfoot className="bg-[#F8F9FB] font-medium text-[#18181B]">
                 <tr>
                   <td className="p-3">Total ({withData.length} with data)</td>
                   <td className="p-3 text-right tabular-nums">{lines.reduce((t, l) => t + l.posts.length, 0)}</td>
@@ -152,13 +150,11 @@ async function Perf({ params, searchParams }: { params: PageProps<"/campaigns/[i
               </tfoot>
             )}
           </table>
-          {lines.length === 0 && <p className="p-4 text-sm text-zinc-400">No influencers in this campaign yet.</p>}
-        </div>
-        <DueSnapshots rows={due} showCampaign={false} />
+          {lines.length === 0 && <p className="p-4 text-sm text-[#64748B]">No influencers in this campaign yet.</p>}
       </div>
       <Card>
-        <p className="text-xs text-zinc-400">
-          Uses each post’s latest snapshot. Engagements = likes + comments + shares + saves + reposts. Engagement rate is per reach, or per views when reach
+        <p className="text-xs text-[#64748B]">
+          Uses each post’s latest available metrics. Engagements = likes + comments + shares + saves + reposts. Engagement rate is per reach, or per views when reach
           isn’t entered. Totals and costs only count influencers who have numbers.
         </p>
       </Card>

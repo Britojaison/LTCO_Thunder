@@ -221,8 +221,8 @@ describe("signUp edge cases", () => {
   });
 });
 
-it("preserves the invite through confirmation success or failure without calling acceptance", async () => {
-  const rpc = vi.fn();
+it("preserves the invite through confirmation failure or fallback without losing the invite path", async () => {
+  const rpc = vi.fn().mockResolvedValue({ data: null, error: { code: "42501", message: "forbidden" } });
   const exchangeCodeForSession = vi.fn()
     .mockResolvedValueOnce({ error: { message: "Expired code" } })
     .mockResolvedValueOnce({ error: null });
@@ -233,7 +233,7 @@ it("preserves the invite through confirmation success or failure without calling
   expect(failure.pathname).toBe("/login");
   expect(failure.searchParams.get("next")).toBe(next);
   expect((await authCallback(request())).headers.get("location")).toBe(`https://app.thunder.test${next}`);
-  expect(rpc).not.toHaveBeenCalled();
+  expect(rpc).toHaveBeenCalledWith("accept_invite_thunder", { p_token: VALID_TOKEN, p_full_name: null });
 });
 
 describe("team invite service edge cases", () => {
@@ -342,13 +342,14 @@ describe("team invite service edge cases", () => {
 
   it("normalizes case for read-only lookup and acceptance", async () => {
     const { inviteInfo: realInviteInfo } = await vi.importActual<typeof import("@/lib/services/team")>("@/lib/services/team");
+    const wsUuid = "11111111-1111-4111-8111-111111111111";
     const rpc = vi.fn()
       .mockResolvedValueOnce({ data: [{ workspace_name: "Agency", email: "member@agency.test", status: "joined" }], error: null })
-      .mockResolvedValueOnce({ data: "workspace-id", error: null });
+      .mockResolvedValueOnce({ data: wsUuid, error: null });
     const db = { rpc } as unknown as Db;
     await expect(realInviteInfo(db, VALID_TOKEN.toUpperCase())).resolves.toMatchObject({ status: "joined" });
     expect(rpc.mock.calls).toEqual([["invite_info_thunder", { p_token: VALID_TOKEN }]]);
-    await expect(acceptInvite(db, VALID_TOKEN.toUpperCase(), " Sam ")).resolves.toBe("workspace-id");
+    await expect(acceptInvite(db, VALID_TOKEN.toUpperCase(), " Sam ")).resolves.toBe(wsUuid);
     expect(rpc).toHaveBeenLastCalledWith("accept_invite_thunder", { p_token: VALID_TOKEN, p_full_name: "Sam" });
   });
 

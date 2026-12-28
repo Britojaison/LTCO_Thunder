@@ -11,9 +11,9 @@ export function creatorInitials(name: string) {
 }
 
 export function CreatorImage({
-  id, handle, images, name,
+  id, handle, images, name, className = "",
 }: {
-  id?: string; handle?: string | null; images: CreatorCardImages | undefined; name: string;
+  id?: string; handle?: string | null; images: CreatorCardImages | undefined; name: string; className?: string;
 }) {
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
   const coverEndpoint = id && handle
@@ -29,7 +29,7 @@ export function CreatorImage({
       unoptimized
       fill
       sizes="(max-width: 559px) 100vw, (max-width: 859px) 50vw, (max-width: 1199px) 25vw, 20vw"
-      className="creator-cover-image"
+      className={`creator-cover-image ${className}`}
       referrerPolicy={source.startsWith("http") ? "no-referrer" : undefined}
       onError={() => setFailed((previous) => new Set(previous).add(source))}
     />
@@ -37,9 +37,9 @@ export function CreatorImage({
 }
 
 export function CreatorCard({
-  row, images, index, checked, onToggle, rate, rateFormat,
+  row, images, index, checked, selectionMode = false, onToggle, rate, rateFormat,
 }: {
-  row: SearchRow; images?: CreatorCardImages; index: number; checked: boolean;
+  row: SearchRow; images?: CreatorCardImages; index: number; checked: boolean; selectionMode?: boolean;
   onToggle: () => void; rate: number | null; rateFormat: string;
 }) {
   const location = [row.city, row.state].filter(Boolean).map(cap).join(", ");
@@ -51,18 +51,47 @@ export function CreatorCard({
 
   return (
     <article
-      className="creator-card group relative transition hover:border-white/25"
+      className="creator-card group relative"
       data-selected={checked || undefined}
     >
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={checked}
+        aria-label={`Select ${row.name}`}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onToggle();
+        }}
+        className={`pointer-events-auto absolute top-2.5 left-2.5 z-30 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border backdrop-blur-sm transition-all duration-150 ${
+          checked
+            ? "border-[#FF7A1A] bg-[#FF7A1A] text-white opacity-100 shadow-xs"
+            : selectionMode
+              ? "border-[#E4E4E7] bg-[#FFFFFF]/90 text-[#18181B] opacity-100 shadow-xs hover:border-[#FF7A1A]"
+              : "border-[#E4E4E7] bg-[#FFFFFF]/90 text-[#18181B] opacity-0 shadow-xs group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 hover:border-[#FF7A1A]"
+        }`}
+      >
+        {checked ? (
+          <svg
+            className="h-3.5 w-3.5 text-white"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+        ) : (
+          <span className="h-3 w-3 rounded-full border border-[#71717A]" aria-hidden="true" />
+        )}
+      </button>
+
       <div className="creator-cover" data-tone={index % 4}>
         <CreatorImage id={row.id} handle={row.handle} images={images} name={row.name} />
-        <label
-          className={`creator-card-check z-20 transition-opacity ${
-            checked ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
-          }`}
-        >
-          <input type="checkbox" aria-label={`Select ${row.name}`} checked={checked} onChange={onToggle} />
-        </label>
         <span className="creator-handle-pill">
           {row.handle ? `@${row.handle}` : "Handle pending"}
         </span>
@@ -70,10 +99,10 @@ export function CreatorCard({
 
       <div className="creator-card-details">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="min-w-0 truncate text-sm font-medium text-zinc-100">
+          <h2 className="min-w-0 truncate text-sm font-semibold text-[#18181B]" title={row.name}>
             <Link
               href={`/influencers/${row.id}`}
-              className="transition-colors after:absolute after:inset-0 after:z-10 group-hover:text-[#FA7929]"
+              className="transition-colors after:absolute after:inset-0 after:z-10 group-hover:text-[#FF7A1A]"
             >
               {row.name}
             </Link>
@@ -83,7 +112,7 @@ export function CreatorCard({
               Blacklisted
             </span>
           ) : location ? (
-            <span className="shrink-0 truncate max-w-28 text-[11px] text-zinc-400" title={location}>
+            <span className="shrink-0 truncate max-w-28 text-[11px] font-normal text-[#64748B]" title={location}>
               {location}
             </span>
           ) : null}

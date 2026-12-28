@@ -13,7 +13,9 @@ import { addInfluencersToCampaign } from "@/lib/services/campaigns";
 import {
   createInfluencer, updateInfluencer, setBlacklist, softDeleteInfluencer, restoreInfluencer,
   addCompetitorPromo, removeCompetitorPromo, approvePending, rejectPending, findByHandle, setCreatorPortrait,
+  listInfluencersForIgRefresh, countActiveLinksForInfluencers, bulkSoftDeleteInfluencers, type IgRefreshTarget,
 } from "@/lib/services/influencers";
+import type { Filters } from "@/lib/services/filters";
 import {
   cacheInstagramCoverImage,
   inferNichesFromBio,
@@ -127,6 +129,30 @@ export async function deleteInfluencerAction(id: string) {
   refresh();
 }
 
+export async function checkInfluencerLinksAction(
+  ids: string[],
+): Promise<{ linkedDeals: number; linkedReels: number; error?: string }> {
+  const { db, workspace } = await requireWorkspace();
+  try {
+    return await countActiveLinksForInfluencers(db, workspace.id, ids);
+  } catch (e) {
+    return { linkedDeals: 0, linkedReels: 0, error: message(e) };
+  }
+}
+
+export async function bulkDeleteInfluencersAction(
+  ids: string[],
+): Promise<{ deletedCount?: number; error?: string }> {
+  const { db, workspace } = await requireWorkspace();
+  try {
+    const deletedCount = await bulkSoftDeleteInfluencers(db, workspace.id, ids);
+    refresh();
+    return { deletedCount };
+  } catch (e) {
+    return { error: message(e) };
+  }
+}
+
 export async function restoreInfluencerAction(id: string): Promise<FormState> {
   const { db, workspace } = await requireWorkspace();
   try {
@@ -230,11 +256,27 @@ export async function quickAddInstagramAction(rawHandle: string, extraNiche?: st
   }
 }
 
-export async function refreshInfluencerIgAction(id: string): Promise<{ error?: string; ok?: string }> {
+export async function listInfluencersForIgRefreshAction(
+  filters: Filters,
+  selectedIds?: string[],
+): Promise<{ error?: string; targets?: IgRefreshTarget[] }> {
+  const { db, workspace } = await requireWorkspace();
+  try {
+    const targets = await listInfluencersForIgRefresh(db, workspace.id, filters, selectedIds);
+    return { targets };
+  } catch (e) {
+    return { error: message(e) };
+  }
+}
+
+export async function refreshInfluencerIgAction(
+  id: string,
+  options?: { revalidate?: boolean },
+): Promise<{ error?: string; ok?: string }> {
   const { db, workspace } = await requireWorkspace();
   try {
     const p = await refreshInfluencerFromInstagram(db, workspace.id, id);
-    refresh();
+    if (options?.revalidate !== false) refresh();
     const imageMessage = {
       updated: "Instagram cover refreshed.",
       migration_required: "Apply Supabase migration 20261204000023 to enable creator images.",

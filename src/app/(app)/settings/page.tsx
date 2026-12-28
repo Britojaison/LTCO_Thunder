@@ -3,24 +3,20 @@ import { StagePending, ThunderLoadingBoundary } from "@/components/ui/thunder-lo
 import { requireWorkspace } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { getBranding, listMembers, listOpenInvites, teamHistory, PRESET_COLORS } from "@/lib/services/team";
-import { dateTimeIN } from "@/lib/format";
 import { signedUrls } from "@/lib/services/storage";
-import { Card } from "@/components/ui";
-import { SignOutControl } from "../sign-out-control";
-import { BrandingForm } from "./branding-form";
-import { TeamSection } from "./team-section";
+import { getWorkspaceReelSyncOverview } from "@/lib/services/reels-sync";
+import { SettingsTabsClient } from "./settings-tabs-client";
 
 export const metadata = { title: "Settings" };
 
 export default function SettingsPage() {
   return (
-    <section className="w-full space-y-4">
-      <div className="flex max-w-5xl flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight text-[#18191c]">Settings</h1>
-          <p className="mt-1 text-sm text-[#6b7280]">Manage your workspace, team, and client branding.</p>
-        </div>
-        <SignOutControl variant="button" />
+    <section className="w-full space-y-6">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight text-[#1C1917]">Settings</h1>
+        <p className="mt-1 text-sm text-[#78716C]">
+          Manage your profile, team members, branding, Reels sync, and activity log.
+        </p>
       </div>
       <ThunderLoadingBoundary message="Checking workspace...">
         <SettingsGate />
@@ -40,15 +36,23 @@ async function SettingsGate() {
 
 async function SettingsPrimary({ auth }: { auth: Awaited<ReturnType<typeof requireWorkspace>> }) {
   const { db, workspace } = auth;
-  const [branding, members, invites, history] = await Promise.all([
+  const [branding, members, invites, history, reelSyncOverview] = await Promise.all([
     getBranding(db, workspace.id),
     listMembers(db, workspace.id),
     listOpenInvites(db, workspace.id).catch(() => []),
-    teamHistory(db, workspace.id).catch(() => []),
+    teamHistory(db, workspace.id, 100).catch(() => []),
+    getWorkspaceReelSyncOverview(db, workspace.id).catch(() => null),
   ]);
   return (
     <Suspense fallback={<StagePending value={80} label="Loading branding assets..." />}>
-      <Settings auth={auth} branding={branding} members={members} invites={invites} history={history} />
+      <Settings
+        auth={auth}
+        branding={branding}
+        members={members}
+        invites={invites}
+        history={history}
+        reelSyncOverview={reelSyncOverview}
+      />
     </Suspense>
   );
 }
@@ -59,48 +63,32 @@ async function Settings({
   members,
   invites,
   history,
+  reelSyncOverview,
 }: {
   auth: Awaited<ReturnType<typeof requireWorkspace>>;
   branding: Awaited<ReturnType<typeof getBranding>>;
   members: Awaited<ReturnType<typeof listMembers>>;
   invites: Awaited<ReturnType<typeof listOpenInvites>>;
   history: Awaited<ReturnType<typeof teamHistory>>;
+  reelSyncOverview: Awaited<ReturnType<typeof getWorkspaceReelSyncOverview>> | null;
 }) {
   const { db, user } = auth;
   const urls = await signedUrls(db, [branding.logo_path]).catch(() => ({} as Record<string, string>));
+  const mine = members.find((m) => m.user_id === user.id);
+
   return (
-    <div className="w-full max-w-5xl space-y-4">
-      <div data-animate="card">
-        <TeamSection members={members} invites={invites} me={user.id} siteUrl={env.NEXT_PUBLIC_SITE_URL} agency={branding.name} />
-      </div>
-      <div data-animate="card">
-        <Card title="Team history">
-        {history.length === 0 ? <p className="text-sm text-zinc-500">No changes yet.</p> : (
-          <ol className="space-y-1.5 text-sm">
-            {history.map((h, i) => (
-              <li key={i} className="flex gap-3">
-                <span className="w-32 shrink-0 text-xs tabular-nums text-zinc-400">{dateTimeIN(h.at)}</span>
-                <span>{h.text}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-        <p className="mt-3 text-xs text-zinc-400">Removed members keep their name in all campaign and deal history. Their campaigns stay; reassign a POC from each campaign.</p>
-        </Card>
-      </div>
-      <div data-animate="card">
-        <BrandingForm name={branding.name} color={branding.color} logoUrl={branding.logo_path ? urls[branding.logo_path] : undefined} presets={PRESET_COLORS} />
-      </div>
-      <div data-animate="card">
-        <Card title="Coming next in settings">
-          <ul className="list-disc space-y-1 pl-5 text-sm text-zinc-600">
-            <li>Editable lists: niches, content styles, cities, languages</li>
-            <li>Pipeline stages: rename, reorder, add</li>
-            <li>Fit score weights</li>
-            <li>Full CSV export</li>
-          </ul>
-        </Card>
-      </div>
-    </div>
+    <SettingsTabsClient
+      me={user.id}
+      userEmail={user.email}
+      myFullName={mine?.full_name ?? user.name ?? null}
+      members={members}
+      invites={invites}
+      history={history}
+      siteUrl={env.NEXT_PUBLIC_SITE_URL}
+      branding={branding}
+      logoUrl={branding.logo_path ? urls[branding.logo_path] : undefined}
+      presets={PRESET_COLORS}
+      reelSyncOverview={reelSyncOverview}
+    />
   );
 }

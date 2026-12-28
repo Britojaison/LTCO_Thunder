@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { localAuthPath } from "@/lib/invite-link";
 
-const PUBLIC_PATHS = ["/login", "/auth", "/register"];
+const PUBLIC_PATHS = ["/login", "/auth", "/register", "/forgot-password", "/api/auth"];
 
 /** Refreshes the Supabase session cookie and redirects signed-out users to /login. */
 export async function updateSession(request: NextRequest) {
