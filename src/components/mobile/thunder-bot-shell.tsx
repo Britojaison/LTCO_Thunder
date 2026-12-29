@@ -33,6 +33,7 @@ export function ThunderBotShell({
   const displayName = user.name?.trim() || user.email.split("@")[0] || "there";
   const welcomeName = formatWelcomeFirstName(user.name, user.email);
 
+  const [currentWorkspace, setCurrentWorkspace] = useState(activeWorkspace);
   const [session, setSession] = useState<BotPersistedSession>(() =>
     initialSession ?? {
       activeWorkflow: null,
@@ -50,11 +51,13 @@ export function ThunderBotShell({
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [installModalOpen, setInstallModalOpen] = useState(false);
   const [isBotBusy, setIsBotBusy] = useState(false);
+  const [isLoadingWorkspace, setIsLoadingWorkspace] = useState(false);
   const [isSwitchingWs, startWorkspaceSwitch] = useTransition();
 
   const listEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const msgSeqRef = useRef(0);
+  const switchSeqRef = useRef(0);
   const { canPromptInstall, isStandalone, isIos, promptInstall } = useMobilePwa();
 
   const isOnline = useSyncExternalStore(
@@ -195,45 +198,63 @@ export function ThunderBotShell({
             id: `bot-offline-${nowIso}-${msgSeqRef.current}`,
             sender: "bot",
             kind: "error",
-            text: "You are offline. Reconnect to switch workspaces.",
+            text: "You're offline. Check your internet connection.",
             timestamp: nowIso,
           },
         ],
       }));
       return;
     }
+
     setWorkspaceMenuOpen(false);
+    const reqSeq = ++switchSeqRef.current;
+    setIsLoadingWorkspace(true);
+
     const form = new FormData();
     form.set("workspaceId", workspaceId);
     startWorkspaceSwitch(async () => {
       try {
         await switchWorkspace(form);
-        const res = await fetch("/api/mobile/bot", { cache: "no-store" });
-        const data = (await res.json().catch(() => ({}))) as { session?: BotPersistedSession };
-        if (res.ok && data.session) {
+        if (switchSeqRef.current !== reqSeq) return;
+
+        const res = await fetch(
+          `/api/mobile/bot?workspaceId=${encodeURIComponent(workspaceId)}`,
+          { cache: "no-store" },
+        );
+        if (switchSeqRef.current !== reqSeq) return;
+
+        const data = (await res.json().catch(() => ({}))) as {
+          workspaceId?: string;
+          workspaceName?: string;
+          session?: BotPersistedSession;
+          error?: string;
+        };
+
+        if (res.ok && data.session && data.workspaceId === workspaceId) {
+          setCurrentWorkspace({
+            id: data.workspaceId,
+            name: data.workspaceName ?? workspaceName ?? currentWorkspace.name,
+          });
           setSession(data.session);
         } else {
           const nowIso = new Date().toISOString();
           msgSeqRef.current += 1;
-          setSession({
-            activeWorkflow: null,
-            currentState: "idle",
-            pendingData: {},
-            history: [],
-            lastActivityAt: nowIso,
+          setSession((prev) => ({
+            ...prev,
             messages: [
-              buildWelcomeMessage(welcomeName, nowIso),
+              ...prev.messages,
               {
-                id: `bot-ws-${nowIso}-${msgSeqRef.current}`,
+                id: `bot-ws-err-${nowIso}-${msgSeqRef.current}`,
                 sender: "bot",
-                kind: "success",
-                text: `Switched active workspace to ${workspaceName ?? "selected workspace"}.`,
+                kind: "error",
+                text: data.error || "Could not load workspace conversation. Please try again.",
                 timestamp: nowIso,
               },
             ],
-          });
+          }));
         }
       } catch {
+        if (switchSeqRef.current !== reqSeq) return;
         const nowIso = new Date().toISOString();
         msgSeqRef.current += 1;
         setSession((prev) => ({
@@ -249,6 +270,10 @@ export function ThunderBotShell({
             },
           ],
         }));
+      } finally {
+        if (switchSeqRef.current === reqSeq) {
+          setIsLoadingWorkspace(false);
+        }
       }
     });
   };
@@ -349,7 +374,7 @@ export function ThunderBotShell({
         setIsBotBusy(false);
       }
 
-      if (validatedOk && opt.value !== activeWorkspace.id) {
+      if (validatedOk && opt.value !== currentWorkspace.id) {
         handleSelectWorkspace(opt.value, opt.title);
       }
       return;
@@ -403,7 +428,7 @@ export function ThunderBotShell({
               }}
               className="mt-0.5 inline-flex max-w-[180px] items-center gap-1 truncate text-[12px] font-normal text-[#64748B] hover:text-[#EA580C]"
             >
-              <span className="truncate">{activeWorkspace.name}</span>
+              <span className="truncate">{currentWorkspace.name}</span>
               <svg className="h-3 w-3 shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                 <path
                   fillRule="evenodd"
@@ -450,16 +475,16 @@ export function ThunderBotShell({
                 <button
                   key={ws.id}
                   type="button"
-                  disabled={isSwitchingWs}
+                  disabled={isSwitchingWs || isLoadingWorkspace}
                   onClick={() => handleSelectWorkspace(ws.id, ws.name)}
                   className={`flex min-h-[40px] w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs transition-colors ${
-                    ws.id === activeWorkspace.id
+                    ws.id === currentWorkspace.id
                       ? "bg-[#FFF3E8] font-semibold text-[#C2410C]"
                       : "text-[#1C2430] hover:bg-[#F8FAFC]"
                   }`}
                 >
                   <span className="truncate">{ws.name}</span>
-                  {ws.id === activeWorkspace.id && <span className="text-[10px]">Active</span>}
+                  {ws.id === currentWorkspace.id && <span className="text-[10px]">Active</span>}
                 </button>
               ))}
             </div>
@@ -523,23 +548,27 @@ export function ThunderBotShell({
         className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-4"
       >
         <div className="mx-auto flex max-w-2xl flex-col gap-3">
-          {messages.map((msg, idx) => {
-            const isLatestBot =
-              msg.sender === "bot" &&
-              messages.slice(idx + 1).every((later) => later.sender !== "bot");
-            return (
-              <BotMessageBubble
-                key={`${msg.id}-${idx}`}
-                message={msg}
-                busy={isSwitchingWs || isBotBusy}
-                isLatestBot={isLatestBot}
-                onAction={handleAction}
-                onSelectOption={handleSelectOption}
-                onSubmitForm={handleSubmitForm}
-              />
-            );
-          })}
-          {(isSwitchingWs || isBotBusy) && <BotTypingIndicator />}
+          {isLoadingWorkspace ? (
+            <BotTypingIndicator />
+          ) : (
+            messages.map((msg, idx) => {
+              const isLatestBot =
+                msg.sender === "bot" &&
+                messages.slice(idx + 1).every((later) => later.sender !== "bot");
+              return (
+                <BotMessageBubble
+                  key={`${msg.id}-${idx}`}
+                  message={msg}
+                  busy={isSwitchingWs || isLoadingWorkspace || isBotBusy}
+                  isLatestBot={isLatestBot}
+                  onAction={handleAction}
+                  onSelectOption={handleSelectOption}
+                  onSubmitForm={handleSubmitForm}
+                />
+              );
+            })
+          )}
+          {(isBotBusy || isSwitchingWs) && !isLoadingWorkspace && <BotTypingIndicator />}
           <div ref={listEndRef} />
         </div>
       </main>

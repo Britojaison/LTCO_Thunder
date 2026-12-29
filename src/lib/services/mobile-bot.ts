@@ -14,7 +14,11 @@ const MAX_STORED_MESSAGES = 40;
 const inMemoryFallbackSessions = new Map<string, BotPersistedSession>();
 
 function allowMemoryFallback(): boolean {
-  return process.env.NODE_ENV === "test" || process.env.MOBILE_BOT_ALLOW_MEMORY_FALLBACK === "true";
+  return (
+    process.env.NODE_ENV === "test" ||
+    process.env.NODE_ENV === "development" ||
+    process.env.MOBILE_BOT_ALLOW_MEMORY_FALLBACK === "true"
+  );
 }
 
 function fallbackKey(workspaceId: string, userId: string): string {
@@ -58,18 +62,19 @@ export async function loadMobileBotSession(
     .maybeSingle();
 
   if (isMissingBotTable(error)) {
-    console.error("[mobile-bot] Missing thunder.mobile_bot_conversations_thunder table", {
-      code: error?.code ?? null,
-      workspaceId,
-      userId,
-    });
     if (allowMemoryFallback()) {
+      console.warn("[mobile-bot] Using local dev/test memory fallback (migration 20261229000037 not applied yet)");
       const cached = inMemoryFallbackSessions.get(fallbackKey(workspaceId, userId));
       return {
         session: cached ?? createEmptyPersistedSession(userName, email),
         persisted: false,
       };
     }
+    console.error("[mobile-bot] Missing thunder.mobile_bot_conversations_thunder table", {
+      code: error?.code ?? null,
+      workspaceId,
+      userId,
+    });
     throw new ServiceError("Conversation storage is temporarily unavailable. Please try again.", "db");
   }
   fromDb(error, "Loading bot conversation");
@@ -122,11 +127,6 @@ export async function saveMobileBotSession(
     .upsert(payload, { onConflict: "workspace_id,user_id" });
 
   if (isMissingBotTable(error)) {
-    console.error("[mobile-bot] Missing thunder.mobile_bot_conversations_thunder table on save", {
-      code: error?.code ?? null,
-      workspaceId,
-      userId,
-    });
     if (allowMemoryFallback()) {
       inMemoryFallbackSessions.set(fallbackKey(workspaceId, userId), {
         ...session,
@@ -136,6 +136,11 @@ export async function saveMobileBotSession(
       });
       return false;
     }
+    console.error("[mobile-bot] Missing thunder.mobile_bot_conversations_thunder table on save", {
+      code: error?.code ?? null,
+      workspaceId,
+      userId,
+    });
     throw new ServiceError("Conversation storage is temporarily unavailable. Please try again.", "db");
   }
   fromDb(error, "Saving bot conversation");

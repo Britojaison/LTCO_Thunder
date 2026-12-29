@@ -21,13 +21,27 @@ const botTurnSchema = z.object({
   expectedState: z.string().max(80).optional(),
 });
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const startedAt = Date.now();
   try {
-    const { db, user, workspace } = await requireWorkspaceForApi();
+    const { db, user, workspace, workspaces } = await requireWorkspaceForApi();
+    const requestedWsId = request.nextUrl.searchParams.get("workspaceId")?.trim();
+    let targetWorkspace = workspace;
+
+    if (requestedWsId) {
+      const matched = workspaces.find((w) => w.id === requestedWsId);
+      if (!matched) {
+        return NextResponse.json(
+          { error: "You don't have access to that workspace.", code: "forbidden" },
+          { status: 403, headers: NO_STORE },
+        );
+      }
+      targetWorkspace = matched;
+    }
+
     const { session } = await loadMobileBotSession(
       db,
-      workspace.id,
+      targetWorkspace.id,
       user.id,
       user.name ?? "",
       user.email,
@@ -37,12 +51,15 @@ export async function GET() {
       logMobileBotDiagnostic({
         level: "warn",
         action: "get_session_slow",
-        workspaceId: workspace.id,
+        workspaceId: targetWorkspace.id,
         userId: user.id,
         durationMs,
       });
     }
-    return NextResponse.json({ session }, { headers: NO_STORE });
+    return NextResponse.json(
+      { workspaceId: targetWorkspace.id, workspaceName: targetWorkspace.name, session },
+      { headers: NO_STORE },
+    );
   } catch (error) {
     logMobileBotDiagnostic({
       level: "error",

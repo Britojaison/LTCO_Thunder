@@ -88,8 +88,39 @@ describe("Thunder Mobile PWA Phase 3 — API Security, Rate Limiting & Diagnosti
 
   it("returns 401 when unauthenticated, 400 on invalid payload, 429 when rate-limited, and 200 with Cache-Control: no-store on valid turn", async () => {
     mocks.requireWorkspaceForApi.mockRejectedValueOnce(new ServiceError("Sign in required", "unauthorized"));
-    const unauthRes = await GET();
+    const unauthRes = await GET(new NextRequest("http://localhost/api/mobile/bot"));
     expect(unauthRes.status).toBe(401);
+
+    // GET with explicit workspaceId restores target workspace session and rejects unauthorized workspaceId
+    const WS_B = "88888888-8888-4888-8888-888888888888";
+    mocks.requireWorkspaceForApi.mockResolvedValue({
+      db: {},
+      user: { id: USER_ID, name: "Brito", email: "brito@agency.com" },
+      workspace: { id: WS_ID, name: "Thunder Agency" },
+      workspaces: [
+        { id: WS_ID, name: "Thunder Agency" },
+        { id: WS_B, name: "Second Workspace" },
+      ],
+    });
+    mocks.loadMobileBotSession.mockResolvedValueOnce({
+      persisted: true,
+      session: {
+        activeWorkflow: "add_influencer",
+        currentState: "add_influencer_awaiting_url",
+        pendingData: {},
+        history: [],
+        messages: [{ id: "m-a", sender: "bot", kind: "text", text: "Paste link", timestamp: "2026-12-29T09:00:00.000Z" }],
+        lastActivityAt: "2026-12-29T09:00:00.000Z",
+      },
+    });
+    const wsARes = await GET(new NextRequest(`http://localhost/api/mobile/bot?workspaceId=${WS_ID}`));
+    expect(wsARes.status).toBe(200);
+    const wsABody = (await wsARes.json()) as { workspaceId: string; session: { currentState: string } };
+    expect(wsABody.workspaceId).toBe(WS_ID);
+    expect(wsABody.session.currentState).toBe("add_influencer_awaiting_url");
+
+    const wsUnauthRes = await GET(new NextRequest("http://localhost/api/mobile/bot?workspaceId=99999999-9999-4999-8999-999999999999"));
+    expect(wsUnauthRes.status).toBe(403);
 
     const badReq = new NextRequest("http://localhost/api/mobile/bot", {
       method: "POST",

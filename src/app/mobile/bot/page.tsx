@@ -26,7 +26,6 @@ async function MobileBotContent() {
 
   return (
     <ThunderBotShell
-      key={workspace.id}
       user={{
         id: user.id,
         name: user.name,
