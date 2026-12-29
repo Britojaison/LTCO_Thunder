@@ -15,6 +15,8 @@ import {
   type ColumnMappingTarget,
   type MappingConflict,
 } from "@/lib/import/mapper";
+import { validateMappedDatasetCells } from "@/lib/import/cell-validator";
+import { detectDuplicateColumns, type DuplicateColumnPair } from "@/lib/import/duplicate-columns";
 import type {
   ColumnMappingRecord,
   ColumnMappingSuggestion,
@@ -500,8 +502,57 @@ export function SmartMappingStep({
   }> | null>(null);
   const [aiSelected, setAiSelected] = useState<Set<string>>(() => new Set());
   const [rememberMappings, setRememberMappings] = useState(true);
+  const [expandedValidationCol, setExpandedValidationCol] = useState<string | null>(null);
+  const [activeDuplicatePair, setActiveDuplicatePair] = useState<DuplicateColumnPair | null>(null);
+  const [manualDuplicateChoice, setManualDuplicateChoice] = useState(false);
+  const [resolvedDuplicateIds, setResolvedDuplicateIds] = useState<Set<string>>(() => new Set());
   const rowRefs = useRef<Map<string, HTMLTableRowElement>>(new Map());
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const duplicateColumns = useMemo(
+    () => detectDuplicateColumns(parseData.parsed.headers, parseData.parsed.rows),
+    [parseData.parsed.headers, parseData.parsed.rows],
+  );
+  const duplicateByColumn = useMemo(
+    () => new Map(duplicateColumns.map((d) => [d.duplicateColumn, d])),
+    [duplicateColumns],
+  );
+
+  const handleKeepDuplicateColumn = (pair: DuplicateColumnPair, keepColumn: string) => {
+    const dropColumn = keepColumn === pair.primaryColumn ? pair.duplicateColumn : pair.primaryColumn;
+    const primarySug = suggestions.find((s) => s.sourceColumn === pair.primaryColumn);
+    const dupSug = suggestions.find((s) => s.sourceColumn === pair.duplicateColumn);
+    const destination =
+      mapping[keepColumn] ??
+      mapping[dropColumn] ??
+      primarySug?.targetField ??
+      dupSug?.targetField ??
+      null;
+
+    if (destination) {
+      onUpdateColumnMapping(keepColumn, destination);
+    }
+    onUpdateColumnMapping(dropColumn, null);
+
+    setIgnoredByUser((prev) => {
+      const next = new Set(prev);
+      next.delete(keepColumn);
+      next.add(dropColumn);
+      return next;
+    });
+    setResolvedDuplicateIds((prev) => new Set(prev).add(pair.id));
+    setManualDuplicateChoice(false);
+    setActiveDuplicatePair(null);
+  };
+
+  const cellValidation = useMemo(
+    () =>
+      validateMappedDatasetCells(parseData.parsed.rows, mapping, {
+        defaultCountry,
+        defaultCurrency: defaultCurrency || null,
+      }),
+    [parseData.parsed.rows, mapping, defaultCountry, defaultCurrency],
+  );
 
   const inferredContext = useMemo(() => {
     const joined = parseData.parsed.headers.map((h) => h.toLowerCase()).join(" ");
@@ -680,6 +731,7 @@ export function SmartMappingStep({
         body: JSON.stringify({
           importContext: inferredContext,
           neighborHeaders: parseData.parsed.headers.slice(0, 40),
+          existingMappings: mapping,
           columns,
         }),
       });
@@ -1060,6 +1112,38 @@ export function SmartMappingStep({
               </div>
             )}
 
+            {duplicateColumns.length > 0 && (
+              <div role="alert" className="mx-6 mb-3 space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-[#92400E]">
+                <div className="font-semibold text-[#78350F]">Duplicate Column Detected</div>
+                {duplicateColumns.map((pair) => {
+                  const isResolved = resolvedDuplicateIds.has(pair.id);
+                  return (
+                    <div key={pair.id} className="flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        <strong>{pair.duplicateColumn}</strong> duplicates{" "}
+                        <strong>{pair.primaryColumn}</strong> — {pair.reason}
+                        {isResolved && (
+                          <span className="ml-1.5 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-[#15803D]">
+                            Resolved
+                          </span>
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setManualDuplicateChoice(false);
+                          setActiveDuplicatePair(pair);
+                        }}
+                        className="rounded-md border border-amber-600/30 bg-white/80 px-2.5 py-1 text-[11px] font-medium text-[#92400E] transition-colors hover:bg-white"
+                      >
+                        Compare & Choose
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             {/* Filter Tabs */}
             <div className="flex flex-wrap items-center gap-1.5 border-b border-[#E4E4E7] px-6 pb-3">
               {(
@@ -1185,13 +1269,39 @@ export function SmartMappingStep({
                               >
                                 {header}
                               </div>
-                              {isNeedsReview && (
-                                <p className="mt-0.5 truncate text-[11px] text-[#B45309]" title={isDealColumn ? "Campaign deal column — keep skipped or save as custom field." : "We couldn't confidently identify this column. Choose where to import it or skip it."}>
-                                  {isDealColumn
-                                    ? "Campaign deal column"
-                                    : "Choose a field or skip"}
-                                </p>
-                              )}
+                              {(() => {
+                                const dupPair = duplicateByColumn.get(header);
+                                if (dupPair) {
+                                  return (
+                                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#B45309]">
+                                      <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold">
+                                        Duplicate Column
+                                      </span>
+                                      <span className="truncate">Duplicates {dupPair.primaryColumn}</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setManualDuplicateChoice(false);
+                                          setActiveDuplicatePair(dupPair);
+                                        }}
+                                        className="font-medium underline hover:text-[#78350F]"
+                                      >
+                                        Compare
+                                      </button>
+                                    </div>
+                                  );
+                                }
+                                if (isNeedsReview) {
+                                  return (
+                                    <p className="mt-0.5 truncate text-[11px] text-[#B45309]" title={isDealColumn ? "Campaign deal column — keep skipped or save as custom field." : "We couldn't confidently identify this column. Choose where to import it or skip it."}>
+                                      {isDealColumn
+                                        ? "Campaign deal column"
+                                        : "Choose a field or skip"}
+                                    </p>
+                                  );
+                                }
+                                return null;
+                              })()}
                             </div>
                           </div>
                         </td>
@@ -1224,49 +1334,111 @@ export function SmartMappingStep({
                         </td>
 
                         <td className="py-3 pl-2 pr-6 text-right align-middle whitespace-nowrap">
-                          <div className="inline-flex items-center justify-end gap-2">
-                            <span
-                              title={statusTooltip}
-                              className={`inline-flex items-center justify-end gap-1.5 whitespace-nowrap text-xs font-medium ${statusCls}`}
-                            >
-                              {showCheckIcon && (
-                                <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                  <circle cx="12" cy="12" r="10" />
-                                  <path d="m9 12 2 2 4-4" />
-                                </svg>
-                              )}
-                              <span>{statusLabel}</span>
-                            </span>
-                            {target !== null && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setFlaggedForAi((prev) => {
-                                    const next = new Set(prev);
-                                    if (next.has(header)) next.delete(header);
-                                    else next.add(header);
-                                    return next;
-                                  })
-                                }
-                                title={flaggedForAi.has(header) ? "Remove AI review flag" : "Flag mapping for AI review"}
-                                aria-label={`Flag ${header} for AI review`}
-                                className={`inline-flex h-6 w-6 items-center justify-center rounded border transition-colors ${
-                                  flaggedForAi.has(header)
-                                    ? "border-[#FF7A1A]/50 bg-[#FF7A1A]/15 text-[#FF7A1A]"
-                                    : "border-transparent text-zinc-600 hover:border-[#E4E4E7] hover:text-[#71717A]"
-                                }`}
+                          <div className="inline-flex flex-col items-end gap-1">
+                            <div className="inline-flex items-center justify-end gap-2">
+                              <span
+                                title={statusTooltip}
+                                className={`inline-flex items-center justify-end gap-1.5 whitespace-nowrap text-xs font-medium ${statusCls}`}
                               >
-                                <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                  <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
-                                  <line x1="4" y1="22" x2="4" y2="15" />
-                                </svg>
-                              </button>
-                            )}
+                                {showCheckIcon && (
+                                  <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="10" />
+                                    <path d="m9 12 2 2 4-4" />
+                                  </svg>
+                                )}
+                                <span>{statusLabel}</span>
+                              </span>
+                              {target !== null && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setFlaggedForAi((prev) => {
+                                      const next = new Set(prev);
+                                      if (next.has(header)) next.delete(header);
+                                      else next.add(header);
+                                      return next;
+                                    })
+                                  }
+                                  title={flaggedForAi.has(header) ? "Remove AI review flag" : "Flag mapping for AI review"}
+                                  aria-label={`Flag ${header} for AI review`}
+                                  className={`inline-flex h-6 w-6 items-center justify-center rounded border transition-colors ${
+                                    flaggedForAi.has(header)
+                                      ? "border-[#FF7A1A]/50 bg-[#FF7A1A]/15 text-[#FF7A1A]"
+                                      : "border-transparent text-zinc-600 hover:border-[#E4E4E7] hover:text-[#71717A]"
+                                  }`}
+                                >
+                                  <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                    <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+                                    <line x1="4" y1="22" x2="4" y2="15" />
+                                  </svg>
+                                </button>
+                              )}
+                            </div>
+                            {(() => {
+                              const colVal = cellValidation.issuesByColumn[header];
+                              if (!colVal || (colVal.errorCount === 0 && colVal.warningCount === 0)) return null;
+                              const hasErr = colVal.errorCount > 0;
+                              const isExp = expandedValidationCol === header;
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => setExpandedValidationCol(isExp ? null : header)}
+                                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                                    hasErr
+                                      ? "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
+                                      : "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                                  }`}
+                                >
+                                  <span>
+                                    {hasErr
+                                      ? `${colVal.errorCount} invalid value${colVal.errorCount === 1 ? "" : "s"}`
+                                      : `${colVal.warningCount} warning${colVal.warningCount === 1 ? "" : "s"}`}
+                                  </span>
+                                </button>
+                              );
+                            })()}
                           </div>
                         </td>
                       </tr>
                     );
                   })}
+                  {expandedValidationCol && cellValidation.issuesByColumn[expandedValidationCol] && (
+                    <tr className="bg-[#F8F9FB]">
+                      <td colSpan={4} className="px-6 py-3">
+                        <div className="rounded-xl border border-[#E4E4E7] bg-white p-3 text-xs">
+                          <div className="mb-2 flex items-center justify-between gap-2">
+                            <span className="font-semibold text-[#18181B]">
+                              Data validation issues in “{expandedValidationCol}”
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setExpandedValidationCol(null)}
+                              className="text-[#71717A] hover:text-[#18181B]"
+                            >
+                              Close
+                            </button>
+                          </div>
+                          <ul className="max-h-44 space-y-1.5 overflow-y-auto">
+                            {cellValidation.issuesByColumn[expandedValidationCol].issues.slice(0, 50).map((issue, idx) => (
+                              <li
+                                key={`${issue.rowNumber}-${idx}`}
+                                className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 ${
+                                  issue.severity === "error" ? "text-rose-700" : "text-amber-800"
+                                }`}
+                              >
+                                <span className="font-semibold tabular-nums">Row #{issue.rowNumber}</span>
+                                <span className="text-[#71717A]">→ {issue.destinationLabel}</span>
+                                <code className="rounded bg-black/5 px-1.5 py-0.5 font-mono text-[11px]">
+                                  {issue.value || "(empty)"}
+                                </code>
+                                <span>— {issue.reason}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
                   {visibleHeaders.length === 0 && (
                     <tr>
                       <td colSpan={4} className="py-8 text-center text-xs text-[#71717A]">
@@ -1567,7 +1739,182 @@ export function SmartMappingStep({
         document.body,
       )}
 
-      {/* AI Suggestions Review Modal */}
+      {/* Duplicate Column Comparison Modal */}
+      {activeDuplicatePair && typeof document !== "undefined" && createPortal(
+        <div
+          className="fixed inset-0 z-[135] flex items-center justify-center bg-black/35 p-4 backdrop-blur-sm font-sans"
+          onClick={() => {
+            setManualDuplicateChoice(false);
+            setActiveDuplicatePair(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="You have duplicate columns"
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[85vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] shadow-xl"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-[#E4E4E7] px-6 py-4">
+              <div>
+                <h3 className="text-base font-semibold tracking-tight text-[#18181B]">
+                  You have duplicate columns
+                </h3>
+                <p className="mt-1 text-xs text-[#71717A]">
+                  {activeDuplicatePair.conflictingRows.length === 0
+                    ? "Both columns contain the same information. Choose which column to import."
+                    : `Some values in "${activeDuplicatePair.duplicateColumn}" differ from "${activeDuplicatePair.primaryColumn}". Choose which column to keep.`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setManualDuplicateChoice(false);
+                  setActiveDuplicatePair(null);
+                }}
+                aria-label="Close duplicate column dialog"
+                className="rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-2.5 py-1 text-xs font-medium text-[#71717A] transition-colors hover:text-[#18181B]"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-4 overflow-y-auto p-6 [color-scheme:light]">
+              {/* Side-by-side compact cards */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-xs font-semibold text-[#18181B]">
+                      {activeDuplicatePair.primaryColumn}
+                    </span>
+                    <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-100/80 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                      Recommended
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-[#52525B]">Original column</p>
+                  {(() => {
+                    const sample = suggestions.find((s) => s.sourceColumn === activeDuplicatePair.primaryColumn)?.sampleValues[0];
+                    return sample ? (
+                      <p className="mt-2 truncate rounded-md border border-emerald-200/70 bg-white/80 px-2 py-1 text-[11px] text-[#52525B]" title={sample}>
+                        {sample}
+                      </p>
+                    ) : null;
+                  })()}
+                </div>
+
+                <div className="rounded-xl border border-[#E4E4E7] bg-[#F8F9FB] p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-xs font-semibold text-[#18181B]">
+                      {activeDuplicatePair.duplicateColumn}
+                    </span>
+                    <span className="shrink-0 rounded-full border border-[#E4E4E7] bg-white px-2 py-0.5 text-[10px] font-medium text-[#71717A]">
+                      Duplicate
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-[#71717A]">
+                    Duplicates {activeDuplicatePair.primaryColumn}
+                  </p>
+                  {(() => {
+                    const sample = suggestions.find((s) => s.sourceColumn === activeDuplicatePair.duplicateColumn)?.sampleValues[0];
+                    return sample ? (
+                      <p className="mt-2 truncate rounded-md border border-[#E4E4E7] bg-white px-2 py-1 text-[11px] text-[#71717A]" title={sample}>
+                        {sample}
+                      </p>
+                    ) : null;
+                  })()}
+                </div>
+              </div>
+
+              {activeDuplicatePair.conflictingRows.length === 0 ? (
+                <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs text-emerald-900">
+                  <svg className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                    <path
+                      fillRule="evenodd"
+                      d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.707-9.293a1 1 0 0 0-1.414-1.414L9 10.586 7.707 9.293a1 1 0 0 0-1.414 1.414l2 2a1 1 0 0 0 1.414 0l4-4Z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                  <div>
+                    <p className="font-semibold text-emerald-900">
+                      All {activeDuplicatePair.identicalRowCount} records match.
+                    </p>
+                    <p className="mt-0.5 text-emerald-800">
+                      Skipping &ldquo;{activeDuplicatePair.duplicateColumn}&rdquo; will not lose any data.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="overflow-hidden rounded-xl border border-[#E4E4E7]">
+                  <div className="border-b border-[#E4E4E7] bg-[#F8F9FB] px-3.5 py-2 text-xs font-medium text-[#18181B]">
+                    Differing values ({activeDuplicatePair.conflictingRows.length}{" "}
+                    {activeDuplicatePair.conflictingRows.length === 1 ? "row" : "rows"})
+                  </div>
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[#E4E4E7] bg-[#FAFAFA] text-[11px] font-medium text-[#71717A]">
+                        <th className="px-3.5 py-2">Row</th>
+                        <th className="px-3.5 py-2">{activeDuplicatePair.primaryColumn}</th>
+                        <th className="px-3.5 py-2">{activeDuplicatePair.duplicateColumn}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E4E4E7]">
+                      {activeDuplicatePair.conflictingRows.slice(0, 25).map((conflict) => (
+                        <tr key={conflict.rowNumber} className="bg-white">
+                          <td className="px-3.5 py-2 font-mono text-[11px] text-[#71717A]">
+                            #{conflict.rowNumber}
+                          </td>
+                          <td className="px-3.5 py-2 text-[#18181B]">{conflict.primaryValue}</td>
+                          <td className="px-3.5 py-2 text-[#18181B]">{conflict.duplicateValue}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E4E4E7] bg-[#F8F9FB] px-6 py-3.5">
+              {activeDuplicatePair.conflictingRows.length === 0 && !manualDuplicateChoice ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setManualDuplicateChoice(true)}
+                    className="rounded-lg border border-[#E4E4E7] bg-white px-3.5 py-2 text-xs font-medium text-[#52525B] transition-colors hover:bg-[#F4F4F5] hover:text-[#18181B]"
+                  >
+                    Choose manually
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleKeepDuplicateColumn(activeDuplicatePair, activeDuplicatePair.primaryColumn)}
+                    className="rounded-lg bg-[#FA7929] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#E86818]"
+                  >
+                    Keep Original &amp; Continue
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleKeepDuplicateColumn(activeDuplicatePair, activeDuplicatePair.duplicateColumn)}
+                    className="rounded-lg border border-[#E4E4E7] bg-white px-3.5 py-2 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#F4F4F5]"
+                  >
+                    Keep &ldquo;{activeDuplicatePair.duplicateColumn}&rdquo;
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleKeepDuplicateColumn(activeDuplicatePair, activeDuplicatePair.primaryColumn)}
+                    className="rounded-lg bg-[#FA7929] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#E86818]"
+                  >
+                    Keep &ldquo;{activeDuplicatePair.primaryColumn}&rdquo;
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
+
       {aiSuggestions && typeof document !== "undefined" && createPortal(
         <div
           className="fixed inset-0 z-[130] flex items-center justify-center bg-black/35 p-4 backdrop-blur-sm"

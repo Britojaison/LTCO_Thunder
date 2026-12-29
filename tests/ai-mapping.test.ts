@@ -414,4 +414,132 @@ describe("Self-learning mapping knowledge & workspace isolation", () => {
     expect(inferImportContext(["Influencer Name", "Cost to Client", "Profit", "Payment Status"])).toBe("campaign");
     expect(inferImportContext(["Influencer Name", "Reel Rate", "Story Rate", "Open to Barter"])).toBe("rate_card");
   });
+
+  it("19. supports unified campaign destination keys in Gemini catalog, response validation, and AI-confirmed workspace learning", async () => {
+    let capturedPrompt = "";
+    const generateMappings = vi.fn().mockImplementation(async (prompt: string) => {
+      capturedPrompt = prompt;
+      return {
+        text: JSON.stringify({
+          suggestions: [
+            { sourceColumn: "Influencer Fee", destinationField: "__deal_payout__", confidence: 0.96, reason: "Campaign payout" },
+            { sourceColumn: "Client Billing", destinationField: "__deal_client_price__", confidence: 0.95, reason: "Client price" },
+            { sourceColumn: "Margin", destinationField: "__deal_profit__", confidence: 0.94, reason: "Campaign profit" },
+            { sourceColumn: "Invoice/Payment Status", destinationField: "__deal_payment_status__", confidence: 0.95, reason: "Payment status" },
+            { sourceColumn: "Invoice URL", destinationField: "__deal_invoice_url__", confidence: 0.95, reason: "Invoice link" },
+            { sourceColumn: "Point of Contact", destinationField: "__deal_poc__", confidence: 0.91, reason: "Campaign POC" },
+          ],
+        }),
+      };
+    });
+
+    const res = await suggestMappingsWithGemini(
+      {
+        importContext: "campaign",
+        neighborHeaders: ["Creator Name", "Influencer Fee", "Client Billing", "Margin", "Invoice/Payment Status", "Invoice URL", "Point of Contact"],
+        existingMappings: { "Creator Name": "name" },
+        columns: [
+          { sourceColumn: "Influencer Fee", dataType: "currency", sampleValues: ["15000"], currentMapping: null, flaggedByUser: false },
+          { sourceColumn: "Client Billing", dataType: "currency", sampleValues: ["₹25,000"], currentMapping: null, flaggedByUser: false },
+          { sourceColumn: "Margin", dataType: "currency", sampleValues: ["10000"], currentMapping: null, flaggedByUser: false },
+          { sourceColumn: "Invoice/Payment Status", dataType: "text", sampleValues: ["Paid"], currentMapping: null, flaggedByUser: false },
+          { sourceColumn: "Invoice URL", dataType: "url", sampleValues: ["https://inv.example/123"], currentMapping: null, flaggedByUser: false },
+          { sourceColumn: "Point of Contact", dataType: "text", sampleValues: ["Ibrahim"], currentMapping: null, flaggedByUser: false },
+        ],
+      },
+      { generateMappings },
+    );
+
+    expect(capturedPrompt).toContain("[campaign] __deal_payout__");
+    expect(capturedPrompt).toContain("[campaign] __deal_client_price__");
+    expect(capturedPrompt).toContain("[campaign] __deal_profit__");
+    expect(capturedPrompt).toContain("[campaign] __deal_payment_status__");
+    expect(capturedPrompt).toContain("[campaign] __deal_invoice_url__");
+    expect(capturedPrompt).toContain("[campaign] __deal_poc__");
+    expect(capturedPrompt).toContain("[campaign] __deal_email_status__");
+    expect(capturedPrompt).toContain("Already mapped columns: Creator Name -> name");
+    expect(capturedPrompt).toContain("Already occupied destination keys (DO NOT reuse): name");
+
+    expect(res.available).toBe(true);
+    const byCol = new Map(res.suggestions.map((s) => [s.sourceColumn, s.destinationField]));
+    expect(byCol.get("Influencer Fee")).toBe("__deal_payout__");
+    expect(byCol.get("Client Billing")).toBe("__deal_client_price__");
+    expect(byCol.get("Margin")).toBe("__deal_profit__");
+    expect(byCol.get("Invoice/Payment Status")).toBe("__deal_payment_status__");
+    expect(byCol.get("Invoice URL")).toBe("__deal_invoice_url__");
+    expect(byCol.get("Point of Contact")).toBe("__deal_poc__");
+
+    // Verify AI-confirmed campaign mapping persistence in workspace mapping knowledge
+    const inserted: Array<Record<string, unknown>> = [];
+    const mockDb = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              eq: () => ({
+                eq: () => ({
+                  is: () => ({
+                    maybeSingle: async () => ({ data: null, error: null }),
+                  }),
+                }),
+              }),
+            }),
+          }),
+        }),
+        insert: async (payload: Record<string, unknown>) => {
+          inserted.push(payload);
+          return { error: null };
+        },
+      }),
+    } as unknown as Db;
+
+    const saved = await saveMappingKnowledge(mockDb, "ws-campaign", "user-1", [
+      { sourceColumn: "Client Billing", destinationField: "__deal_client_price__", importContext: "campaign", dataType: "currency", mappingSource: "ai_confirmed" },
+    ]);
+    expect(saved.saved).toBe(1);
+    expect(inserted[0]).toMatchObject({
+      destination_field: "__deal_client_price__",
+      import_context: "campaign",
+      mapping_source: "ai_confirmed",
+    });
+  });
+
+  it("20. prevents duplicate destination mappings and performs context-aware numeric sanitization", async () => {
+    expect(sanitizeSampleForAi("15000", { sourceColumn: "Influencer Fee", dataType: "currency" })).toBe("15000");
+    expect(sanitizeSampleForAi("15000000", { sourceColumn: "Followers", dataType: "number" })).toBe("15000000");
+    expect(sanitizeSampleForAi("₹25,000", { sourceColumn: "Client Billing", dataType: "currency" })).toBe("₹25,000");
+    expect(sanitizeSampleForAi("9876543210", { sourceColumn: "Phone Number", dataType: "phone" })).toBe("[number]");
+    expect(sanitizeSampleForAi("+91 98765 43210")).toBe("[number]");
+    expect(sanitizeSampleForAi("secret@client.com")).toBe("[email]");
+    expect(sanitizeSampleForAi("https://drive.google.com/file/d/private")).toBe("[document-url]");
+
+    const generateMappings = vi.fn().mockResolvedValue({
+      text: JSON.stringify({
+        suggestions: [
+          { sourceColumn: "Creator Name Alt", destinationField: "name", confidence: 0.9, reason: "Duplicate of already mapped name" },
+          { sourceColumn: "Secondary Fee", destinationField: "__deal_payout__", confidence: 0.88, reason: "First payout" },
+          { sourceColumn: "Extra Fee", destinationField: "__deal_payout__", confidence: 0.85, reason: "Duplicate payout in same response" },
+        ],
+      }),
+    });
+
+    const res = await suggestMappingsWithGemini(
+      {
+        importContext: "campaign",
+        neighborHeaders: ["Name", "Creator Name Alt", "Secondary Fee", "Extra Fee"],
+        existingMappings: { Name: "name" },
+        columns: [
+          { sourceColumn: "Creator Name Alt", dataType: "text", sampleValues: ["Aarav"], currentMapping: null, flaggedByUser: false },
+          { sourceColumn: "Secondary Fee", dataType: "currency", sampleValues: ["12000"], currentMapping: null, flaggedByUser: false },
+          { sourceColumn: "Extra Fee", dataType: "currency", sampleValues: ["15000"], currentMapping: null, flaggedByUser: false },
+        ],
+      },
+      { generateMappings },
+    );
+
+    const byCol = new Map(res.suggestions.map((s) => [s.sourceColumn, s]));
+    expect(byCol.get("Creator Name Alt")?.destinationField).toBeNull();
+    expect(byCol.get("Secondary Fee")?.destinationField).toBe("__deal_payout__");
+    expect(byCol.get("Extra Fee")?.destinationField).toBeNull();
+  });
 });

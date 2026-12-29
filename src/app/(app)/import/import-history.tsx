@@ -60,11 +60,13 @@ export function ImportHistory({
   currentUserId,
   userRole,
   onRefresh,
+  onRetrySkippedRows,
 }: {
   jobs: ImportJobItem[];
   currentUserId: string;
   userRole: string;
   onRefresh: () => Promise<void>;
+  onRetrySkippedRows?: (job: ImportJobItem, rows: ImportRowResultItem[]) => void;
 }) {
   const [selectedJob, setSelectedJob] = useState<{ job: ImportJobItem; rows: ImportRowResultItem[] } | null>(null);
   const [loadingJobId, setLoadingJobId] = useState<string | null>(null);
@@ -522,6 +524,28 @@ export function ImportHistory({
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                {(() => {
+                  const retryable = selectedJob.rows.filter(
+                    (r) =>
+                      r.action === "failed" ||
+                      r.action === "excluded" ||
+                      r.status === "invalid" ||
+                      r.status === "excluded",
+                  );
+                  if (!onRetrySkippedRows || retryable.length === 0) return null;
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onRetrySkippedRows(selectedJob.job, retryable);
+                        setSelectedJob(null);
+                      }}
+                      className="select-none rounded-lg bg-[#FB923C] px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#F97316]"
+                    >
+                      Review &amp; Retry Skipped ({retryable.length})
+                    </button>
+                  );
+                })()}
                 <a
                   href={`/api/imports/jobs/${selectedJob.job.id}?download=all`}
                   className="select-none rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3.5 py-2 text-sm font-medium text-[#18181B] transition-colors hover:bg-[#F4F4F5]"

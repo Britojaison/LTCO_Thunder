@@ -12,6 +12,9 @@ export interface RowFinancialCalculation {
   costToInfluencer: number | null;
   costToClient: number | null;
   profit: number | null;
+  originalProfit?: number | null;
+  expectedProfit?: number | null;
+  profitDifference?: number | null;
   currency: string | null;
   derivedField: FinancialFieldName | null;
   status: "complete" | "auto_calculated" | "inconsistent" | "incomplete" | "invalid";
@@ -33,7 +36,7 @@ const CURRENCY_PATTERNS: Array<[RegExp, string]> = [
 const PLACEHOLDER_RE = /^(?:-|—|–|n\/a|na|null|none|tbd)$/i;
 
 const COST_TO_INFLUENCER_HEADER_RE =
-  /^(cost\s*to\s*influencer|influencer\s*cost|cost\s*to\s*agency|agency\s*cost|agency\s*payout|campaign\s*cost|campaign\s*payout|deal\s*cost|deal\s*payout|payout|creator\s*fee|creator\s*payout|cost)$/i;
+  /^(cost\s*to\s*influencer|influencer\s*(cost|fee|payout)|creator\s*(cost|fee|payout)|talent\s*fee|cost\s*to\s*agency|agency\s*(cost|payout)|campaign\s*(cost|payout)|deal\s*(cost|payout)|payout|cost)$/i;
 
 const COST_TO_CLIENT_HEADER_RE =
   /^(cost\s*to\s*client|client\s*price|client\s*cost|client\s*fee|client\s*budget|budget)$/i;
@@ -225,12 +228,19 @@ export function computeRowFinancials(
   const hasProfit = profit !== null;
   const validCount = Number(hasCost) + Number(hasClient) + Number(hasProfit);
 
+  let originalProfit: number | null = null;
+  let expectedProfitVal: number | null = null;
+  let profitDifference: number | null = null;
+
   if (validCount === 3) {
     const expectedProfit = roundMoney(costToClient! - costToInfluencer!);
     if (Math.abs(expectedProfit - profit!) > 0.01) {
       inconsistent = true;
+      originalProfit = profit!;
+      expectedProfitVal = expectedProfit;
+      profitDifference = roundMoney(profit! - expectedProfit);
       warnings.push(
-        `Financial mismatch: Cost to Client (${costToClient}) - Cost to Influencer (${costToInfluencer}) = ${expectedProfit}, but sheet specifies Profit = ${profit}. Original values preserved.`,
+        `Financial mismatch detected: Original Profit (${profit}), Expected Profit (${expectedProfit}), Difference (${profitDifference}). Original values preserved.`,
       );
     }
   } else if (validCount === 2) {
@@ -273,6 +283,7 @@ export function computeRowFinancials(
     costToInfluencer,
     costToClient,
     profit,
+    ...(inconsistent ? { originalProfit, expectedProfit: expectedProfitVal, profitDifference } : {}),
     currency,
     derivedField,
     status,

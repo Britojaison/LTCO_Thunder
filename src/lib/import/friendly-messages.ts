@@ -172,7 +172,5 @@ export function friendlyValidationMessage(message: string): string {
     return `This sample post link is already saved under ${dupPostDbMatch[1]} in Thunder.`;
   }
 
-  return quoted
-    ? `Needs a quick check ("${quoted}") — review this creator's details before importing.`
-    : "Needs a quick check — review this creator's details before importing.";
+  return message.trim() || "Check this value before importing.";
 }

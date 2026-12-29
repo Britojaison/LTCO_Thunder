@@ -20,5 +20,10 @@ export function apiErrorResponse(err: unknown) {
     const status = err.code === "private_or_auth_required" ? 403 : err.code === "invalid_url" ? 400 : 502;
     return NextResponse.json({ error: err.message, code: err.code }, { status });
   }
-  return NextResponse.json({ error: "Unexpected error processing import request." }, { status: 500 });
+  console.error("[import-api] Unhandled error:", err);
+  const message =
+    err instanceof Error && err.message && !/postgres|supabase|pgrst|sql|relation|schema/i.test(err.message)
+      ? err.message
+      : "Could not process the import request. Please verify the file format and try again.";
+  return NextResponse.json({ error: message, code: "internal_error" }, { status: 500 });
 }

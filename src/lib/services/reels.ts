@@ -233,6 +233,8 @@ export async function listWorkspaceReels(
       saves: m.saves ?? null,
       reach: m.reach ?? null,
       engagementRate: fallbackEr,
+      hasSnapshot: metricMap.has(post.id),
+      isPartialEr: derived.isPartialEr,
     });
   }
 

@@ -174,12 +174,13 @@ describe("End-to-end financial column mapping & Smart Financial Calculation", ()
     expect(normalizePaymentStatus(extractPaymentStatusRaw(analysis.rows[2].raw, mapping)).status).toBe("pending");
     expect(analysis.rows[2].warnings).toHaveLength(0);
 
-    // Row 4: Invoice Received in Payment Status -> NEVER marked as paid; flagged for manual review
+    // Row 4: Invoice Received in Payment Status -> recognized status, normalized to pending (never paid), no review warning
     const invRec = normalizePaymentStatus(extractPaymentStatusRaw(analysis.rows[3].raw, mapping));
     expect(invRec.status).toBe("pending");
-    expect(invRec.isSupported).toBe(false);
-    expect(analysis.rows[3].classification).toBe("requires_review");
-    expect(analysis.rows[3].warnings.some((w) => /invoice state/i.test(w))).toBe(true);
+    expect(invRec.isSupported).toBe(true);
+    expect(invRec.invoiceReceived).toBe(true);
+    expect(analysis.rows[3].classification).toBe("new");
+    expect(analysis.rows[3].warnings).toHaveLength(0);
 
     // Row 5: Unsupported payment status -> defaulted to pending and flagged for manual review
     const unknown = normalizePaymentStatus(extractPaymentStatusRaw(analysis.rows[4].raw, mapping));
@@ -208,38 +209,37 @@ describe("End-to-end financial column mapping & Smart Financial Calculation", ()
 
     expect(analysis.rows).toHaveLength(7);
 
-    // Row 1: Invoice Received + valid URL -> no missing/invalid invoice warning
-    expect(
-      analysis.rows[0].warnings.some((w) => /Invoice Link is missing|not a valid web link/i.test(w)),
-    ).toBe(false);
+    // Row 1: Invoice Received + valid URL -> no invoice error or warning
+    expect(analysis.rows[0].errors).toHaveLength(0);
     expect(validatePaymentAndInvoice(analysis.rows[0].raw, mapping).invoiceUrl).toBe(
       "https://drive.google.com/inv1",
     );
 
-    // Row 2: Invoice Received + empty link -> flagged as missing
-    expect(analysis.rows[1].classification).toBe("requires_review");
-    expect(
-      analysis.rows[1].warnings.some((w) => /Invoice Link is missing/i.test(w)),
-    ).toBe(true);
+    // Row 2: Invoice Received + empty link -> recognized status, Invoice Link is optional, no warnings
+    expect(analysis.rows[1].classification).toBe("new");
+    expect(analysis.rows[1].errors).toHaveLength(0);
+    expect(analysis.rows[1].warnings).toHaveLength(0);
 
-    // Row 3: Invoice Received + invalid link -> flagged as invalid, original value preserved
-    expect(analysis.rows[2].classification).toBe("requires_review");
+    // Row 3: Invoice Received + invalid link -> validation error, original value preserved
+    expect(analysis.rows[2].classification).toBe("invalid");
     expect(
-      analysis.rows[2].warnings.some((w) => /not a valid web link/i.test(w)),
+      analysis.rows[2].errors.some((e) => /not a valid web link/i.test(e)),
     ).toBe(true);
     expect(analysis.rows[2].raw["Invoice Link"]).toBe("not-a-valid-url");
 
-    // Row 4, 5, 6: Pending + empty / placeholder / invalid -> NO warning
+    // Row 4, 5: Pending + empty / placeholder -> NO error or warning
     expect(analysis.rows[3].warnings).toHaveLength(0);
     expect(analysis.rows[4].warnings).toHaveLength(0);
-    expect(analysis.rows[5].warnings).toHaveLength(0);
+    expect(analysis.rows[4].errors).toHaveLength(0);
+
+    // Row 6: Pending + invalid non-empty link -> validation error
+    expect(analysis.rows[5].classification).toBe("invalid");
     expect(validatePaymentAndInvoice(analysis.rows[5].raw, mapping).invoiceUrl).toBeNull();
 
-    // Row 7: Pending + valid URL -> flagged as status mismatch
-    expect(analysis.rows[6].classification).toBe("requires_review");
-    expect(
-      analysis.rows[6].warnings.some((w) => /Invoice Link is present while Payment Status is Pending/i.test(w)),
-    ).toBe(true);
+    // Row 7: Pending + valid URL -> Invoice Link is optional and valid, NO warning
+    expect(analysis.rows[6].classification).toBe("new");
+    expect(analysis.rows[6].warnings).toHaveLength(0);
+    expect(analysis.rows[6].errors).toHaveLength(0);
   });
 
   it("maps Email Status synonyms deterministically, normalizes Sent/Not Sent/Unknown, and never leaks into email or payment_status", () => {

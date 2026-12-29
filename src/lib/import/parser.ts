@@ -239,11 +239,18 @@ export function parseCsvText(
 ): ParsedTableResult {
   // Strip UTF-8 BOM if present
   const cleanText = csvText.replace(/^\uFEFF/, "");
-  const parsed = Papa.parse<string[]>(cleanText, {
-    header: false,
-    skipEmptyLines: "greedy",
-    delimitersToGuess: [",", ";", "\t", "|"],
-  });
+  let parsed: Papa.ParseResult<string[]>;
+  try {
+    parsed = Papa.parse<string[]>(cleanText, {
+      header: false,
+      skipEmptyLines: "greedy",
+      delimitersToGuess: [",", ";", "\t", "|"],
+    });
+  } catch (err) {
+    throw new ImportParseError(
+      `Could not parse CSV: ${err instanceof Error ? err.message : "malformed file"}`,
+    );
+  }
 
   if (parsed.errors.length > 0 && parsed.data.length === 0) {
     throw new ImportParseError(`Could not parse CSV: ${parsed.errors[0].message}`);

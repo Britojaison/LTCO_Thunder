@@ -1,8 +1,16 @@
 import "server-only";
 import { GoogleGenAI, Type } from "@google/genai";
 import { z } from "zod";
-import { THUNDER_FIELDS, THUNDER_FIELD_MAP, type ThunderFieldKey } from "@/lib/import/fields";
-import { isDeterministicSkipHeader, validateSampleValuesForField } from "@/lib/import/mapper";
+import {
+  buildUnifiedFieldCatalogPrompt,
+  isValidDestinationKey,
+  type UnifiedDestinationKey,
+} from "@/lib/import/destination-registry";
+import {
+  isDeterministicSkipHeader,
+  validateSampleValuesForField,
+  type ColumnMappingTarget,
+} from "@/lib/import/mapper";
 
 const DEFAULT_FREE_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const MAX_RETRIES = 2;
@@ -35,12 +43,13 @@ export const aiAssistColumnSchema = z.object({
 export const aiAssistRequestSchema = z.object({
   importContext: z.enum(["general", "campaign", "rate_card"]).default("general"),
   neighborHeaders: z.array(z.string().trim().max(120)).max(40).default([]),
+  existingMappings: z.record(z.string(), z.string().nullable()).optional().default({}),
   columns: z.array(aiAssistColumnSchema).min(1).max(30),
 });
 
 export type AiMappingSuggestion = {
   sourceColumn: string;
-  destinationField: ThunderFieldKey | "__custom__" | null;
+  destinationField: UnifiedDestinationKey | "__custom__" | null;
   confidence: number;
   reason: string;
   sensitiveFinancialWarning?: boolean;
@@ -73,14 +82,17 @@ const geminiResponseSchema = z.object({
 });
 
 /**
- * Strips emails, phone numbers, invoice/token query params, and confidential numbers
- * before sending minimal sanitized column examples to Gemini.
+ * Context-aware sample sanitizer:
+ * - Masks emails, private document URLs, and phone numbers.
+ * - Preserves legitimate currency/financial amounts and follower counts when context is numeric/currency/non-phone.
  */
-export function sanitizeSampleForAi(raw: string): string {
+export function sanitizeSampleForAi(
+  raw: string,
+  context?: { sourceColumn?: string; dataType?: string },
+): string {
   const s = raw.trim();
   if (!s) return "";
   if (/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(s)) return "[email]";
-  if (/(\+?\d[\d\s\-()]{7,}\d)/.test(s) && !/instagram|youtube|http/i.test(s)) return "[number]";
   if (/^https?:\/\//i.test(s)) {
     try {
       const u = new URL(s);
@@ -90,6 +102,29 @@ export function sanitizeSampleForAi(raw: string): string {
       return "[url]";
     }
   }
+
+  const col = (context?.sourceColumn ?? "").toLowerCase();
+  const dtype = (context?.dataType ?? "").toLowerCase();
+  const isPhoneContext =
+    dtype === "phone" || /\b(phone|whatsapp|mobile|contact\s*no|tel)\b/i.test(col);
+  const isNumericOrCurrencyContext =
+    dtype === "currency" ||
+    dtype === "number" ||
+    dtype === "percentage" ||
+    /^[₹$€£]/.test(s) ||
+    /^\d[\d,.]*\s*[kmb%]?$/i.test(s);
+
+  if (isPhoneContext && /\d{6,}/.test(s.replace(/\D/g, ""))) {
+    return "[number]";
+  }
+  if (!isNumericOrCurrencyContext && /(\+?\d[\d\s\-()]{7,}\d)/.test(s) && !/instagram|youtube|http/i.test(s)) {
+    return "[number]";
+  }
+  // Even without explicit context, mask phone-formatted strings (+91..., spaces/hyphens/parens)
+  if (/^(?:\+\d|[(]\d|\d[\d\s\-()]{6,}\d)/.test(s) && /[\s\-()+]/.test(s) && !/^[₹$€£]/.test(s) && !/^\d[\d,]*(\.\d+)?$/.test(s)) {
+    return "[number]";
+  }
+
   return s.slice(0, 60);
 }
 
@@ -151,10 +186,6 @@ class OfficialGeminiClient implements GeminiClientLike {
   }
 }
 
-function buildFieldCatalogPrompt(): string {
-  return THUNDER_FIELDS.map((f) => `${f.key} (${f.label}): ${f.description}`).join("\n");
-}
-
 function isSensitiveFinancialHeader(header: string): boolean {
   return /\b(cost|fee|payout|budget|price|charges|profit|margin|invoice|payment)\b/i.test(header);
 }
@@ -164,12 +195,23 @@ let rateLimitBlockedUntil = 0;
 
 const suggestionCache = new Map<string, { expiresAt: number; response: AiAssistResponse }>();
 
-function buildCacheKey(workspaceId: string, rawInput: z.infer<typeof aiAssistRequestSchema>): string {
+function buildCacheKey(workspaceId: string, rawInput: z.input<typeof aiAssistRequestSchema>): string {
   const cols = rawInput.columns
-    .map((c) => `${c.sourceColumn}:${c.dataType}:${c.sampleValues.slice(0, 3).map(sanitizeSampleForAi).join(",")}`)
+    .map(
+      (c) =>
+        `${c.sourceColumn}:${c.dataType ?? "text"}:${(c.sampleValues ?? [])
+          .slice(0, 3)
+          .map((v) => sanitizeSampleForAi(v, { sourceColumn: c.sourceColumn, dataType: c.dataType }))
+          .join(",")}`,
+    )
     .sort()
     .join("|");
-  return `${workspaceId}:${rawInput.importContext}:${cols}`;
+  const occupied = Object.entries(rawInput.existingMappings ?? {})
+    .filter(([, v]) => Boolean(v))
+    .map(([k, v]) => `${k}=${v}`)
+    .sort()
+    .join("|");
+  return `${workspaceId}:${rawInput.importContext}:${occupied}:${cols}`;
 }
 
 function parseRetryDelayMs(rawMsg: string): number | null {
@@ -297,7 +339,7 @@ function classifyGeminiError(err: unknown, model: string): ClassifiedError {
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export async function suggestMappingsWithGemini(
-  rawInput: z.infer<typeof aiAssistRequestSchema>,
+  rawInput: z.input<typeof aiAssistRequestSchema>,
   customClient?: GeminiClientLike,
   options?: { workspaceId?: string; sleep?: (ms: number) => Promise<void> },
 ): Promise<AiAssistResponse> {
@@ -312,7 +354,7 @@ export async function suggestMappingsWithGemini(
   const rawSamplesByColumn = new Map<string, string[]>();
 
   for (const col of rawInput.columns) {
-    rawSamplesByColumn.set(col.sourceColumn, col.sampleValues);
+    rawSamplesByColumn.set(col.sourceColumn, col.sampleValues ?? []);
     if (isDeterministicSkipHeader(col.sourceColumn)) {
       deterministicSkips.push({
         sourceColumn: col.sourceColumn,
@@ -372,12 +414,40 @@ export async function suggestMappingsWithGemini(
     }
   }
 
+  const requestedColumnsSet = new Set(aiColumns.map((c) => c.sourceColumn));
+  const occupiedDestinations = new Set<string>();
+  const mappedPairs: string[] = [];
+
+  for (const [src, dest] of Object.entries(rawInput.existingMappings ?? {})) {
+    if (!dest) continue;
+    mappedPairs.push(`${src} -> ${dest}`);
+    if (!requestedColumnsSet.has(src) && dest !== "__custom__" && !dest.startsWith("__custom__:")) {
+      occupiedDestinations.add(dest);
+    }
+  }
+  for (const col of rawInput.columns) {
+    if (col.currentMapping && !requestedColumnsSet.has(col.sourceColumn) && col.currentMapping !== "__custom__") {
+      occupiedDestinations.add(col.currentMapping);
+    }
+  }
+
   const sanitizedColumns = aiColumns.map((c) => ({
     sourceColumn: c.sourceColumn,
     dataType: c.dataType,
-    sampleValues: c.sampleValues.slice(0, 3).map(sanitizeSampleForAi).filter(Boolean),
+    sampleValues: (c.sampleValues ?? [])
+      .slice(0, 3)
+      .map((v) => sanitizeSampleForAi(v, { sourceColumn: c.sourceColumn, dataType: c.dataType }))
+      .filter(Boolean),
+    currentMapping: c.currentMapping,
     flaggedByUser: c.flaggedByUser,
   }));
+
+  const relationshipHints: string[] = [];
+  if (rawInput.importContext === "campaign" || mappedPairs.some((p) => p.includes("__deal_"))) {
+    relationshipHints.push(
+      "Campaign financial columns map to __deal_payout__ (Cost to Influencer), __deal_client_price__ (Client Price), and __deal_profit__ (Campaign Profit); payment/outreach columns map to __deal_payment_status__, __deal_invoice_url__, __deal_poc__, and __deal_email_status__.",
+    );
+  }
 
   const prompt = [
     "You are a spreadsheet column-mapping assistant for Thunder (an influencer marketing SaaS).",
@@ -386,12 +456,18 @@ export async function suggestMappingsWithGemini(
     "Rules:",
     "- Row numbers, serial numbers, or index columns must be mapped to null.",
     "- Phone/WhatsApp fields require phone-number-like values (7+ digits); never map short sequential numbers to phone.",
-    "- In a campaign context, campaign-specific financials (Cost, Cost to Client, Profit, Agency Payout) should NOT be mapped to permanent creator rate fields (rate_reel, etc.) unless clearly a creator rate card.",
+    "- Do NOT suggest a destination key that is already occupied by another column, and do not assign the same destination key to two columns.",
+    "- In a campaign context, campaign-specific financials (Influencer Fee, Cost, Client Billing, Cost to Client, Profit, Margin) MUST map to __deal_payout__, __deal_client_price__, or __deal_profit__ — NEVER to permanent creator rate fields (rate_reel, etc.).",
     `Import context: ${rawInput.importContext}`,
-    `Neighboring headers (context only): ${rawInput.neighborHeaders.slice(0, 25).join(", ")}`,
+    `Neighboring headers (context only): ${(rawInput.neighborHeaders ?? []).slice(0, 25).join(", ")}`,
+    mappedPairs.length > 0 ? `Already mapped columns: ${mappedPairs.slice(0, 25).join("; ")}` : "Already mapped columns: none",
+    occupiedDestinations.size > 0
+      ? `Already occupied destination keys (DO NOT reuse): ${[...occupiedDestinations].join(", ")}`
+      : "Already occupied destination keys: none",
+    ...relationshipHints,
     "",
-    "Allowed Thunder destination field keys:",
-    buildFieldCatalogPrompt(),
+    "Allowed Thunder destination field keys (with scope, type, and accepted formats):",
+    buildUnifiedFieldCatalogPrompt(),
     "",
     "Columns to map (JSON):",
     JSON.stringify(sanitizedColumns),
@@ -424,27 +500,33 @@ export async function suggestMappingsWithGemini(
       }
 
       const requestedSet = new Set(aiColumns.map((c) => c.sourceColumn));
+      const usedDestinations = new Set<string>(occupiedDestinations);
       const out: AiMappingSuggestion[] = [...deterministicSkips];
 
       for (const s of validated.data.suggestions) {
         if (!requestedSet.has(s.sourceColumn)) continue;
 
-        let dest: ThunderFieldKey | "__custom__" | null = null;
+        let dest: UnifiedDestinationKey | "__custom__" | null = null;
         let reason = s.reason.trim();
         let confidence = Math.round(s.confidence * 100) / 100;
 
         if (s.destinationField === "__custom__") {
           dest = "__custom__";
-        } else if (s.destinationField && THUNDER_FIELD_MAP.has(s.destinationField as ThunderFieldKey)) {
-          const candidateField = s.destinationField as ThunderFieldKey;
+        } else if (s.destinationField && isValidDestinationKey(s.destinationField)) {
+          const candidateField = s.destinationField;
           const rawSamples = rawSamplesByColumn.get(s.sourceColumn) ?? [];
-          const sampleCheck = validateSampleValuesForField(candidateField, rawSamples);
+          const sampleCheck = validateSampleValuesForField(candidateField as ColumnMappingTarget, rawSamples);
           if (!sampleCheck.valid) {
             dest = null;
             confidence = 0;
             reason = sampleCheck.reason ?? "Sample values do not match destination field";
+          } else if (usedDestinations.has(candidateField)) {
+            dest = null;
+            confidence = 0;
+            reason = "Destination field is already mapped to another column — review manually";
           } else {
             dest = candidateField;
+            usedDestinations.add(candidateField);
           }
         } else if (s.destinationField !== null) {
           continue;

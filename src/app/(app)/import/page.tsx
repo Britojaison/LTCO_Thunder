@@ -14,15 +14,21 @@ import { ImportWizard } from "./import-wizard";
 
 export const metadata = { title: "Import Campaign" };
 
-export default function Page() {
+export default function Page({ searchParams }: PageProps<"/import">) {
   return (
     <ThunderLoadingBoundary message="Loading import workspace…">
-      <ImportPageContent />
+      <ImportPageContent searchParams={searchParams} />
     </ThunderLoadingBoundary>
   );
 }
 
-async function ImportPageContent() {
+async function ImportPageContent({
+  searchParams,
+}: {
+  searchParams: PageProps<"/import">["searchParams"];
+}) {
+  const sp = await searchParams;
+  const preselectedCampaignId = typeof sp.campaignId === "string" ? sp.campaignId : undefined;
   const { db, workspace, user } = await requireWorkspace();
   const [templates, jobs, role, brands, campaigns, team] = await Promise.all([
     listMappingTemplates(db, workspace.id).catch(() => []),
@@ -47,6 +53,7 @@ async function ImportPageContent() {
         brandName: (c.brand as { name?: string } | null)?.name ?? null,
         status: (c.status as string) ?? "planning",
       }))}
+      preselectedCampaignId={preselectedCampaignId}
       members={team.map((m) => ({ user_id: m.user_id, name: memberName(m)! }))}
       currentUserId={user.id}
       userRole={role}

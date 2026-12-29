@@ -1,5 +1,6 @@
 import Fuse from "fuse.js";
 import { extractInstagramMediaUrl, normalizeInstagramInput } from "./cleaner";
+import { detectDuplicateColumns } from "./duplicate-columns";
 import { THUNDER_FIELDS, type ThunderFieldKey } from "./fields";
 
 /**
@@ -25,6 +26,8 @@ export interface ColumnMappingSuggestion {
   matchKind: MappingMatchKind;
   needsReview: boolean;
   isSkipped?: boolean;
+  isDuplicateColumn?: boolean;
+  duplicateOfColumn?: string;
   reason: string;
 }
 
@@ -32,54 +35,21 @@ export const CUSTOM_FIELD_TARGET = "__custom__" as const;
 export const CUSTOM_FIELD_PREFIX = "__custom__:" as const;
 export type CustomFieldTarget = typeof CUSTOM_FIELD_TARGET | `${typeof CUSTOM_FIELD_PREFIX}${string}`;
 
-export const CAMPAIGN_FINANCIAL_TARGETS = [
-  {
-    key: "__deal_payout__",
-    label: "Cost to Influencer (payout)",
-    description: "Campaign-specific payment to the creator",
-  },
-  {
-    key: "__deal_client_price__",
-    label: "Client Price (client_price)",
-    description: "Amount charged to the brand for this campaign",
-  },
-  {
-    key: "__deal_profit__",
-    label: "Campaign Profit (calculation input)",
-    description: "Derived or validated profit (Cost to Client - Cost to Influencer)",
-  },
-  {
-    key: "__deal_payment_status__",
-    label: "Payment Status (payment_status)",
-    description: "Campaign deal payment status (pending, partly_paid, paid)",
-  },
-  {
-    key: "__deal_invoice_url__",
-    label: "Campaign Invoice URL (invoice_path)",
-    description: "Invoice link or reference URL for the campaign deal",
-  },
-  {
-    key: "__deal_poc__",
-    label: "Campaign Point of Contact (POC)",
-    description: "Internal agency POC / owner for this campaign deal",
-  },
-  {
-    key: "__deal_email_status__",
-    label: "Email Status",
-    description: "Whether the campaign email has been sent to the influencer (Sent / Not Sent / Unknown)",
-  },
-] as const;
+import {
+  CAMPAIGN_DESTINATION_FIELDS,
+  isCampaignDestinationKey,
+  type CampaignFinancialTarget,
+} from "./destination-registry";
 
-export type CampaignFinancialTarget = (typeof CAMPAIGN_FINANCIAL_TARGETS)[number]["key"];
-const CAMPAIGN_FINANCIAL_TARGET_SET = new Set<string>(
-  CAMPAIGN_FINANCIAL_TARGETS.map((t) => t.key),
-);
+export const CAMPAIGN_FINANCIAL_TARGETS = CAMPAIGN_DESTINATION_FIELDS;
+export type { CampaignFinancialTarget };
+
 const CAMPAIGN_FINANCIAL_BY_KEY = new Map<string, (typeof CAMPAIGN_FINANCIAL_TARGETS)[number]>(
   CAMPAIGN_FINANCIAL_TARGETS.map((t) => [t.key, t]),
 );
 
 export function isCampaignFinancialTarget(target: unknown): target is CampaignFinancialTarget {
-  return typeof target === "string" && CAMPAIGN_FINANCIAL_TARGET_SET.has(target);
+  return typeof target === "string" && isCampaignDestinationKey(target);
 }
 
 export type ColumnMappingTarget = ThunderFieldKey | CustomFieldTarget | CampaignFinancialTarget | null;
@@ -180,7 +150,7 @@ const CAMPAIGN_FINANCIAL_HEADER_RULES: Array<{
 }> = [
   {
     target: "__deal_payout__",
-    pattern: /^(cost\s*to\s*influencer|influencer\s*cost|cost\s*to\s*agency|agency\s*cost|agency\s*payout|campaign\s*cost|campaign\s*payout|deal\s*cost|deal\s*payout|payout|creator\s*fee|creator\s*payout|cost)$/i,
+    pattern: /^(cost\s*to\s*influencer|influencer\s*(cost|fee|payout)|creator\s*(cost|fee|payout)|talent\s*fee|cost\s*to\s*agency|agency\s*(cost|payout)|campaign\s*(cost|payout)|deal\s*(cost|payout)|payout|cost)$/i,
     reason: "Campaign deal payout (Cost to Influencer)",
   },
   {
@@ -195,7 +165,7 @@ const CAMPAIGN_FINANCIAL_HEADER_RULES: Array<{
   },
   {
     target: "__deal_payment_status__",
-    pattern: /^(payment\s*status|payout\s*status)$/i,
+    pattern: /^(payment\s*status|payout\s*status|invoice\s*payment\s*status|payment\s*invoice\s*status)$/i,
     reason: "Campaign deal payment status (payment_status)",
   },
   {
@@ -255,6 +225,20 @@ export function validateSampleValuesForField(
     return { valid: true };
   }
 
+  if (field === "__deal_payment_status__") {
+    if (
+      nonEmpty.every(
+        (v) =>
+          /^https?:\/\//i.test(v) ||
+          /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ||
+          /^[₹$]?\s*\d[\d,.]*$/.test(v),
+      )
+    ) {
+      return { valid: false, reason: "Sample values do not look like payment statuses" };
+    }
+    return { valid: true };
+  }
+
   if (isCampaignFinancialTarget(field) || isCustomFieldTarget(field)) {
     return { valid: true };
   }
@@ -310,7 +294,7 @@ const SEARCH_ENTRIES: SearchEntry[] = THUNDER_FIELDS.flatMap((field) => [
 
 const EXACT_LOOKUP = new Map<string, { fieldKey: ThunderFieldKey; isPrimary: boolean }>();
 for (const entry of SEARCH_ENTRIES) {
-  if (!EXACT_LOOKUP.has(entry.term) || entry.isPrimaryLabel) {
+  if (!EXACT_LOOKUP.has(entry.term) || (entry.isPrimaryLabel && entry.fieldKey !== "creator_name")) {
     EXACT_LOOKUP.set(entry.term, { fieldKey: entry.fieldKey, isPrimary: entry.isPrimaryLabel });
   }
 }
@@ -335,6 +319,8 @@ export function suggestColumnMappings(
   customSynonyms?: Record<string, ColumnMappingTarget>,
   conflictingHeaders?: Set<string>,
 ): ColumnMappingSuggestion[] {
+  if (!Array.isArray(headers) || headers.length === 0) return [];
+  const safeRows = Array.isArray(rows) ? rows : [];
   const customLookup = new Map<string, ColumnMappingTarget>();
   if (customSynonyms) {
     for (const [k, v] of Object.entries(customSynonyms)) {
@@ -342,13 +328,16 @@ export function suggestColumnMappings(
     }
   }
 
-  // First pass: score every header independently
-  const candidates: ColumnMappingSuggestion[] = headers.map((sourceColumn) => {
+  // First pass: score every header independently (never throw on unknown/misspelled headers)
+  const candidates: ColumnMappingSuggestion[] = headers.map((rawHeader) => {
+    const sourceColumn = typeof rawHeader === "string" ? rawHeader : String(rawHeader ?? "");
     const norm = normalizeHeader(sourceColumn);
-    const sampleValues = rows
-      .map((r) => (r[sourceColumn] ?? "").trim())
+    const sampleValues = safeRows
+      .map((r) => (r && typeof r[sourceColumn] === "string" ? r[sourceColumn].trim() : ""))
       .filter(Boolean)
       .slice(0, 3);
+
+    try {
 
     if (!norm) {
       return {
@@ -379,6 +368,19 @@ export function suggestColumnMappings(
 
     const finRule = CAMPAIGN_FINANCIAL_HEADER_RULES.find((r) => r.pattern.test(norm));
     if (finRule) {
+      const sampleCheck = validateSampleValuesForField(finRule.target, sampleValues);
+      if (!sampleCheck.valid) {
+        return {
+          sourceColumn,
+          normalizedHeader: norm,
+          sampleValues,
+          targetField: null,
+          confidence: 0.45,
+          matchKind: "unmapped" as MappingMatchKind,
+          needsReview: true,
+          reason: `${sampleCheck.reason} — review mapping manually`,
+        };
+      }
       return {
         sourceColumn,
         normalizedHeader: norm,
@@ -432,7 +434,7 @@ export function suggestColumnMappings(
     }
 
     const customMatch = customLookup.get(norm);
-    if (customMatch) {
+    if (customMatch && !(isCustomFieldTarget(customMatch) && EXACT_LOOKUP.has(norm))) {
       const sampleCheck = validateSampleValuesForField(customMatch, sampleValues);
       if (!sampleCheck.valid) {
         return {
@@ -551,6 +553,19 @@ export function suggestColumnMappings(
       needsReview: false,
       reason: "No automatic match found",
     };
+    } catch (err) {
+      console.warn("[import-mapper] Column suggestion fallback for header:", sourceColumn, err);
+      return {
+        sourceColumn,
+        normalizedHeader: norm,
+        sampleValues,
+        targetField: null,
+        confidence: 0,
+        matchKind: "unmapped" as MappingMatchKind,
+        needsReview: true,
+        reason: "Unresolved column — select destination manually or ignore",
+      };
+    }
   });
 
   // Second pass: prevent multiple columns from auto-claiming the same destination field.
@@ -562,14 +577,37 @@ export function suggestColumnMappings(
     if (!prev) {
       claimed.set(target, { idx: i, confidence: candidates[i].confidence });
     } else if (candidates[i].confidence > prev.confidence) {
-      // Demote previous weaker claim
-      candidates[prev.idx] = {
-        ...candidates[prev.idx],
-        targetField: null,
-        needsReview: true,
-        reason: `Conflict with "${candidates[i].sourceColumn}" — review manually`,
-      };
+      // If a secondary "Creator Name" column loses "name" to "Influencer Name", map it to optional creator_name.
+      if (target === "name" && candidates[prev.idx].normalizedHeader === "creator name" && !claimed.has("creator_name")) {
+        candidates[prev.idx] = {
+          ...candidates[prev.idx],
+          targetField: "creator_name",
+          confidence: 1,
+          matchKind: "exact",
+          needsReview: false,
+          reason: "Mapped to optional Creator Name (Influencer Name already mapped)",
+        };
+        claimed.set("creator_name", { idx: prev.idx, confidence: 1 });
+      } else {
+        // Demote previous weaker claim
+        candidates[prev.idx] = {
+          ...candidates[prev.idx],
+          targetField: null,
+          needsReview: true,
+          reason: `Conflict with "${candidates[i].sourceColumn}" — review manually`,
+        };
+      }
       claimed.set(target, { idx: i, confidence: candidates[i].confidence });
+    } else if (target === "name" && candidates[i].normalizedHeader === "creator name" && !claimed.has("creator_name")) {
+      candidates[i] = {
+        ...candidates[i],
+        targetField: "creator_name",
+        confidence: 1,
+        matchKind: "exact",
+        needsReview: false,
+        reason: "Mapped to optional Creator Name (Influencer Name already mapped)",
+      };
+      claimed.set("creator_name", { idx: i, confidence: 1 });
     } else {
       candidates[i] = {
         ...candidates[i],
@@ -578,6 +616,24 @@ export function suggestColumnMappings(
         reason: `Duplicate mapping candidate with "${candidates[prev.idx].sourceColumn}"`,
       };
     }
+  }
+
+  const duplicatePairs = detectDuplicateColumns(headers, safeRows);
+  for (const pair of duplicatePairs) {
+    const primaryCandidate = candidates.find((c) => c.sourceColumn === pair.primaryColumn);
+    const dupIdx = candidates.findIndex((c) => c.sourceColumn === pair.duplicateColumn);
+    if (dupIdx === -1) continue;
+    const dupCandidate = candidates[dupIdx];
+    const sameTarget =
+      Boolean(primaryCandidate?.targetField) && dupCandidate.targetField === primaryCandidate?.targetField;
+    candidates[dupIdx] = {
+      ...dupCandidate,
+      targetField: sameTarget ? null : dupCandidate.targetField,
+      needsReview: true,
+      isDuplicateColumn: true,
+      duplicateOfColumn: pair.primaryColumn,
+      reason: pair.reason,
+    };
   }
 
   return candidates;

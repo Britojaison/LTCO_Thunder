@@ -6,6 +6,7 @@
 
 export type ThunderFieldKey =
   | "name"
+  | "creator_name"
   | "handle"
   | "instagram_profile_url"
   | "sample_posts"
@@ -82,6 +83,14 @@ export const THUNDER_FIELDS: ThunderFieldDef[] = [
       "name", "full name", "creator name", "influencer name", "influencer", "creator",
       "artist name", "talent name", "display name", "profile name",
     ],
+  },
+  {
+    key: "creator_name",
+    label: "Creator Name",
+    dbColumn: "custom_fields",
+    group: "Identity & Social",
+    description: "Optional separate creator name stored alongside Influencer Name",
+    synonyms: ["creator_name", "creator display name", "creator alias"],
   },
   {
     key: "handle",

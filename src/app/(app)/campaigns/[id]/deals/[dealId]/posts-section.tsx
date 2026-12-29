@@ -1,7 +1,7 @@
 import { Card } from "@/components/ui";
 import type { Post, Snapshot } from "@/lib/services/posts";
 import { latestSnapshot } from "@/lib/services/posts";
-import { METRIC_KEYS, METRIC_LABELS, derive, sumMetrics } from "@/lib/services/metrics";
+import { METRIC_KEYS, METRIC_LABELS, derive, getMetricDisplayAvailability, sumMetrics } from "@/lib/services/metrics";
 import { cap, compact, dateIN } from "@/lib/format";
 import { AddPostForm } from "./add-post-form";
 import { RefreshPostsButton } from "@/components/instagram";
@@ -66,21 +66,37 @@ export function PostsSection({ dealId, posts, clientPrice, payout, shotUrls, cre
                   </div>
                 </div>
               )}
-              {postLatest && (
+              {postLatest ? (
                 <dl className="mt-3 grid grid-cols-3 gap-2 rounded-lg bg-[#F8F9FB] p-2.5 text-xs sm:grid-cols-4 lg:grid-cols-8">
-                  {METRIC_KEYS.map((k) => (
-                    <div key={k}>
-                      <dt className="text-[11px] text-[#64748B]">{METRIC_LABELS[k]}</dt>
-                      <dd className="font-semibold tabular-nums text-[#18181B]">{n(postLatest[k])}</dd>
-                    </div>
-                  ))}
-                  <div>
+                  {METRIC_KEYS.map((k) => {
+                    const avail = getMetricDisplayAvailability(k, postLatest, { hasSnapshot: true });
+                    return (
+                      <div key={k} title={avail.label}>
+                        <dt className="text-[11px] text-[#64748B]">{METRIC_LABELS[k]}</dt>
+                        <dd className="font-semibold tabular-nums text-[#18181B]">
+                          {avail.state === "hidden" ? "Hidden" : n(postLatest[k])}
+                        </dd>
+                      </div>
+                    );
+                  })}
+                  <div title={postDerived?.isPartialEr ? "Partial: calculated without missing/hidden likes" : undefined}>
                     <dt className="text-[11px] text-[#64748B]">Engagement rate</dt>
                     <dd className="font-semibold tabular-nums text-[#18181B]">
-                      {postDerived?.engagementRate !== null && postDerived?.engagementRate !== undefined ? `${postDerived.engagementRate}%` : "–"}
+                      {postDerived?.engagementRate !== null && postDerived?.engagementRate !== undefined ? (
+                        <>
+                          {postDerived.engagementRate}%
+                          {postDerived.isPartialEr && <span className="ml-0.5 text-[10px] text-amber-700">*</span>}
+                        </>
+                      ) : (
+                        "–"
+                      )}
                     </dd>
                   </div>
                 </dl>
+              ) : (
+                <p className="mt-2 inline-flex items-center rounded-full border border-[#E4E4E7] bg-[#F8F9FB] px-2.5 py-0.5 text-[11px] font-medium text-[#64748B]">
+                  Sync pending
+                </p>
               )}
               {shots.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-2">

@@ -3,7 +3,7 @@ import { instagramImageUrl, instagramPostLink, uniqueMedia } from "@/lib/reel-li
 import type { Db } from "@/lib/supabase/server";
 import { ServiceError, fromDb, isMissingColumn } from "./errors";
 import { normalizeHandle } from "./influencers";
-import { METRIC_KEYS } from "./metrics";
+import { METRIC_KEYS, type MetricKey } from "./metrics";
 import { BUCKET } from "./storage";
 
 /**
@@ -571,9 +571,94 @@ export async function discoverReelThumbnail(handle: string, code: string) {
 }
 const MAX_PAGES = 6; // 6 × 50 = the influencer's latest 300 posts
 
+export type IncomingReelApiMetrics = {
+  likes: number | null;
+  comments: number | null;
+  views: number | null;
+  reposts: number | null;
+  likesExplicitlyOmitted?: boolean;
+};
+
+export type MetricAvailabilityState =
+  | "available"
+  | "last_known"
+  | "hidden"
+  | "unavailable"
+  | "sync_pending";
+
+export interface MergedReelMetricsResult {
+  metrics: Record<MetricKey, number | null>;
+  staleKeys: MetricKey[];
+  hiddenKeys: MetricKey[];
+  source: "api";
+  lastSuccessfulUpdate: string;
+}
+
+/**
+ * Shared metric merging helper used by both refreshPostsFromInstagram and refreshSelectedReelsFromInstagram.
+ * Preserves genuine zero values (0 !== null), preserves previously available or manual values when
+ * the latest API response omits a field (marking preserved older API fields as stale), and never fabricates values.
+ */
+export function mergeReelMetrics(
+  incoming: IncomingReelApiMetrics,
+  previous: Partial<Record<MetricKey, number | null>> | null | undefined,
+  nowIso: string,
+): MergedReelMetricsResult {
+  const prev = previous ?? {};
+  const metrics = {} as Record<MetricKey, number | null>;
+  const staleKeys: MetricKey[] = [];
+  const hiddenKeys: MetricKey[] = [];
+
+  const apiValues: Partial<Record<MetricKey, number | null>> = {
+    likes: incoming.likes,
+    comments: incoming.comments,
+    views: incoming.views,
+    reposts: incoming.reposts,
+  };
+
+  for (const key of METRIC_KEYS) {
+    if (key in apiValues) {
+      const apiVal = apiValues[key];
+      if (typeof apiVal === "number" && Number.isFinite(apiVal)) {
+        metrics[key] = apiVal;
+      } else if (typeof prev[key] === "number" && Number.isFinite(prev[key])) {
+        metrics[key] = prev[key] as number;
+        staleKeys.push(key);
+      } else {
+        metrics[key] = null;
+        if (key === "likes" && incoming.likesExplicitlyOmitted) {
+          hiddenKeys.push("likes");
+        }
+      }
+    } else {
+      // Owner-only / manual metrics (shares, saves, reach, profile_visits, link_clicks)
+      metrics[key] = typeof prev[key] === "number" && Number.isFinite(prev[key]) ? (prev[key] as number) : null;
+    }
+  }
+
+  return {
+    metrics,
+    staleKeys,
+    hiddenKeys,
+    source: "api",
+    lastSuccessfulUpdate: nowIso,
+  };
+}
+
 /** Finds the given posts in a creator's feed and returns likes, comments, views, reposts, timestamp and thumbnail URL by shortcode. */
 async function findMedia(handle: string, codes: Set<string>, oldest: number) {
-  const found = new Map<string, { likes: number | null; comments: number | null; views: number | null; reposts: number | null; publishedAt: string | null; thumbnailUrl: string | null }>();
+  const found = new Map<
+    string,
+    {
+      likes: number | null;
+      comments: number | null;
+      views: number | null;
+      reposts: number | null;
+      likesExplicitlyOmitted: boolean;
+      publishedAt: string | null;
+      thumbnailUrl: string | null;
+    }
+  >();
   let after: string | undefined;
   for (let page = 0; page < MAX_PAGES && found.size < codes.size; page++) {
     const edge = after ? `media.after(${after}).limit(50){${MEDIA}}` : `media.limit(50){${MEDIA}}`;
@@ -582,11 +667,13 @@ async function findMedia(handle: string, codes: Set<string>, oldest: number) {
     for (const m of items) {
       const c = m.permalink ? shortcode(m.permalink) : null;
       if (c && codes.has(c)) {
+        const hasLikeCount = Object.prototype.hasOwnProperty.call(m, "like_count");
         found.set(c, {
-          likes: m.like_count ?? null,
-          comments: m.comments_count ?? null,
-          views: m.view_count ?? null,
-          reposts: m.reposts_count ?? null,
+          likes: typeof m.like_count === "number" ? m.like_count : null,
+          comments: typeof m.comments_count === "number" ? m.comments_count : null,
+          views: typeof m.view_count === "number" ? m.view_count : null,
+          reposts: typeof m.reposts_count === "number" ? m.reposts_count : null,
+          likesExplicitlyOmitted: !hasLikeCount,
           publishedAt: m.timestamp ?? null,
           thumbnailUrl: instagramImageUrl(m.thumbnail_url) ?? instagramImageUrl(m.media_url) ?? null,
         });
@@ -666,12 +753,16 @@ export async function refreshPostsFromInstagram(db: Db, workspaceId: string, use
       if (!p.thumbnail_path && m.thumbnailUrl) {
         pendingThumbs.push({ postId: p.id, thumbnailUrl: m.thumbnailUrl });
       }
-      const prev = latestOf.get(p.id) ?? {};
-      const carried = Object.fromEntries(METRIC_KEYS.map((k) => [k, prev[k] ?? null]));
+      const merged = mergeReelMetrics(m, latestOf.get(p.id), now);
       rows.push({
-        ...carried, likes: m.likes, comments: m.comments, ...(m.views !== null ? { views: m.views } : {}), ...(m.reposts !== null ? { reposts: m.reposts } : {}),
-        workspace_id: workspaceId, post_id: p.id, snapshot_point: "adhoc", captured_at: now,
-        screenshot_paths: [], source: "api", created_by: userId,
+        ...merged.metrics,
+        workspace_id: workspaceId,
+        post_id: p.id,
+        snapshot_point: "adhoc",
+        captured_at: merged.lastSuccessfulUpdate,
+        screenshot_paths: [],
+        source: merged.source,
+        created_by: userId,
       });
     }
   }
@@ -850,20 +941,15 @@ export async function refreshSelectedReelsFromInstagram(
       if (!p.thumbnail_path && m.thumbnailUrl) {
         pendingThumbs.push({ postId: p.id, thumbnailUrl: m.thumbnailUrl });
       }
-      const prev = latestOf.get(p.id) ?? {};
-      const carried = Object.fromEntries(METRIC_KEYS.map((k) => [k, prev[k] ?? null]));
+      const merged = mergeReelMetrics(m, latestOf.get(p.id), now);
       rows.push({
-        ...carried,
-        likes: m.likes ?? prev.likes ?? null,
-        comments: m.comments ?? prev.comments ?? null,
-        views: m.views ?? prev.views ?? null,
-        reposts: m.reposts ?? prev.reposts ?? null,
+        ...merged.metrics,
         workspace_id: workspaceId,
         post_id: p.id,
         snapshot_point: "adhoc",
-        captured_at: now,
+        captured_at: merged.lastSuccessfulUpdate,
         screenshot_paths: [],
-        source: "api",
+        source: merged.source,
         created_by: userId,
       });
     }

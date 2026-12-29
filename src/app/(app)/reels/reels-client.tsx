@@ -1072,17 +1072,32 @@ export function ReelCard({
 
         {/* 3-Column Metrics */}
         <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-[#EDF3F9] pt-2.5 text-left">
-          <div>
+          <div title={reel.hasSnapshot === false ? "Sync pending" : reel.views === null ? "Unavailable" : "Available"}>
             <dt className="text-[10px] font-medium uppercase tracking-wide text-[#526174]">Views</dt>
             <dd className="mt-0.5 text-xs font-bold tabular-nums text-[#1C2430]">{compact(reel.views)}</dd>
           </div>
-          <div>
+          <div
+            title={
+              reel.hasSnapshot === false
+                ? "Sync pending"
+                : reel.likes === null && reel.views !== null
+                  ? "Hidden on Instagram"
+                  : reel.likes === null
+                    ? "Unavailable"
+                    : "Available"
+            }
+          >
             <dt className="text-[10px] font-medium uppercase tracking-wide text-[#526174]">Likes</dt>
-            <dd className="mt-0.5 text-xs font-bold tabular-nums text-[#1C2430]">{compact(reel.likes)}</dd>
+            <dd className="mt-0.5 text-xs font-bold tabular-nums text-[#1C2430]">
+              {reel.likes === null && reel.hasSnapshot !== false && reel.views !== null ? "Hidden" : compact(reel.likes)}
+            </dd>
           </div>
-          <div>
+          <div title={reel.isPartialEr ? "Partial: calculated without hidden/unavailable likes" : undefined}>
             <dt className="text-[10px] font-medium uppercase tracking-wide text-[#526174]">ER</dt>
-            <dd className="mt-0.5 text-xs font-bold tabular-nums text-[#1C2430]">{pct(reel.engagementRate)}</dd>
+            <dd className="mt-0.5 text-xs font-bold tabular-nums text-[#1C2430]">
+              {pct(reel.engagementRate)}
+              {reel.isPartialEr && <span className="ml-0.5 text-[10px] text-amber-700">*</span>}
+            </dd>
           </div>
         </dl>
 

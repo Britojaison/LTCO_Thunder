@@ -215,22 +215,27 @@ export async function prepareImportPreview(
   if (!hasInstagramLink) {
     return analyzeImportDataset(input.rows, input.mapping, existing, input.options);
   }
-  const { enrichRowsWithReelCreators } = await import("./reel-discovery-import");
-  const { enrichedRows, enrichedMapping, unresolvedReelRows } = await enrichRowsWithReelCreators(
-    input.rows,
-    input.mapping,
-    existing,
-  );
-  const result = analyzeImportDataset(enrichedRows, enrichedMapping, existing, input.options);
-  if (unresolvedReelRows.length > 0) {
-    const unresolvedSet = new Set(unresolvedReelRows);
-    for (const row of result.rows) {
-      if (unresolvedSet.has(row.rowNumber) && !row.normalized.handle) {
-        row.warnings.push("Creator could not be identified automatically from this Reel link. Enter or select an Instagram username.");
+  try {
+    const { enrichRowsWithReelCreators } = await import("./reel-discovery-import");
+    const { enrichedRows, enrichedMapping, unresolvedReelRows } = await enrichRowsWithReelCreators(
+      input.rows,
+      input.mapping,
+      existing,
+    );
+    const result = analyzeImportDataset(enrichedRows, enrichedMapping, existing, input.options);
+    if (unresolvedReelRows.length > 0) {
+      const unresolvedSet = new Set(unresolvedReelRows);
+      for (const row of result.rows) {
+        if (unresolvedSet.has(row.rowNumber) && !row.normalized.handle) {
+          row.warnings.push("Creator could not be identified automatically from this Reel link. Enter or select an Instagram username.");
+        }
       }
     }
+    return result;
+  } catch (err) {
+    console.warn("[import-preview] Reel enrichment fallback to deterministic analysis:", err);
+    return analyzeImportDataset(input.rows, input.mapping, existing, input.options);
   }
-  return result;
 }
 
 // ── Mapping Templates ────────────────────────────────────────
@@ -351,6 +356,8 @@ export interface ExecuteImportInput {
   rowOverrides?: Record<number, Record<string, string>>;
   /** Existing influencer ID, or an empty string when the row is explicitly a different person. */
   confirmedDuplicateMatches?: Record<number, string>;
+  /** Row numbers where the user explicitly accepted a financial mismatch ("Continue with Existing Data"). */
+  acknowledgedFinancialMismatchRows?: number[];
 }
 
 export interface ImportExecutionResult {
@@ -422,6 +429,7 @@ export async function executeImportJob(
 
   const startedAt = Date.now();
   const excludedSet = new Set(input.excludedRowNumbers ?? []);
+  const acknowledgedMismatchSet = new Set(input.acknowledgedFinancialMismatchRows ?? []);
   const effectiveRows = input.rows.map((row, idx) => {
     const rowNumber = idx + 1;
     const override = input.rowOverrides?.[rowNumber];
@@ -587,6 +595,25 @@ export async function executeImportJob(
 
     const row: AnalyzedImportRow = analysis.rows[i];
     processed++;
+
+    if (
+      acknowledgedMismatchSet.has(row.rowNumber) &&
+      row.financial?.inconsistent &&
+      row.errors.length === 0 &&
+      !row.excluded
+    ) {
+      row.normalized.custom_fields = {
+        ...row.normalized.custom_fields,
+        acknowledged_financial_mismatch: true,
+        original_profit: row.financial.originalProfit ?? row.financial.profit,
+        expected_profit: row.financial.expectedProfit ?? null,
+        profit_difference: row.financial.profitDifference ?? null,
+      };
+      row.warnings = [
+        ...row.warnings,
+        `Financial mismatch acknowledged (Warning Accepted): Original Profit ${row.financial.originalProfit ?? row.financial.profit}, Expected ${row.financial.expectedProfit}. Original values preserved.`,
+      ];
+    }
 
     if (row.excluded) {
       skipped++;

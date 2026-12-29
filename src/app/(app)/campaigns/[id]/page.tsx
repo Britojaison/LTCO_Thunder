@@ -129,6 +129,9 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
               <Link href={`/campaigns/${id}/add`} className={`${btnPrimary} h-9 px-4 text-xs sm:text-sm`}>
                 Add influencer
               </Link>
+              <Link href={`/import?campaignId=${id}`} className={`${btnSecondary} h-9 px-4 text-xs sm:text-sm`}>
+                Import
+              </Link>
               <Link href={`/campaigns/${id}/report`} className={`${btnSecondary} h-9 px-4 text-xs sm:text-sm`}>
                 Client report
               </Link>

@@ -3,7 +3,8 @@ import { classifyAndRankReels, type ReelItem } from "@/lib/reels-ranking";
 
 vi.mock("server-only", () => ({}));
 
-import { refreshSelectedReelsFromInstagram } from "@/lib/services/instagram";
+import { refreshSelectedReelsFromInstagram, mergeReelMetrics } from "@/lib/services/instagram";
+import { derive, engagementDetails, getMetricDisplayAvailability } from "@/lib/services/metrics";
 
 function makeMockDb(opts: {
   posts: Array<{
@@ -336,5 +337,118 @@ describe("refreshSelectedReelsFromInstagram", () => {
     const ranked = classifyAndRankReels(reels).ranked;
     expect(ranked[0].id).toBe("post-3");
     expect(ranked[0].quadrant).toBe("viral_winners");
+  });
+
+  it("merges complete, hidden-likes, genuine-zero, and manual metrics consistently", () => {
+    const now = "2026-12-28T14:00:00.000Z";
+
+    // Hidden likes: API returns views/comments/reposts, omits like_count; manual shares/saves/reach preserved
+    const hiddenRes = mergeReelMetrics(
+      { likes: null, comments: 9, views: 72659, reposts: 13, likesExplicitlyOmitted: true },
+      { shares: 4, saves: 12, reach: 50000 },
+      now,
+    );
+    expect(hiddenRes.metrics).toMatchObject({
+      views: 72659,
+      likes: null,
+      comments: 9,
+      reposts: 13,
+      shares: 4,
+      saves: 12,
+      reach: 50000,
+    });
+    expect(hiddenRes.hiddenKeys).toEqual(["likes"]);
+    expect(hiddenRes.staleKeys).toEqual([]);
+
+    // Genuine zeros are preserved, and omitted previously-known API values are marked stale
+    const zeroAndStaleRes = mergeReelMetrics(
+      { likes: 0, comments: null, views: 7536, reposts: 0 },
+      { likes: 10, comments: 9, views: 7000, reposts: 2 },
+      now,
+    );
+    expect(zeroAndStaleRes.metrics.likes).toBe(0);
+    expect(zeroAndStaleRes.metrics.reposts).toBe(0);
+    expect(zeroAndStaleRes.metrics.comments).toBe(9);
+    expect(zeroAndStaleRes.staleKeys).toEqual(["comments"]);
+  });
+
+  it("distinguishes missing metrics from zero in engagement, partial ER/CPE, availability states, and ranking", () => {
+    const hiddenLikesMetrics = { views: 72659, likes: null, comments: 9, reposts: 13, shares: null, saves: null, reach: null };
+    const eng = engagementDetails(hiddenLikesMetrics);
+    expect(eng.total).toBe(22);
+    expect(eng.isPartial).toBe(true);
+    expect(eng.missingCoreKeys).toEqual(["likes"]);
+
+    const derivedPartial = derive(hiddenLikesMetrics, 5000);
+    expect(derivedPartial.isPartialEngagement).toBe(true);
+    expect(derivedPartial.isPartialEr).toBe(true);
+    expect(derivedPartial.isPartialCpe).toBe(true);
+
+    // Genuine zero likes is NOT partial
+    const zeroLikesDerived = derive({ views: 7536, likes: 0, comments: 9, reposts: 0 }, 5000);
+    expect(zeroLikesDerived.isPartialEngagement).toBe(false);
+    expect(zeroLikesDerived.isPartialEr).toBe(false);
+    expect(zeroLikesDerived.isPartialCpe).toBe(false);
+
+    // Availability states
+    expect(getMetricDisplayAvailability("likes", hiddenLikesMetrics, { hasSnapshot: true }).state).toBe("hidden");
+    expect(getMetricDisplayAvailability("shares", hiddenLikesMetrics, { hasSnapshot: true }).state).toBe("unavailable");
+    expect(getMetricDisplayAvailability("views", hiddenLikesMetrics, { hasSnapshot: true }).state).toBe("available");
+    expect(getMetricDisplayAvailability("views", hiddenLikesMetrics, { hasSnapshot: true, staleKeys: ["views"] }).state).toBe("last_known");
+    expect(getMetricDisplayAvailability("views", null, { hasSnapshot: false }).state).toBe("sync_pending");
+
+    // Ranking should not misclassify hidden-likes reel as reach_traps ("Views Only / low likes")
+    const rankedHidden = classifyAndRankReels([
+      {
+        id: "hidden-1",
+        url: "https://www.instagram.com/reel/H1/",
+        caption: null,
+        postedAt: null,
+        thumbnailUrl: null,
+        brandId: "b1",
+        brandName: "Brand",
+        campaignId: "c1",
+        campaignName: "Camp",
+        influencerId: "i1",
+        influencerName: "Savoury Desserts",
+        handle: "savourydesserts",
+        views: 72659,
+        likes: null,
+        comments: 9,
+        shares: null,
+        saves: null,
+        reach: null,
+        engagementRate: derivedPartial.engagementRate,
+        hasSnapshot: true,
+        isPartialEr: derivedPartial.isPartialEr,
+      },
+      {
+        id: "visible-2",
+        url: "https://www.instagram.com/reel/V2/",
+        caption: null,
+        postedAt: null,
+        thumbnailUrl: null,
+        brandId: "b1",
+        brandName: "Brand",
+        campaignId: "c1",
+        campaignName: "Camp",
+        influencerId: "i2",
+        influencerName: "Foodie Gujarati",
+        handle: "foodie_gujarati11",
+        views: 7536,
+        likes: 63,
+        comments: 9,
+        shares: null,
+        saves: null,
+        reach: null,
+        engagementRate: 0.96,
+        hasSnapshot: true,
+        isPartialEr: false,
+      },
+    ]).ranked;
+
+    const hiddenItem = rankedHidden.find((r) => r.id === "hidden-1");
+    expect(hiddenItem?.quadrant).toBe("steady_baseline");
+    expect(hiddenItem?.isPartialMetrics).toBe(true);
   });
 });

@@ -17,6 +17,7 @@ import {
   type MappingConflict,
 } from "@/lib/import/mapper";
 import { extractInstagramMediaUrl } from "@/lib/import/cleaner";
+import { autoCorrectRowData } from "@/lib/import/cell-validator";
 import { buildCsvDocument } from "@/lib/import/parser";
 import { parseBulkSocialUrls } from "@/lib/import/url-importer";
 import { cap, compact } from "@/lib/format";
@@ -31,6 +32,7 @@ import type {
   ExecuteApiResponse,
   ImportAnalysisSummary,
   ImportJobItem,
+  ImportRowResultItem,
   ImportSourceType,
   MappingTemplateItem,
   ParseApiResponse,
@@ -83,6 +85,8 @@ export function ImportWizard({
   initialTemplates,
   initialJobs,
   brands = [],
+  campaigns = [],
+  preselectedCampaignId,
   members = [],
   currentUserId,
   userRole,
@@ -94,6 +98,7 @@ export function ImportWizard({
   initialJobs: ImportJobItem[];
   brands?: { id: string; name: string }[];
   campaigns?: { id: string; name: string; brandName: string | null; status: string }[];
+  preselectedCampaignId?: string;
   members?: { user_id: string; name: string }[];
   currentUserId: string;
   userRole: string;
@@ -101,6 +106,10 @@ export function ImportWizard({
   maxFileBytes: number;
   maxRows: number;
 }) {
+  const preselectedCampaign = useMemo(
+    () => (preselectedCampaignId ? campaigns.find((c) => c.id === preselectedCampaignId) ?? null : null),
+    [campaigns, preselectedCampaignId],
+  );
   const router = useRouter();
   const prefersReducedMotion = useReducedMotion();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -159,6 +168,8 @@ export function ImportWizard({
   const [campaignPocId, setCampaignPocId] = useState(currentUserId);
   const [campaignObjective, setCampaignObjective] = useState("");
   const [duplicateSkipNotice, setDuplicateSkipNotice] = useState<string | null>(null);
+  const [autoCorrectedRows, setAutoCorrectedRows] = useState<Set<number>>(() => new Set());
+  const [acknowledgedFinancialMismatches, setAcknowledgedFinancialMismatches] = useState<Set<number>>(() => new Set());
   const duplicateNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [protectionToastOpen, setProtectionToastOpen] = useState(false);
   const [protectionToastKey, setProtectionToastKey] = useState(0);
@@ -672,10 +683,69 @@ export function ImportWizard({
     setEditDraft({ ...row.raw });
   }
 
+  function handleAcknowledgeFinancialMismatch(row: AnalyzedImportRow) {
+    if (!row.financial?.inconsistent || row.classification === "invalid" || row.errors.length > 0) return;
+    setAcknowledgedFinancialMismatches((prev) => {
+      const next = new Set(prev);
+      if (next.has(row.rowNumber)) next.delete(row.rowNumber);
+      else next.add(row.rowNumber);
+      return next;
+    });
+    if (row.excluded) {
+      toggleRowExclusion([row.rowNumber], false);
+    }
+  }
+
+  async function handleAutoCorrectRow(row: AnalyzedImportRow) {
+    const res = autoCorrectRowData(row.raw, mapping, {
+      defaultCountry,
+      defaultCurrency: defaultCurrency || null,
+    });
+    if (res.fullyResolved && res.changedColumns.length > 0) {
+      const nextOverrides = { ...rowOverrides, [row.rowNumber]: res.correctedRaw };
+      setRowOverrides(nextOverrides);
+      setAutoCorrectedRows((prev) => new Set(prev).add(row.rowNumber));
+      await runServerValidation(undefined, undefined, nextOverrides);
+      return;
+    }
+    setEditingRow(row);
+    setEditDraft(res.correctedRaw);
+  }
+
+  async function handleRetrySkippedFromHistory(job: ImportJobItem, rows: ImportRowResultItem[]) {
+    const rawRows = rows
+      .map((r) => (r.raw_data && typeof r.raw_data === "object" ? r.raw_data : null))
+      .filter((r): r is Record<string, string> => r !== null && Object.keys(r).length > 0);
+    if (rawRows.length === 0) {
+      setError("Original row data was not stored for this job. Download the CSV report to re-upload.");
+      return;
+    }
+    const headers = [...new Set(rawRows.flatMap((r) => Object.keys(r)))];
+    const csv = buildCsvDocument(
+      headers,
+      rawRows.map((r) => headers.map((h) => r[h] ?? "")),
+    );
+    const file = new File([csv], `${job.file_name || "retry-skipped"}.csv`, { type: "text/csv" });
+    setWorkspaceTab("new");
+    await handleFileParse(file);
+  }
+
   async function saveEditedRow() {
     if (!editingRow) return;
     const nextOverrides = { ...rowOverrides, [editingRow.rowNumber]: editDraft };
     setRowOverrides(nextOverrides);
+    setAutoCorrectedRows((prev) => {
+      if (!prev.has(editingRow.rowNumber)) return prev;
+      const next = new Set(prev);
+      next.delete(editingRow.rowNumber);
+      return next;
+    });
+    setAcknowledgedFinancialMismatches((prev) => {
+      if (!prev.has(editingRow.rowNumber)) return prev;
+      const next = new Set(prev);
+      next.delete(editingRow.rowNumber);
+      return next;
+    });
     setEditingRow(null);
     await runServerValidation(undefined, undefined, nextOverrides);
   }
@@ -701,13 +771,15 @@ export function ImportWizard({
 
   async function handleConfirmImport() {
     if (!parseData) return;
-    if (!campaignName.trim()) {
-      setError("Enter a campaign name before confirming the import.");
-      return;
-    }
-    if (!campaignBrandId) {
-      setError("Select a brand for the new campaign.");
-      return;
+    if (!preselectedCampaign) {
+      if (!campaignName.trim()) {
+        setError("Enter a campaign name before confirming the import.");
+        return;
+      }
+      if (!campaignBrandId) {
+        setError("Select a brand for the new campaign.");
+        return;
+      }
     }
     setError(null);
     setBusy(true);
@@ -732,15 +804,21 @@ export function ImportWizard({
           warningRowNumbers: Object.keys(warningRows).map(Number),
           rowOverrides,
           confirmedDuplicateMatches: confirmedMatches,
-          campaignAssignment: {
-            mode: "new",
-            name: campaignName.trim(),
-            brand_id: campaignBrandId,
-            start_date: campaignStartDate || null,
-            end_date: campaignEndDate || null,
-            poc_id: campaignPocId || currentUserId,
-            objective: campaignObjective.trim() || null,
-          },
+          acknowledgedFinancialMismatchRows: [...acknowledgedFinancialMismatches],
+          campaignAssignment: preselectedCampaign
+            ? {
+                mode: "existing",
+                campaignId: preselectedCampaign.id,
+              }
+            : {
+                mode: "new",
+                name: campaignName.trim(),
+                brand_id: campaignBrandId,
+                start_date: campaignStartDate || null,
+                end_date: campaignEndDate || null,
+                poc_id: campaignPocId || currentUserId,
+                objective: campaignObjective.trim() || null,
+              },
         }),
       });
       const data = await res.json();
@@ -908,7 +986,19 @@ export function ImportWizard({
 
       {/* Page Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-[26px] font-bold tracking-tight text-[#18181B] sm:text-[28px]">Import Influencers</h1>
+        <div>
+          <h1 className="text-[26px] font-bold tracking-tight text-[#18181B] sm:text-[28px]">
+            {preselectedCampaign ? `Import to ${preselectedCampaign.name}` : "Import Influencers"}
+          </h1>
+          {preselectedCampaign && (
+            <p className="mt-1 text-xs text-[#71717A]">
+              Preselected campaign{preselectedCampaign.brandName ? ` · ${preselectedCampaign.brandName}` : ""} ·{" "}
+              <Link href={`/campaigns/${preselectedCampaign.id}`} className="font-medium text-[#FA7929] hover:underline">
+                Back to campaign
+              </Link>
+            </p>
+          )}
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <a
             href="/api/imports/template?format=csv"
@@ -1710,11 +1800,13 @@ export function ImportWizard({
                             )}
                           </div>
                         </td>
-                        <td className="min-w-[260px] max-w-[340px] px-3 py-2.5 align-middle">
+                        <td className="min-w-[280px] max-w-[400px] px-3 py-2.5 align-middle">
                           <RowStatusCell
                             row={row}
                             isWarning={isWarning}
                             confirmedMatch={confirmedMatches[row.rowNumber]}
+                            isAutoCorrected={autoCorrectedRows.has(row.rowNumber)}
+                            isFinancialMismatchAccepted={acknowledgedFinancialMismatches.has(row.rowNumber)}
                           />
                         </td>
                         <td className="px-3 py-3.5 align-middle text-right whitespace-nowrap">
@@ -1750,46 +1842,48 @@ export function ImportWizard({
                                 Warning
                               </button>
                             )}
+                            {(row.classification === "invalid" || row.classification === "requires_review") && !row.excluded && (
+                              <button
+                                type="button"
+                                onClick={() => void handleAutoCorrectRow(row)}
+                                title="Correct data or auto-normalize recoverable values"
+                                className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-2 py-1 text-xs font-medium text-sky-700 transition-colors hover:bg-sky-500/20"
+                              >
+                                Correct Data
+                              </button>
+                            )}
+                            {row.financial?.inconsistent &&
+                              row.classification !== "invalid" &&
+                              row.errors.length === 0 &&
+                              !row.excluded && (
+                                <button
+                                  type="button"
+                                  aria-pressed={acknowledgedFinancialMismatches.has(row.rowNumber)}
+                                  onClick={() => handleAcknowledgeFinancialMismatch(row)}
+                                  title="Acknowledge financial mismatch and keep original spreadsheet values"
+                                  className={`rounded-lg border px-2 py-1 text-xs font-medium transition-colors ${
+                                    acknowledgedFinancialMismatches.has(row.rowNumber)
+                                      ? "border-amber-500/50 bg-amber-500/20 text-amber-900"
+                                      : "border-amber-500/30 bg-amber-500/10 text-[#B45309] hover:bg-amber-500/20"
+                                  }`}
+                                >
+                                  {acknowledgedFinancialMismatches.has(row.rowNumber)
+                                    ? "Warning Accepted"
+                                    : "Continue with Existing Data"}
+                                </button>
+                              )}
                             <button
                               type="button"
                               onClick={() => toggleRowExclusion([row.rowNumber], !row.excluded)}
-                              aria-label={row.excluded ? `Include row ${row.rowNumber}` : `Exclude row ${row.rowNumber}`}
-                              title={row.excluded ? "Include" : "Exclude"}
-                              className={`inline-flex size-8 items-center justify-center rounded-lg border transition-colors ${
+                              aria-label={row.excluded ? `Include row ${row.rowNumber}` : `Skip row ${row.rowNumber} for now`}
+                              title={row.excluded ? "Include" : "Skip for Now"}
+                              className={`inline-flex items-center justify-center rounded-lg border px-2 py-1 text-xs font-medium transition-colors ${
                                 row.excluded
                                   ? "border-emerald-500/30 bg-emerald-500/10 text-[#15803D] hover:bg-emerald-500/20"
                                   : "border-[#E4E4E7] bg-[#F8F9FB] text-[#3F3F46] hover:border-red-500/30 hover:bg-red-500/10 hover:text-[#DC2626]"
                               }`}
                             >
-                              {row.excluded ? (
-                                <svg
-                                  className="h-3.5 w-3.5"
-                                  viewBox="0 0 24 24"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="2"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  aria-hidden="true"
-                                >
-                                  <path d="M5 12h14" />
-                                  <path d="M12 5v14" />
-                                </svg>
-                              ) : (
-                                <svg
-                                  className="h-3.5 w-3.5"
-                                  viewBox="0 0 24 24"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="2"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  aria-hidden="true"
-                                >
-                                  <path d="M18 6 6 18" />
-                                  <path d="m6 6 12 12" />
-                                </svg>
-                              )}
+                              {row.excluded ? "Include" : "Skip for Now"}
                             </button>
                           </div>
                         </td>
@@ -2105,96 +2199,125 @@ export function ImportWizard({
             {/* Balanced Two-Column Layout (65% Left / 35% Right) */}
             <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
               {/* Left Section: Campaign Details (~65% -> 8/12) */}
-              <div className="rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] p-5 sm:p-6 lg:col-span-8">
-                <div className="mb-5">
-                  <h3 className="text-[18px] font-semibold text-[#18181B]">Campaign details</h3>
-                  <p className="mt-0.5 text-xs text-[#71717A]">
-                    Create a campaign to link these influencers and track deliverables.
+              {preselectedCampaign ? (
+                <div className="rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] p-5 sm:p-6 lg:col-span-8">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
+                        Preselected campaign
+                      </span>
+                      <h3 className="mt-2.5 text-[18px] font-semibold text-[#18181B]">
+                        {preselectedCampaign.name}
+                      </h3>
+                      {preselectedCampaign.brandName && (
+                        <p className="mt-0.5 text-xs text-[#71717A]">
+                          Brand: {preselectedCampaign.brandName}
+                        </p>
+                      )}
+                    </div>
+                    <Link
+                      href={`/campaigns/${preselectedCampaign.id}`}
+                      className="rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#F4F4F5]"
+                    >
+                      View campaign
+                    </Link>
+                  </div>
+                  <p className="mt-4 rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-4 py-3 text-xs leading-relaxed text-[#52525B]">
+                    Valid influencers will be linked directly to <strong>{preselectedCampaign.name}</strong> along with any mapped campaign costs, payment status, email status, invoice links, POC, and reel links. Existing deals in this campaign will not be duplicated.
                   </p>
                 </div>
+              ) : (
+                <div className="rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] p-5 sm:p-6 lg:col-span-8">
+                  <div className="mb-5">
+                    <h3 className="text-[18px] font-semibold text-[#18181B]">Campaign details</h3>
+                    <p className="mt-0.5 text-xs text-[#71717A]">
+                      Create a campaign to link these influencers and track deliverables.
+                    </p>
+                  </div>
 
-                <div className="space-y-4">
-                  {/* Campaign name — full width */}
-                  <label className="block">
-                    <span className="text-[13px] font-medium text-[#18181B]">
-                      Campaign name <span className="text-[#FF7A1A]">*</span>
-                    </span>
-                    <input
-                      value={campaignName}
-                      onChange={(e) => setCampaignName(e.target.value)}
-                      placeholder="e.g. December South Creators"
-                      className="mt-1.5 h-11 w-full rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3.5 text-sm text-[#18181B] placeholder:text-[#71717A] transition-colors hover:border-zinc-600 focus:border-[#FF7A1A] focus:outline-none"
-                    />
-                  </label>
-
-                  {/* Brand and Point of Contact — two columns */}
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="space-y-4">
+                    {/* Campaign name — full width */}
                     <label className="block">
                       <span className="text-[13px] font-medium text-[#18181B]">
-                        Brand <span className="text-[#FF7A1A]">*</span>
+                        Campaign name <span className="text-[#FF7A1A]">*</span>
                       </span>
-                      <select
-                        value={campaignBrandId}
-                        onChange={(e) => setCampaignBrandId(e.target.value)}
-                        className="mt-1.5 h-11 w-full rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3 text-sm text-[#18181B] transition-colors hover:border-zinc-600 focus:border-[#FF7A1A] focus:outline-none"
-                      >
-                        <option value="">Choose a brand</option>
-                        {brands.map((b) => (
-                          <option key={b.id} value={b.id}>{b.name}</option>
-                        ))}
-                      </select>
-                    </label>
-
-                    <label className="block">
-                      <span className="text-[13px] font-medium text-[#18181B]">Point of Contact</span>
-                      <select
-                        value={campaignPocId}
-                        onChange={(e) => setCampaignPocId(e.target.value)}
-                        className="mt-1.5 h-11 w-full rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3 text-sm text-[#18181B] transition-colors hover:border-zinc-600 focus:border-[#FF7A1A] focus:outline-none"
-                      >
-                        {members.map((m) => (
-                          <option key={m.user_id} value={m.user_id}>{m.name}</option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-
-                  {/* Start date and End date — two columns */}
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <label className="block">
-                      <span className="text-[13px] font-medium text-[#18181B]">Start date</span>
                       <input
-                        type="date"
-                        value={campaignStartDate}
-                        onChange={(e) => setCampaignStartDate(e.target.value)}
-                        className="mt-1.5 h-11 w-full rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3.5 text-sm text-[#18181B] transition-colors [color-scheme:light] hover:border-zinc-600 focus:border-[#FF7A1A] focus:outline-none"
+                        value={campaignName}
+                        onChange={(e) => setCampaignName(e.target.value)}
+                        placeholder="e.g. December South Creators"
+                        className="mt-1.5 h-11 w-full rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3.5 text-sm text-[#18181B] placeholder:text-[#71717A] transition-colors hover:border-zinc-600 focus:border-[#FF7A1A] focus:outline-none"
                       />
                     </label>
 
+                    {/* Brand and Point of Contact — two columns */}
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="text-[13px] font-medium text-[#18181B]">
+                          Brand <span className="text-[#FF7A1A]">*</span>
+                        </span>
+                        <select
+                          value={campaignBrandId}
+                          onChange={(e) => setCampaignBrandId(e.target.value)}
+                          className="mt-1.5 h-11 w-full rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3 text-sm text-[#18181B] transition-colors hover:border-zinc-600 focus:border-[#FF7A1A] focus:outline-none"
+                        >
+                          <option value="">Choose a brand</option>
+                          {brands.map((b) => (
+                            <option key={b.id} value={b.id}>{b.name}</option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label className="block">
+                        <span className="text-[13px] font-medium text-[#18181B]">Point of Contact</span>
+                        <select
+                          value={campaignPocId}
+                          onChange={(e) => setCampaignPocId(e.target.value)}
+                          className="mt-1.5 h-11 w-full rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3 text-sm text-[#18181B] transition-colors hover:border-zinc-600 focus:border-[#FF7A1A] focus:outline-none"
+                        >
+                          {members.map((m) => (
+                            <option key={m.user_id} value={m.user_id}>{m.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+
+                    {/* Start date and End date — two columns */}
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="text-[13px] font-medium text-[#18181B]">Start date</span>
+                        <input
+                          type="date"
+                          value={campaignStartDate}
+                          onChange={(e) => setCampaignStartDate(e.target.value)}
+                          className="mt-1.5 h-11 w-full rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3.5 text-sm text-[#18181B] transition-colors [color-scheme:light] hover:border-zinc-600 focus:border-[#FF7A1A] focus:outline-none"
+                        />
+                      </label>
+
+                      <label className="block">
+                        <span className="text-[13px] font-medium text-[#18181B]">End date</span>
+                        <input
+                          type="date"
+                          value={campaignEndDate}
+                          onChange={(e) => setCampaignEndDate(e.target.value)}
+                          className="mt-1.5 h-11 w-full rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3.5 text-sm text-[#18181B] transition-colors [color-scheme:light] hover:border-zinc-600 focus:border-[#FF7A1A] focus:outline-none"
+                        />
+                      </label>
+                    </div>
+
+                    {/* Campaign objective — full-width textarea */}
                     <label className="block">
-                      <span className="text-[13px] font-medium text-[#18181B]">End date</span>
-                      <input
-                        type="date"
-                        value={campaignEndDate}
-                        onChange={(e) => setCampaignEndDate(e.target.value)}
-                        className="mt-1.5 h-11 w-full rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3.5 text-sm text-[#18181B] transition-colors [color-scheme:light] hover:border-zinc-600 focus:border-[#FF7A1A] focus:outline-none"
+                      <span className="text-[13px] font-medium text-[#18181B]">Campaign objective</span>
+                      <textarea
+                        rows={3}
+                        value={campaignObjective}
+                        onChange={(e) => setCampaignObjective(e.target.value)}
+                        placeholder="e.g. Regional awareness campaign across South India food & lifestyle creators"
+                        className="mt-1.5 w-full rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3.5 py-2.5 text-sm text-[#18181B] placeholder:text-[#71717A] transition-colors hover:border-zinc-600 focus:border-[#FF7A1A] focus:outline-none"
                       />
                     </label>
                   </div>
-
-                  {/* Campaign objective — full-width textarea */}
-                  <label className="block">
-                    <span className="text-[13px] font-medium text-[#18181B]">Campaign objective</span>
-                    <textarea
-                      rows={3}
-                      value={campaignObjective}
-                      onChange={(e) => setCampaignObjective(e.target.value)}
-                      placeholder="e.g. Regional awareness campaign across South India food & lifestyle creators"
-                      className="mt-1.5 w-full rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3.5 py-2.5 text-sm text-[#18181B] placeholder:text-[#71717A] transition-colors hover:border-zinc-600 focus:border-[#FF7A1A] focus:outline-none"
-                    />
-                  </label>
                 </div>
-              </div>
+              )}
 
               {/* Right Section: Import Summary (~35% -> 4/12) */}
               <div className="space-y-4 rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] p-5 sm:p-6 lg:col-span-4">
@@ -2258,7 +2381,11 @@ export function ImportWizard({
                 {/* Clean metric list */}
                 <dl className="divide-y divide-[#E4E4E7] border-t border-[#E4E4E7] text-xs">
                   <div className="flex items-center justify-between py-2.5">
-                    <dt className="text-[#71717A]">Total selected influencers</dt>
+                    <dt className="text-[#71717A]">Total records</dt>
+                    <dd className="font-semibold tabular-nums text-[#18181B]">{analyzedRows.length}</dd>
+                  </div>
+                  <div className="flex items-center justify-between py-2.5">
+                    <dt className="text-[#71717A]">Valid records</dt>
                     <dd className="font-semibold tabular-nums text-[#18181B]">{totalSelectedCount}</dd>
                   </div>
                   <div className="flex items-center justify-between py-2.5">
@@ -2271,11 +2398,36 @@ export function ImportWizard({
                   </div>
                   {excludedOrInvalidCount > 0 && (
                     <div className="flex items-center justify-between py-2.5">
-                      <dt className="text-[#71717A]">Excluded or invalid rows</dt>
+                      <dt className="text-[#71717A]">Skipped records</dt>
                       <dd className="font-semibold tabular-nums text-[#B45309]">{excludedOrInvalidCount}</dd>
                     </div>
                   )}
+                  {acknowledgedFinancialMismatches.size > 0 && (
+                    <div className="flex items-center justify-between py-2.5">
+                      <dt className="text-[#71717A]">Financial mismatches accepted</dt>
+                      <dd className="font-semibold tabular-nums text-amber-800">{acknowledgedFinancialMismatches.size}</dd>
+                    </div>
+                  )}
                 </dl>
+
+                {excludedOrInvalidCount > 0 && (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900">
+                    <div className="mb-1.5 font-semibold">Skipped record reasons</div>
+                    <ul className="max-h-32 space-y-1 overflow-y-auto text-[11px]">
+                      {analyzedRows
+                        .filter((r) => r.excluded || r.classification === "invalid" || r.classification === "duplicate_in_file")
+                        .slice(0, 20)
+                        .map((r) => (
+                          <li key={r.rowNumber}>
+                            <span className="font-semibold">Row #{r.rowNumber}:</span>{" "}
+                            {r.excluded
+                              ? "Excluded by user"
+                              : r.errors[0] ?? r.matchReason ?? "Duplicate in file"}
+                          </li>
+                        ))}
+                    </ul>
+                  </div>
+                )}
 
                 {/* Existing profile preservation note */}
                 <div className="rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] p-3 text-xs leading-relaxed text-[#71717A]">
@@ -2462,6 +2614,7 @@ export function ImportWizard({
             currentUserId={currentUserId}
             userRole={userRole}
             onRefresh={refreshJobs}
+            onRetrySkippedRows={(job, rows) => void handleRetrySkippedFromHistory(job, rows)}
           />
         </div>
       )}

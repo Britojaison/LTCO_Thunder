@@ -128,6 +128,30 @@ export async function addPost(db: Db, workspaceId: string, userId: string, dealI
     await db.from("deals_thunder").update({ posting_date: postedAt.slice(0, 10) })
       .eq("workspace_id", workspaceId).eq("id", dealId).is("posting_date", null);
   }
+
+  // Best-effort initial metric fetch for newly added public Reels with bounded backoff; never blocks post/campaign creation.
+  if (p.data.format !== "story") {
+    try {
+      const { instagramEnabled, refreshSelectedReelsFromInstagram } = await import("./instagram");
+      if (instagramEnabled()) {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const syncRes = await refreshSelectedReelsFromInstagram(db, workspaceId, userId, [postId]);
+            if (syncRes.updated > 0 || syncRes.skipped.length > 0) break;
+            const errMsg = syncRes.failed[0]?.reason ?? "";
+            if (/rate limit|token|permission|not a public|isn't set up/i.test(errMsg)) break;
+          } catch (syncErr) {
+            if (syncErr instanceof ServiceError && syncErr.code === "validation") break;
+          }
+          if (attempt === 0) {
+            await new Promise((resolve) => setTimeout(resolve, 400));
+          }
+        }
+      }
+    } catch {
+      // Never block adding a post or campaign creation on initial metric sync
+    }
+  }
 }
 
 export async function updatePostThumbnail(db: Db, workspaceId: string, postId: string, thumbnail: ThumbnailInput) {

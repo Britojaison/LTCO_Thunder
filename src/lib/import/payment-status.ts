@@ -6,6 +6,7 @@ export interface NormalizedPaymentStatus {
   status: DealPaymentStatus;
   isSupported: boolean;
   isEmpty: boolean;
+  invoiceReceived?: boolean;
   warning?: string;
 }
 
@@ -14,9 +15,9 @@ const EMPTY_RE = /^(?:-|—|–|n\/a|na|null|none)$/i;
 const PAID_RE = /^(?:paid|completed|settled|full(?:y)?\s*paid|payment\s*done|done)$/i;
 const PARTLY_PAID_RE = /^(?:partly[\s_]*paid|partial(?:ly)?\s*paid|partial|part\s*paid|advance\s*paid)$/i;
 const PENDING_RE = /^(?:pending|unpaid|not\s*paid|due|awaiting(?:\s*payment)?|processing|in\s*progress|on\s*hold|hold)$/i;
-const INVOICE_STATUS_RE = /\binvoice\b/i;
+const INVOICE_RECEIVED_RE = /\binvoice\s*received\b/i;
 
-const PAYMENT_STATUS_HEADER_RE = /^(?:payment\s*status|payout\s*status)$/i;
+const PAYMENT_STATUS_HEADER_RE = /^(?:payment\s*status|payout\s*status|invoice\s*payment\s*status|payment\s*invoice\s*status)$/i;
 
 function normalizeHeaderKey(header: string): string {
   return header
@@ -47,7 +48,6 @@ export function extractPaymentStatusRaw(
 }
 
 const INVOICE_LINK_HEADER_RE = /^(?:invoice\s*(?:link|url))$/i;
-const INVOICE_RECEIVED_RE = /\binvoice\s*received\b/i;
 
 export function extractInvoiceLinkRaw(
   raw: Record<string, string>,
@@ -84,13 +84,15 @@ export function isValidInvoiceUrl(raw: string | null | undefined): boolean {
 export interface PaymentInvoiceValidation {
   paymentStatus: NormalizedPaymentStatus;
   invoiceUrl: string | null;
+  errors: string[];
   warnings: string[];
 }
 
 /**
- * Deterministic cross-column validation between Payment Status and Invoice Link:
- * - "Invoice Received": requires a valid http(s) Invoice Link; flags missing or invalid links.
- * - "Pending": empty/placeholder/invalid links are ignored; valid links trigger a status mismatch warning.
+ * Deterministic validation for Payment Status and optional Invoice Link:
+ * - Invoice Link is ALWAYS optional regardless of Payment Status (Pending, Invoice Received, Paid).
+ * - Missing, empty, or placeholder Invoice Links produce NO error and NO warning.
+ * - Valid http(s) Invoice Links are preserved; invalid non-empty links produce a validation error.
  */
 export function validatePaymentAndInvoice(
   raw: Record<string, string>,
@@ -103,33 +105,22 @@ export function validatePaymentAndInvoice(
   const isPlaceholderOrEmpty = !trimmedInvoice || EMPTY_RE.test(trimmedInvoice);
   const hasValidUrl = !isPlaceholderOrEmpty && isValidInvoiceUrl(trimmedInvoice);
 
+  const errors: string[] = [];
   const warnings: string[] = [];
   if (paymentStatus.warning) {
     warnings.push(paymentStatus.warning);
   }
 
-  const isInvoiceReceived = Boolean(rawPay && INVOICE_RECEIVED_RE.test(rawPay));
-  if (isInvoiceReceived) {
-    if (isPlaceholderOrEmpty) {
-      warnings.push(
-        "Payment status says Invoice Received, but the Invoice Link is missing. Add the invoice link before importing.",
-      );
-    } else if (!hasValidUrl) {
-      warnings.push(
-        "Payment status says Invoice Received, but the Invoice Link is not a valid web link (for example, https://...).",
-      );
-    }
-  } else if (paymentStatus.status === "pending" && paymentStatus.isSupported) {
-    if (hasValidUrl) {
-      warnings.push(
-        "An Invoice Link is present while Payment Status is Pending. Confirm whether the status should be updated.",
-      );
-    }
+  if (!isPlaceholderOrEmpty && !hasValidUrl) {
+    errors.push(
+      `Invoice Link "${trimmedInvoice}" is not a valid web link (must start with https:// or http://).`,
+    );
   }
 
   return {
     paymentStatus,
     invoiceUrl: hasValidUrl ? trimmedInvoice : null,
+    errors,
     warnings,
   };
 }
@@ -138,8 +129,9 @@ export function validatePaymentAndInvoice(
  * Normalizes spreadsheet payment status against the DB enum
  * (`pending`, `partly_paid`, `paid`).
  *
- * - Never marks invoice statuses (e.g. "Invoice Received") as "paid".
- * - Flags unsupported values for manual review while defaulting safely to "pending".
+ * - "Invoice Received" is a recognized business status: normalized to "pending" with
+ *   `invoiceReceived: true` and NO review warning, never marked "paid".
+ * - Flags genuinely unsupported values for manual review while defaulting safely to "pending".
  */
 export function normalizePaymentStatus(raw: string | null | undefined): NormalizedPaymentStatus {
   const txt = typeof raw === "string" ? raw.trim() : "";
@@ -147,12 +139,12 @@ export function normalizePaymentStatus(raw: string | null | undefined): Normaliz
     return { status: "pending", isSupported: true, isEmpty: true };
   }
 
-  if (INVOICE_STATUS_RE.test(txt)) {
+  if (INVOICE_RECEIVED_RE.test(txt)) {
     return {
       status: "pending",
-      isSupported: false,
+      isSupported: true,
       isEmpty: false,
-      warning: `Payment status "${txt}" reflects an invoice state, not a completed payment — defaulted to "pending" for manual review.`,
+      invoiceReceived: true,
     };
   }
 

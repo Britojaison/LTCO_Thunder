@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
 import { getCampaign } from "@/lib/services/campaigns";
 import { campaignPerformance } from "@/lib/services/posts";
-import { derive, sumMetrics, type Metrics } from "@/lib/services/metrics";
+import { derive, getMetricDisplayAvailability, sumMetrics, type Metrics } from "@/lib/services/metrics";
 import { ServiceError } from "@/lib/services/errors";
 import { btnPrimary, Card } from "@/components/ui";
 import { RefreshPostsButton } from "@/components/instagram";
@@ -130,10 +130,34 @@ async function Perf({ params, searchParams }: { params: PageProps<"/campaigns/[i
                     <div className="text-xs text-[#64748B]">{[deal.product, price !== null ? inr(price) : "no price"].filter(Boolean).join(" · ")}</div>
                   </td>
                   <td className="p-3 text-right tabular-nums">{posts.length || <span className="text-zinc-500">0</span>}</td>
-                  {cols.map((c) => <td key={c} className="p-3 text-right tabular-nums">{n(m[c])}</td>)}
-                  <td className="p-3 text-right tabular-nums">{d.engagementRate === null ? "–" : `${d.engagementRate}%`}</td>
+                  {cols.map((c) => {
+                    const hasSnap = posts.some((p) => Boolean(p.latest));
+                    const avail = getMetricDisplayAvailability(c, m, { hasSnapshot: hasSnap });
+                    return (
+                      <td key={c} title={avail.label} className="p-3 text-right tabular-nums">
+                        {avail.state === "hidden" ? (
+                          <span className="text-xs text-[#64748B]">Hidden</span>
+                        ) : (
+                          n(m[c])
+                        )}
+                      </td>
+                    );
+                  })}
+                  <td
+                    className="p-3 text-right tabular-nums"
+                    title={d.isPartialEr ? "Partial: calculated without missing/hidden likes" : undefined}
+                  >
+                    {d.engagementRate === null ? "–" : `${d.engagementRate}%`}
+                    {d.isPartialEr && <span className="ml-0.5 text-[10px] text-amber-700">*</span>}
+                  </td>
                   <td className="p-3 text-right tabular-nums">{money2(d.costPerView)}</td>
-                  <td className="p-3 text-right tabular-nums">{money2(d.costPerEngagement)}</td>
+                  <td
+                    className="p-3 text-right tabular-nums"
+                    title={d.isPartialCpe ? "Partial: calculated without missing/hidden likes" : undefined}
+                  >
+                    {money2(d.costPerEngagement)}
+                    {d.isPartialCpe && <span className="ml-0.5 text-[10px] text-amber-700">*</span>}
+                  </td>
                 </tr>
               ))}
             </tbody>

@@ -27,12 +27,15 @@ export type ReelItem = {
   saves: number | null;
   reach: number | null;
   engagementRate: number | null;
+  hasSnapshot?: boolean;
+  isPartialEr?: boolean;
 };
 
 export type RankedReel = ReelItem & {
   rank: number;
   score: number;
   quadrant: ReelQuadrant;
+  isPartialMetrics?: boolean;
 };
 
 export type QuadrantSummary = {
@@ -232,8 +235,9 @@ export function classifyAndRankReels(items: ReelItem[]): {
       score = Math.round(weights.reduce((acc, [val, w]) => acc + val * (w / totalWeight), 0));
     }
 
+    const hasMissingCore = item.views === null || item.likes === null;
     const quadrant =
-      item.views === null && item.likes === null
+      item.views === null || item.likes === null
         ? "steady_baseline"
         : quadrantFromLevels(viewsClassifier.classify(item.views), likesClassifier.classify(item.likes));
 
@@ -242,6 +246,7 @@ export function classifyAndRankReels(items: ReelItem[]): {
       score,
       quadrant,
       rank: 0,
+      isPartialMetrics: hasMissingCore || Boolean(item.isPartialEr),
     };
   });
 

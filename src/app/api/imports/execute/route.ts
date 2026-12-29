@@ -46,6 +46,7 @@ export async function POST(request: NextRequest) {
       warningRowNumbers?: number[];
       rowOverrides?: Record<number, Record<string, string>>;
       confirmedDuplicateMatches?: Record<number, string>;
+      acknowledgedFinancialMismatchRows?: number[];
       campaignAssignment?: {
         mode?: "none" | "new" | "existing";
         campaignId?: string;
@@ -91,6 +92,9 @@ export async function POST(request: NextRequest) {
       warningRowNumbers: Array.isArray(body.warningRowNumbers) ? body.warningRowNumbers : [],
       rowOverrides: body.rowOverrides,
       confirmedDuplicateMatches: body.confirmedDuplicateMatches,
+      acknowledgedFinancialMismatchRows: Array.isArray(body.acknowledgedFinancialMismatchRows)
+        ? body.acknowledgedFinancialMismatchRows
+        : [],
     });
 
     let campaign: { id: string; name: string; mode: "new" | "existing"; linkedCount: number } | null = null;
@@ -202,7 +206,7 @@ export async function POST(request: NextRequest) {
             const emailStatus = raw ? normalizeEmailStatus(extractEmailStatusRaw(raw, body.mapping)).status : "unknown";
             const rawProduct = getMappedRaw(raw, "__deal_product__") ?? extractRawField(raw, /^product$/i);
             const rawPoc = getMappedRaw(raw, "__deal_poc__") ?? extractRawField(raw, /^(?:(?:campaign|agency|account)[_\s]*)?poc(?:[_\s]*name)?$/i);
-            const resolvedOwnerId = rawPoc ? (memberIdByLabel.get(rawPoc.toLowerCase()) ?? user.id) : user.id;
+            const resolvedOwnerId = rawPoc ? (memberIdByLabel.get(rawPoc.toLowerCase()) ?? null) : user.id;
 
             const clientPrice =
               fin && fin.errors.length === 0 && fin.costToClient !== null && fin.costToClient >= 0

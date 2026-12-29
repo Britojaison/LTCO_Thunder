@@ -52,7 +52,10 @@ export interface NormalizedInstagram {
  * or "https://www.instagram.com/creatorname/?igsh=..." into a bare lowercase handle.
  * Rejects post/reel/story URLs when a profile is expected.
  */
-export function normalizeInstagramInput(raw: unknown): NormalizedInstagram {
+export function normalizeInstagramInput(
+  raw: unknown,
+  options?: { requireUrl?: boolean },
+): NormalizedInstagram {
   const txt = cleanUrlText(raw);
   if (!txt) return { handle: null, profileUrl: null };
 
@@ -62,11 +65,11 @@ export function normalizeInstagramInput(raw: unknown): NormalizedInstagram {
     try {
       url = new URL(/^https?:\/\//i.test(txt) ? txt : `https://${txt}`);
     } catch {
-      return { handle: null, profileUrl: null, error: "Invalid Instagram URL format" };
+      return { handle: null, profileUrl: null, error: `Invalid Instagram URL format "${txt}"` };
     }
     const host = url.hostname.toLowerCase().replace(/^www\.|^m\./, "");
     if (host !== "instagram.com" && host !== "instagr.am") {
-      return { handle: null, profileUrl: null, error: "URL is not an Instagram profile link" };
+      return { handle: null, profileUrl: null, error: `URL "${txt}" is not an Instagram profile link` };
     }
     if (IG_NON_PROFILE_PATH.test(url.pathname) || instagramPostLink(url.href)) {
       return { handle: null, profileUrl: null, error: "Post, reel, or story URLs cannot be used as a profile URL" };
@@ -83,6 +86,15 @@ export function normalizeInstagramInput(raw: unknown): NormalizedInstagram {
       handle: candidate,
       profileUrl: `https://www.instagram.com/${candidate}/`,
     };
+  }
+
+  if (options?.requireUrl) {
+    return { handle: null, profileUrl: null, error: `Invalid Instagram profile URL "${txt}"` };
+  }
+
+  // Reject non-Instagram domain strings like "google.com" in handle columns
+  if (/\.(com|in|org|net|io|co|ai|xyz|me|info|biz)$/i.test(txt)) {
+    return { handle: null, profileUrl: null, error: `Invalid Instagram username "${txt}"` };
   }
 
   // Plain handle / @handle
@@ -441,6 +453,75 @@ export function normalizeList(raw: unknown): string[] {
     .map((s) => s.trim().toLowerCase())
     .filter((s) => s && !NULL_SENTINELS.has(s));
   return [...new Set(items)];
+}
+
+const FORMAT_ALIASES: Record<string, string> = {
+  reel: "reel",
+  reels: "reel",
+  "ig reel": "reel",
+  "instagram reel": "reel",
+  story: "story",
+  stories: "story",
+  "ig story": "story",
+  carousel: "carousel",
+  post: "carousel",
+  posts: "carousel",
+  static: "carousel",
+  "static post": "carousel",
+  collab: "collab",
+  collaboration: "collab",
+  collaborations: "collab",
+};
+
+export function normalizeFormats(raw: unknown): { values: string[]; warning?: string } {
+  const items = normalizeList(raw);
+  if (items.length === 0) return { values: [] };
+  const normalized: string[] = [];
+  const unknown: string[] = [];
+  for (const item of items) {
+    const alias = FORMAT_ALIASES[item.toLowerCase()];
+    if (alias) {
+      if (!normalized.includes(alias)) normalized.push(alias);
+    } else {
+      unknown.push(item);
+      if (!normalized.includes(item.toLowerCase())) normalized.push(item.toLowerCase());
+    }
+  }
+  return {
+    values: normalized,
+    warning: unknown.length > 0 ? `Unrecognized format value(s): ${unknown.join(", ")}` : undefined,
+  };
+}
+
+export function validateLocationText(raw: unknown, label: string): { value: string | null; error?: string } {
+  const txt = cleanText(raw);
+  if (!txt) return { value: null };
+  if (/^https?:\/\//i.test(txt) || /[^\s@]+@[^\s@]+\.[^\s@]+/.test(txt)) {
+    return { value: null, error: `${label} "${txt}" cannot be a URL or email address` };
+  }
+  if (/^\d+(?:[.,]\d+)?$/.test(txt)) {
+    return { value: null, error: `${label} "${txt}" cannot be numeric-only` };
+  }
+  return { value: txt };
+}
+
+export function normalizeManagerContact(
+  raw: unknown,
+  defaultCountry: CountryCode = "IN",
+): { value: string | null; error?: string } {
+  const txt = cleanText(raw);
+  if (!txt) return { value: null };
+  if (txt.includes("@")) {
+    const emailRes = normalizeEmail(txt);
+    if (!emailRes.error && emailRes.value) return { value: emailRes.value };
+    return { value: null, error: `Manager contact "${txt}" is not a valid email address` };
+  }
+  const phoneRes = normalizePhone(txt, defaultCountry);
+  if (!phoneRes.error && phoneRes.value) return { value: phoneRes.value };
+  return {
+    value: null,
+    error: `Manager contact "${txt}" must be a valid email address or phone number`,
+  };
 }
 
 export function normalizeBoolean(raw: unknown): { value: boolean | null; error?: string } {

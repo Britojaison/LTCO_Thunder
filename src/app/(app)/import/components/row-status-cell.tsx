@@ -14,6 +14,14 @@ function formatDealAmount(amount: number | null, currency: string | null): strin
 
 type StatusTone = "green" | "amber" | "red" | "gray";
 
+type StructuredIssue = {
+  field: string;
+  value: string;
+  reason: string;
+  instruction: string;
+  tone: "amber" | "red";
+};
+
 type ResolvedRowStatus = {
   tone: StatusTone;
   headline: string;
@@ -21,47 +29,245 @@ type ResolvedRowStatus = {
   outcomeTone: StatusTone;
   duplicateDetail: string | null;
   issues: { tone: "amber" | "red"; text: string; hint?: string }[];
+  structuredIssues: StructuredIssue[];
   matchedName: string | null;
   matchedHandle: string | null;
 };
 
-function toPlainEnglishIssue(rawMsg: string): { text: string; hint?: string } {
+function describeIssue(
+  rawMsg: string,
+  tone: "amber" | "red",
+  column?: string,
+  rawValue?: string,
+): StructuredIssue {
   const friendly = friendlyValidationMessage(rawMsg);
-  const lower = friendly.toLowerCase();
+  const lower = `${rawMsg} ${friendly}`.toLowerCase();
+  const quoted = rawMsg.match(/"([^"]+)"/)?.[1];
+  const value = rawValue !== undefined ? rawValue : (quoted ?? "");
 
-  if (/follower|followers/.test(lower) && /(invalid|number|numeric|parse|format|negative)/.test(lower)) {
-    return { text: "Invalid follower count", hint: "Enter a whole number or shorthand like 50K." };
+  const inferField = (): string => {
+    if (column && column.trim()) return column.trim();
+    if (/follower|followers/.test(lower)) return "Followers";
+    if (/name/.test(lower)) return "Influencer Name";
+    if (/instagram/.test(lower)) return "Instagram Profile";
+    if (/(post|reel|video)/.test(lower)) return "Reel Link";
+    if (/client/.test(lower)) return "Cost to Client";
+    if (/(payout|influencer cost|cost)/.test(lower)) return "Cost to Influencer";
+    if (/profit/.test(lower)) return "Profit";
+    if (/payment/.test(lower)) return "Payment Status";
+    if (/invoice/.test(lower)) return "Invoice Link";
+    if (/email/.test(lower)) return "Email";
+    if (/(phone|whatsapp)/.test(lower)) return "Phone Number";
+    if (/engagement/.test(lower)) return "Engagement Rate";
+    return "Field";
+  };
+
+  const field = inferField();
+
+  if (/follower|followers/.test(lower) && /negative/.test(lower)) {
+    return {
+      field,
+      value,
+      reason: "Follower count cannot be negative.",
+      instruction: "Enter 0 or a positive whole number (e.g. 50000 or 50K).",
+      tone,
+    };
+  }
+  if (/follower|followers/.test(lower) && /(invalid|number|numeric|parse|format)/.test(lower)) {
+    return {
+      field,
+      value,
+      reason: "Value is not a valid follower number.",
+      instruction: "Enter a whole number or shorthand like 50K or 1.5L.",
+      tone,
+    };
   }
   if (/name/.test(lower) && /(missing|required|empty)/.test(lower)) {
-    return { text: "Name is missing", hint: "Add the creator's display name." };
+    return {
+      field,
+      value,
+      reason: "Influencer name is required and cannot be blank.",
+      instruction: "Enter the creator's display name.",
+      tone,
+    };
+  }
+  if (/post, reel, or story urls cannot be used as a profile/.test(lower)) {
+    return {
+      field,
+      value,
+      reason: "This is a post or reel link, not an Instagram profile link.",
+      instruction: "Enter the creator's profile URL (instagram.com/username) or @username.",
+      tone,
+    };
   }
   if (/(social|instagram|handle|profile)/.test(lower) && /(missing|required|no\b)/.test(lower)) {
-    return { text: "Social profile is missing", hint: "Add an Instagram @handle or profile link." };
+    return {
+      field,
+      value,
+      reason: "An Instagram profile link or @username is required.",
+      instruction: "Add the creator's Instagram profile URL or @username.",
+      tone,
+    };
+  }
+  if (/instagram/.test(lower) && /(invalid|not an instagram|unsupported|check)/.test(lower)) {
+    return {
+      field,
+      value,
+      reason: "Not a valid Instagram profile URL or username.",
+      instruction: "Use a profile link like https://instagram.com/username or @username.",
+      tone,
+    };
+  }
+  if (/(post|reel|video)/.test(lower) && /(missing|required|empty)/.test(lower)) {
+    return {
+      field,
+      value,
+      reason: "A Reel or post link is required.",
+      instruction: "Paste a valid Instagram Reel or post URL.",
+      tone,
+    };
   }
   if (/(post|reel|video|url|link)/.test(lower) && /(invalid|unsupported|could not)/.test(lower)) {
-    return { text: "Invalid post link", hint: "Use a valid Instagram Reel or post URL." };
+    return {
+      field,
+      value,
+      reason: "Not a valid Instagram Reel or post link.",
+      instruction: "Paste a valid URL like https://instagram.com/reel/...",
+      tone,
+    };
+  }
+  if (/(price|cost|profit|payout|amount)/.test(lower) && /negative/.test(lower)) {
+    return {
+      field,
+      value,
+      reason: "Amount cannot be negative.",
+      instruction: "Enter 0 or a positive amount.",
+      tone,
+    };
+  }
+  if (/(price|cost|profit|payout|amount)/.test(lower) && /(invalid|number|numeric|currency)/.test(lower)) {
+    return {
+      field,
+      value,
+      reason: "Value is not a valid currency amount.",
+      instruction: "Enter a number like 15000 or 15K, or leave it blank.",
+      tone,
+    };
+  }
+  if (/financial mismatch|inconsistent|does not match/.test(lower)) {
+    return {
+      field: "Financials",
+      value,
+      reason: "Client cost minus influencer cost does not match the entered profit.",
+      instruction: "Update the amounts or click Continue with Existing Data.",
+      tone,
+    };
+  }
+  if (/payment status/.test(lower)) {
+    return {
+      field,
+      value,
+      reason: "Payment status is not recognized.",
+      instruction: "Use Pending, Paid, Invoice Received, or leave it blank.",
+      tone,
+    };
+  }
+  if (/invoice/.test(lower)) {
+    return {
+      field,
+      value,
+      reason: "Not a valid invoice link.",
+      instruction: "Paste a full URL starting with https:// or leave it blank.",
+      tone,
+    };
   }
   if (/email/.test(lower) && /invalid/.test(lower)) {
-    return { text: "Invalid email address", hint: "Check the email format (e.g. name@domain.com)." };
+    return {
+      field,
+      value,
+      reason: "Not a valid email address format.",
+      instruction: "Enter an email like name@domain.com or leave it blank.",
+      tone,
+    };
+  }
+  if (/scientific notation/.test(lower)) {
+    return {
+      field,
+      value,
+      reason: "Phone number was cut off by spreadsheet formatting.",
+      instruction: "Re-enter the full phone number.",
+      tone,
+    };
   }
   if (/(phone|whatsapp)/.test(lower) && /invalid/.test(lower)) {
-    return { text: "Invalid phone number", hint: "Include a valid 7–15 digit phone number." };
+    return {
+      field,
+      value,
+      reason: "Not a valid phone number.",
+      instruction: "Include a 7–15 digit phone number or leave it blank.",
+      tone,
+    };
   }
-  return { text: friendly };
+  if (/engagement/.test(lower)) {
+    return {
+      field,
+      value,
+      reason: "Engagement rate must be between 0% and 100%.",
+      instruction: "Enter a percentage from 0 to 100 or leave it blank.",
+      tone,
+    };
+  }
+
+  return {
+    field,
+    value,
+    reason: friendly,
+    instruction: "Update this value and recheck.",
+    tone,
+  };
 }
 
 function resolveRowStatus(
   row: AnalyzedImportRow,
   isWarning: boolean,
   confirmedMatch?: string,
+  isAutoCorrected?: boolean,
+  isFinancialMismatchAccepted?: boolean,
 ): ResolvedRowStatus {
-  const errorIssues = row.errors.map((e) => ({ tone: "red" as const, ...toPlainEnglishIssue(e) }));
   const rawWarnings = [...row.warnings];
   if (isWarning && row.duplicatePostMatch?.reason) {
     rawWarnings.unshift(row.duplicatePostMatch.reason);
   }
-  const warningIssues = rawWarnings.map((w) => ({ tone: "amber" as const, ...toPlainEnglishIssue(w) }));
-  const issues = [...errorIssues, ...warningIssues];
+
+  const seenIssueKeys = new Set<string>();
+  const structuredIssues: StructuredIssue[] = [];
+  const pushIssue = (issue: StructuredIssue) => {
+    const key = `${issue.field.toLowerCase()}|${issue.value}|${issue.reason.toLowerCase()}`;
+    if (seenIssueKeys.has(key)) return;
+    seenIssueKeys.add(key);
+    structuredIssues.push(issue);
+  };
+
+  if (row.cellIssues && row.cellIssues.length > 0) {
+    for (const ci of row.cellIssues) {
+      pushIssue(describeIssue(ci.reason, ci.severity === "error" ? "red" : "amber", ci.column, ci.value));
+    }
+  } else {
+    for (const e of row.errors) {
+      pushIssue(describeIssue(e, "red"));
+    }
+    for (const w of rawWarnings) {
+      pushIssue(describeIssue(w, "amber"));
+    }
+  }
+
+  const errorIssues = structuredIssues.filter((i) => i.tone === "red");
+  const warningIssues = structuredIssues.filter((i) => i.tone === "amber");
+  const issues = structuredIssues.map((i) => ({
+    tone: i.tone,
+    text: `${i.field}: ${i.reason}`,
+    hint: i.instruction,
+  }));
 
   const duplicateDetail =
     !isWarning && row.matchReason ? friendlyValidationMessage(row.matchReason) : null;
@@ -72,11 +278,12 @@ function resolveRowStatus(
   if (row.excluded) {
     return {
       tone: "gray",
-      headline: "Excluded from import",
-      outcome: "Will skip",
+      headline: "Skipped for Now",
+      outcome: "Skipped for Now",
       outcomeTone: "gray",
       duplicateDetail,
       issues,
+      structuredIssues,
       matchedName,
       matchedHandle,
     };
@@ -85,11 +292,17 @@ function resolveRowStatus(
   if (row.classification === "invalid") {
     return {
       tone: "red",
-      headline: errorIssues[0]?.text ?? "Invalid data",
-      outcome: "Will skip",
+      headline:
+        errorIssues.length > 1
+          ? `${errorIssues.length} fields need correction`
+          : errorIssues.length === 1
+            ? `${errorIssues[0].field} issue`
+            : "Needs correction",
+      outcome: "Needs correction",
       outcomeTone: "red",
       duplicateDetail,
       issues,
+      structuredIssues,
       matchedName,
       matchedHandle,
     };
@@ -103,6 +316,7 @@ function resolveRowStatus(
       outcomeTone: "gray",
       duplicateDetail,
       issues,
+      structuredIssues,
       matchedName,
       matchedHandle,
     };
@@ -116,6 +330,7 @@ function resolveRowStatus(
       outcomeTone: "green",
       duplicateDetail,
       issues,
+      structuredIssues,
       matchedName,
       matchedHandle,
     };
@@ -131,6 +346,21 @@ function resolveRowStatus(
       outcomeTone: confirmedAsNew || confirmedExisting ? "green" : "amber",
       duplicateDetail,
       issues,
+      structuredIssues,
+      matchedName,
+      matchedHandle,
+    };
+  }
+
+  if (isFinancialMismatchAccepted && row.financial?.inconsistent && row.errors.length === 0) {
+    return {
+      tone: "amber",
+      headline: "Warning Accepted",
+      outcome: "Warning Accepted",
+      outcomeTone: "amber",
+      duplicateDetail,
+      issues,
+      structuredIssues,
       matchedName,
       matchedHandle,
     };
@@ -139,11 +369,31 @@ function resolveRowStatus(
   if (row.classification === "requires_review" || isWarning || warningIssues.length > 0) {
     return {
       tone: "amber",
-      headline: warningIssues[0]?.text ?? "Missing information",
-      outcome: row.classification === "new" ? "Will add" : "Will save for review",
+      headline:
+        warningIssues.length > 1
+          ? `${warningIssues.length} items to review`
+          : warningIssues.length === 1
+            ? `${warningIssues[0].field} review`
+            : "Needs review",
+      outcome: row.classification === "new" ? "Will add" : "Needs correction",
       outcomeTone: row.classification === "new" ? "green" : "amber",
       duplicateDetail,
       issues,
+      structuredIssues,
+      matchedName,
+      matchedHandle,
+    };
+  }
+
+  if (isAutoCorrected) {
+    return {
+      tone: "green",
+      headline: "Auto-corrected",
+      outcome: "Auto-corrected",
+      outcomeTone: "green",
+      duplicateDetail,
+      issues,
+      structuredIssues,
       matchedName,
       matchedHandle,
     };
@@ -151,11 +401,12 @@ function resolveRowStatus(
 
   return {
     tone: "green",
-    headline: "Ready to import",
-    outcome: "Will add",
+    headline: "Ready to Import",
+    outcome: "Ready to Import",
     outcomeTone: "green",
     duplicateDetail,
     issues,
+    structuredIssues,
     matchedName,
     matchedHandle,
   };
@@ -224,26 +475,36 @@ export function RowStatusCell({
   row,
   isWarning,
   confirmedMatch,
+  isAutoCorrected,
+  isFinancialMismatchAccepted,
 }: {
   row: AnalyzedImportRow;
   isWarning: boolean;
   confirmedMatch?: string;
+  isAutoCorrected?: boolean;
+  isFinancialMismatchAccepted?: boolean;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(row.classification === "invalid");
   const prefersReducedMotion = useReducedMotion();
-  const status = resolveRowStatus(row, isWarning, confirmedMatch);
+  const status = resolveRowStatus(row, isWarning, confirmedMatch, isAutoCorrected, isFinancialMismatchAccepted);
 
   const fin = row.financial;
-  const hasFinancialSummary = Boolean(
-    fin && (fin.costToClient !== null || fin.costToInfluencer !== null || fin.profit !== null),
+  const hasFinancialIssue = Boolean(
+    fin &&
+      (fin.inconsistent ||
+        fin.derivedField !== null ||
+        fin.errors.length > 0 ||
+        row.cellIssues?.some((ci) =>
+          /cost|client|influencer|profit|price|payout/i.test(ci.column),
+        )),
   );
 
   const hasDetails = Boolean(
     status.matchedName ||
       status.matchedHandle ||
       status.duplicateDetail ||
-      status.issues.length > 0 ||
-      hasFinancialSummary,
+      status.structuredIssues.length > 0 ||
+      hasFinancialIssue,
   );
 
   return (
@@ -253,7 +514,7 @@ export function RowStatusCell({
         onClick={() => hasDetails && setExpanded((prev) => !prev)}
         aria-expanded={hasDetails ? expanded : undefined}
         disabled={!hasDetails}
-        className={`group flex h-8 w-full items-center justify-between gap-2.5 rounded-lg px-2 text-left transition-colors duration-150 ${
+        className={`group flex min-h-8 w-full items-center justify-between gap-2.5 rounded-lg px-2 py-1 text-left transition-colors duration-150 ${
           hasDetails
             ? "cursor-pointer hover:bg-[#F4F4F5]/80 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#FF7A1A]"
             : "cursor-default"
@@ -261,7 +522,7 @@ export function RowStatusCell({
       >
         <div className="flex min-w-0 items-center gap-2">
           <StatusIcon tone={status.tone} />
-          <span className="truncate font-medium text-[#18181B]">
+          <span className="whitespace-normal break-words font-medium leading-snug text-[#18181B]">
             {status.headline}
           </span>
         </div>
@@ -315,7 +576,7 @@ export function RowStatusCell({
                 <div>{status.duplicateDetail}</div>
               )}
 
-              {hasFinancialSummary && fin && (
+              {hasFinancialIssue && fin && (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-[#E4E4E7] bg-[#F8F9FB] px-2 py-1 text-[11px] tabular-nums">
                   <span>
                     <span className="text-[#64748B]">Client: </span>
@@ -351,18 +612,38 @@ export function RowStatusCell({
                       </span>
                     )}
                   </span>
+                  {fin.inconsistent && (
+                    <span className="basis-full text-[11px] text-amber-800">
+                      Financial mismatch: Original Profit{" "}
+                      <strong>{formatDealAmount(fin.originalProfit ?? fin.profit, fin.currency)}</strong> · Expected{" "}
+                      <strong>{formatDealAmount(fin.expectedProfit ?? null, fin.currency)}</strong> · Diff{" "}
+                      <strong>{formatDealAmount(fin.profitDifference ?? null, fin.currency)}</strong>
+                    </span>
+                  )}
                 </div>
               )}
 
-              {status.issues.map((issue, idx) => (
+              {status.structuredIssues.map((issue, idx) => (
                 <div
-                  key={`issue-${idx}`}
-                  className={issue.tone === "red" ? "text-rose-700" : "text-amber-800"}
+                  key={`structured-issue-${idx}`}
+                  className={`rounded-md border px-2.5 py-2 whitespace-normal break-words ${
+                    issue.tone === "red"
+                      ? "border-rose-200/80 bg-rose-50/60 text-rose-900"
+                      : "border-amber-200/80 bg-amber-50/60 text-amber-950"
+                  }`}
                 >
-                  <span>{issue.text}</span>
-                  {issue.hint && (
-                    <span className="text-[#64748B]"> — {issue.hint}</span>
-                  )}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-[#18181B]">{issue.field}</span>
+                    {issue.value !== "" && (
+                      <code className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-[10px] text-[#18181B] border border-black/10">
+                        {issue.value}
+                      </code>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-[11px] leading-snug">{issue.reason}</p>
+                  <p className="mt-0.5 text-[11px] leading-snug text-[#52525B]">
+                    {issue.instruction}
+                  </p>
                 </div>
               ))}
             </div>

@@ -12,9 +12,11 @@ import {
   normalizeBoolean,
   normalizeEmail,
   normalizeFacebookUrl,
+  normalizeFormats,
   normalizeGender,
   normalizeInstagramInput,
   normalizeList,
+  normalizeManagerContact,
   normalizePercentage,
   normalizePhone,
   normalizePrice,
@@ -22,6 +24,7 @@ import {
   parseAbbreviatedCount,
   parseAnySocialInput,
   standardizeCategories,
+  validateLocationText,
 } from "./cleaner";
 import type { ThunderFieldKey } from "./fields";
 import { getCustomFieldName, isCampaignFinancialTarget, isCustomFieldTarget, type ColumnMappingRecord } from "./mapper";
@@ -151,6 +154,14 @@ export interface FieldComparison {
   conflicting: boolean;
 }
 
+export interface CellValidationIssue {
+  rowNumber: number;
+  column: string;
+  value: string;
+  reason: string;
+  severity: "error" | "warning";
+}
+
 export interface AnalyzedImportRow {
   rowNumber: number;
   raw: Record<string, string>;
@@ -158,6 +169,7 @@ export interface AnalyzedImportRow {
   classification: RowClassification;
   errors: string[];
   warnings: string[];
+  cellIssues?: CellValidationIssue[];
   matchedInfluencerId: string | null;
   matchedInfluencerName: string | null;
   matchReason: string | null;
@@ -374,7 +386,7 @@ export function normalizeAndValidateRow(
     }
   }
   if (mapped.instagram_profile_url) {
-    const igUrl = normalizeInstagramInput(mapped.instagram_profile_url);
+    const igUrl = normalizeInstagramInput(mapped.instagram_profile_url, { requireUrl: true });
     if (igUrl.error) {
       handleInstagramMediaFallback(mapped.instagram_profile_url, igUrl.error);
     } else if (igUrl.handle) {
@@ -543,24 +555,52 @@ export function normalizeAndValidateRow(
   const collabPrice = normalizePrice(mapped.rate_collab, defaultCurrency);
   if (collabPrice.error) errors.push(collabPrice.error);
 
-  const cityClean = cleanText(mapped.city);
+  const cityRes = validateLocationText(mapped.city, "City");
+  if (cityRes.error) errors.push(cityRes.error);
+  const stateRes = validateLocationText(mapped.state, "State");
+  if (stateRes.error) errors.push(stateRes.error);
+  const countryRes = validateLocationText(mapped.country, "Country");
+  if (countryRes.error) errors.push(countryRes.error);
+  const cityClean = cityRes.value;
+
+  const formatsRes = normalizeFormats(mapped.formats);
+  if (formatsRes.warning) warnings.push(formatsRes.warning);
+
+  const managerContactRes = normalizeManagerContact(mapped.manager_contact, defaultCountry);
+  if (managerContactRes.error) errors.push(managerContactRes.error);
+
+  const managerNameClean = cleanText(mapped.manager_name);
+  if (managerNameClean && (/^https?:\/\//i.test(managerNameClean) || /[^\s@]+@[^\s@]+\.[^\s@]+/.test(managerNameClean))) {
+    warnings.push(`Manager name "${managerNameClean}" looks like a URL or email.`);
+  }
 
   // 5. Name & non-blocking social identity check
+  const creatorNameClean = cleanText(mapped.creator_name);
+  if (creatorNameClean) {
+    if (/^https?:\/\//i.test(creatorNameClean)) {
+      errors.push(`Creator name "${creatorNameClean}" cannot be a URL.`);
+    } else if (/^\d+(?:[.,]\d+)?$/.test(creatorNameClean)) {
+      warnings.push(`Creator name "${creatorNameClean}" is numeric-only — verify creator name.`);
+    }
+  }
+
   const youtubeChannelName = cleanText(mapped.youtube_channel_name);
+  if (youtubeChannelName && /^https?:\/\//i.test(youtubeChannelName)) {
+    errors.push(`YouTube Channel Name "${youtubeChannelName}" cannot be a raw URL.`);
+  }
+  const hasNameColInMapping = Object.values(mapping).some((t) => t === "name");
   let name = cleanText(mapped.name)?.normalize("NFC") ?? youtubeChannelName;
+  if (name && /^https?:\/\//i.test(name)) {
+    errors.push(`Influencer name "${name}" cannot be a URL.`);
+  } else if (name && /^\d+(?:[.,]\d+)?$/.test(name)) {
+    warnings.push(`Influencer name "${name}" is numeric-only — verify creator name.`);
+  }
   if (!name) {
-    if (handle) {
-      name = handle;
-      warnings.push("Name was blank — defaulted to Instagram handle.");
-    } else if (youtubeHandle) {
-      name = youtubeHandle;
-      warnings.push("Name was blank — defaulted to YouTube handle.");
-    } else if (samplePosts.length > 0) {
+    if (hasNameColInMapping || samplePosts.length === 0) {
+      errors.push("Influencer Name is required and cannot be empty.");
+    } else {
       const codeMatch = samplePosts[0].match(/\/(?:reel|p|tv)\/([a-z0-9_-]+)/i);
-      name = cityClean ? `Creator (${cityClean})` : codeMatch ? `Creator (${codeMatch[1]})` : "Unnamed Creator";
-      warnings.push("Name was blank — defaulted from Reel/Post link; update creator name & @username later.");
-    } else if (!hadSocialError) {
-      errors.push("Influencer name is required when no username is available.");
+      name = handle ?? (codeMatch ? `Creator (${codeMatch[1]})` : "Unnamed Creator");
     }
   }
 
@@ -584,8 +624,20 @@ export function normalizeAndValidateRow(
     waRes.value !== null ||
     cityClean !== null;
 
+  const hasIgUrlColInMapping = Object.values(mapping).some((t) => t === "instagram_profile_url");
+  const hasIgColInMapping = Object.values(mapping).some(
+    (t) => t === "handle" || t === "instagram_profile_url",
+  );
+  const hasSamplePostsColInMapping = Object.values(mapping).some((t) => t === "sample_posts");
+
+  if (hasSamplePostsColInMapping && !hasIgColInMapping && !hasNameColInMapping && samplePosts.length === 0 && !hadSocialError) {
+    errors.push("Reel Link is required when importing reels.");
+  }
+
   if (!hadSocialError && !handle && !youtubeUrl && !youtubeHandle && !facebookUrl && otherProfiles.length === 0) {
-    if (name && hasSupportingRowData) {
+    if (hasIgUrlColInMapping) {
+      errors.push("Instagram Profile URL or Instagram Username is required for Instagram imports.");
+    } else if (name && hasSupportingRowData) {
       otherProfiles.push({ platform: "unlinked", url: "", handle: null });
       needsHandleEnrichment = true;
       warnings.push("No social handle or URL provided — saved for review so you can attach @username later.");
@@ -638,6 +690,7 @@ export function normalizeAndValidateRow(
   });
 
   const customFields: Record<string, unknown> = {};
+  if (creatorNameClean) customFields.creator_name = creatorNameClean;
   if (avgSharesRes.value !== null) customFields.avg_shares = avgSharesRes.value;
   if (avgSavesRes.value !== null) customFields.avg_saves = avgSavesRes.value;
   if (avgRepostsRes.value !== null) customFields.avg_reposts = avgRepostsRes.value;
@@ -672,14 +725,14 @@ export function normalizeAndValidateRow(
     niche_tags: autoCat.categories,
     subcategory,
     bio,
-    city: cleanText(mapped.city),
-    state: cleanText(mapped.state),
-    country: cleanText(mapped.country),
+    city: cityClean,
+    state: stateRes.value,
+    country: countryRes.value,
     languages: normalizeList(mapped.languages),
     gender: genderRes.value,
     age_group: cleanText(mapped.age_group),
     content_styles: normalizeList(mapped.content_styles),
-    formats: normalizeList(mapped.formats),
+    formats: formatsRes.values,
     rate_reel: reelPrice.amount,
     rate_story: storyPrice.amount,
     rate_carousel: postPrice.amount,
@@ -688,8 +741,8 @@ export function normalizeAndValidateRow(
     rate_currency: rateCurrency,
     open_to_barter: barterRes.value,
     gst_registered: gstRes.value,
-    manager_name: cleanText(mapped.manager_name),
-    manager_contact: cleanText(mapped.manager_contact),
+    manager_name: managerNameClean,
+    manager_contact: managerContactRes.value,
     negotiation_notes: notes,
     tags: tagsList,
     source: "import",
@@ -874,10 +927,69 @@ export function analyzeImportDataset(
     if (financial.warnings.length > 0) warnings.push(...financial.warnings);
 
     const payInvoiceCheck = validatePaymentAndInvoice(raw, mapping);
+    if (payInvoiceCheck.errors.length > 0) errors.push(...payInvoiceCheck.errors);
     if (payInvoiceCheck.warnings.length > 0) warnings.push(...payInvoiceCheck.warnings);
 
     const emailStatusCheck = normalizeEmailStatus(extractEmailStatusRaw(raw, mapping));
     if (emailStatusCheck.warning) warnings.push(emailStatusCheck.warning);
+
+    const findColForTarget = (targetKey: string): string => {
+      for (const [col, t] of Object.entries(mapping)) {
+        if (t === targetKey) return col;
+      }
+      return "";
+    };
+    const inferColumnForMessage = (msg: string): string => {
+      const m = msg.toLowerCase();
+      if (/financial mismatch/.test(m)) return findColForTarget("__deal_profit__") || findColForTarget("__deal_client_price__");
+      if (/cost to influencer|payout/.test(m)) return findColForTarget("__deal_payout__");
+      if (/cost to client|client price/.test(m)) return findColForTarget("__deal_client_price__");
+      if (/profit/.test(m)) return findColForTarget("__deal_profit__") || findColForTarget("__deal_client_price__");
+      if (/invoice link/.test(m)) return findColForTarget("__deal_invoice_url__");
+      if (/payment status|invoice state/.test(m)) return findColForTarget("__deal_payment_status__");
+      if (/email status/.test(m)) return findColForTarget("__deal_email_status__");
+      if (/reel link is required/.test(m)) return findColForTarget("sample_posts");
+      if (/instagram profile url or instagram username is required/.test(m)) return findColForTarget("instagram_profile_url") || findColForTarget("handle");
+      if (/instagram/.test(m)) return findColForTarget("instagram_profile_url") || findColForTarget("handle");
+      if (/youtube/.test(m)) return findColForTarget("youtube_channel_url") || findColForTarget("youtube_subscribers");
+      if (/facebook/.test(m)) return findColForTarget("facebook_profile_url");
+      if (/email/.test(m)) return findColForTarget("email");
+      if (/whatsapp/.test(m)) return findColForTarget("whatsapp");
+      if (/phone/.test(m)) return findColForTarget("phone");
+      if (/follower|numeric count|non-negative/.test(m)) return findColForTarget("followers") || findColForTarget("avg_reel_views");
+      if (/engagement/.test(m)) return findColForTarget("engagement_rate");
+      if (/manager contact/.test(m)) return findColForTarget("manager_contact");
+      if (/city/.test(m)) return findColForTarget("city");
+      if (/state/.test(m)) return findColForTarget("state");
+      if (/country/.test(m)) return findColForTarget("country");
+      if (/format/.test(m)) return findColForTarget("formats");
+      if (/yes\/no/.test(m)) return findColForTarget("open_to_barter") || findColForTarget("gst_registered");
+      if (/price/.test(m)) return findColForTarget("rate_reel") || findColForTarget("rate_collab");
+      if (/name/.test(m)) return findColForTarget("name");
+      return "";
+    };
+    const cellIssues: CellValidationIssue[] = [
+      ...errors.map((reason) => {
+        const column = inferColumnForMessage(reason);
+        return {
+          rowNumber,
+          column: column || "Row",
+          value: column ? (raw[column] ?? "") : "",
+          reason,
+          severity: "error" as const,
+        };
+      }),
+      ...warnings.map((reason) => {
+        const column = inferColumnForMessage(reason);
+        return {
+          rowNumber,
+          column: column || "Row",
+          value: column ? (raw[column] ?? "") : "",
+          reason,
+          severity: "warning" as const,
+        };
+      }),
+    ];
 
     if (errors.length > 0) {
       analyzed.push({
@@ -887,6 +999,7 @@ export function analyzeImportDataset(
         classification: "invalid",
         errors,
         warnings,
+        cellIssues,
         matchedInfluencerId: null,
         matchedInfluencerName: null,
         matchReason: null,
@@ -957,6 +1070,7 @@ export function analyzeImportDataset(
         classification: "existing",
         errors: [],
         warnings,
+        cellIssues,
         matchedInfluencerId: matched.id,
         matchedInfluencerName: matched.name,
         matchReason,
@@ -1073,6 +1187,7 @@ export function analyzeImportDataset(
         classification: "potential_duplicate",
         errors: [],
         warnings,
+        cellIssues,
         matchedInfluencerId: potentialMatch?.id ?? null,
         matchedInfluencerName: potentialMatch?.name ?? null,
         matchReason: potentialReason,
@@ -1093,6 +1208,7 @@ export function analyzeImportDataset(
       classification,
       errors: [],
       warnings,
+      cellIssues,
       matchedInfluencerId: null,
       matchedInfluencerName: null,
       matchReason: null,

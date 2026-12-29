@@ -102,6 +102,7 @@ export interface ImportRowResultItem {
   influencer_name: string | null;
   reason: string | null;
   warnings: string[];
+  raw_data?: Record<string, string> | null;
   created_at: string;
 }
 
