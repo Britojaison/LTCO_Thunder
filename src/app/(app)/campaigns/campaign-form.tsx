@@ -55,9 +55,14 @@ export function CampaignForm({ action, deleteAction, brands, members, initial = 
   return (
     <form action={formAction} key={JSON.stringify(v ?? "init")} className="w-full space-y-5">
       {headerTitle && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-semibold">{headerTitle}</h1>
-          <PendingButton pending={pending || deleting} className={btnPrimary}>{submitLabel}</PendingButton>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="min-w-0 truncate text-2xl font-semibold">{headerTitle}</h1>
+          <PendingButton
+            pending={pending || deleting}
+            className="inline-flex h-[42px] shrink-0 items-center justify-center rounded-[12px] bg-[#FB923C] px-5 text-sm font-medium text-white transition hover:bg-[#F97316] disabled:opacity-50"
+          >
+            {submitLabel}
+          </PendingButton>
         </div>
       )}
       {state.error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>}

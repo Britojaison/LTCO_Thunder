@@ -266,7 +266,7 @@ export async function POST(
       dealReels.push({ dealId: deal.dealId, reelUrls: [...urlSet] });
     }
 
-    const { linkedPosts, syncedPosts } = await linkImportedReelsToCampaign(
+    const { linkedPosts, syncedPosts, skippedDuplicates } = await linkImportedReelsToCampaign(
       db,
       workspace.id,
       user.id,
@@ -313,6 +313,7 @@ export async function POST(
       assignedDeals: toCreateDeals.length,
       linkedPosts,
       syncedPosts,
+      skippedDuplicates: skippedDuplicates.length,
     });
   } catch (err) {
     return apiErrorResponse(err);

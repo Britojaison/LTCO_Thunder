@@ -62,7 +62,15 @@ export function CampaignCard({ c, mix, today, colorIndex = 0, influencers }: {
   const tl = c.status === "live" || c.status === "planning" ? timeline(c.start_date, c.end_date, today) : null;
   const ended = isCampaignAwaitingClosure(c.status, c.end_date, today);
   const primaryText = "#1C1917";
-  const secondaryText = "#6B7280";
+  const secondaryText = "#475569";
+  const isWhiteCard = palette.deep === "#FFFFFF" && palette.mid === "#FFFFFF";
+  const cardBackground = isWhiteCard
+    ? "#FFFFFF"
+    : `linear-gradient(135deg, ${palette.deep}, ${palette.mid})`;
+  const dividerColor = isWhiteCard ? "#E5E7EB" : "rgba(28, 25, 23, 0.1)";
+  const trackBg = isWhiteCard ? "#E9E3D9" : "rgba(28, 25, 23, 0.12)";
+  const profitPositiveColor = "#047857";
+  const profitNegativeColor = "#DC2626";
   const statusTheme = getCampaignStatusStyle(c.status, ended);
   const statusText = ended ? statusTheme.label : STATUS_LABELS[c.status] ?? c.status;
   const f = c.fin;
@@ -72,7 +80,7 @@ export function CampaignCard({ c, mix, today, colorIndex = 0, influencers }: {
 
   return (
     <article
-      style={{ backgroundColor: palette.mid }}
+      style={{ background: cardBackground }}
       className="group relative flex h-full min-w-0 flex-col justify-between gap-2.5 overflow-hidden rounded-[20px] border border-[#E5E7EB] p-5 font-normal shadow-none transition-colors duration-200 hover:border-[#D1D5DB]"
     >
       <div className="relative z-10 space-y-2">
@@ -102,7 +110,7 @@ export function CampaignCard({ c, mix, today, colorIndex = 0, influencers }: {
           </div>
         </div>
 
-        <div className="h-[2.5px] w-full overflow-hidden rounded-full bg-[#E9E3D9]">
+        <div className="h-[2.5px] w-full overflow-hidden rounded-full" style={{ backgroundColor: trackBg }}>
           <div className="h-full rounded-full" style={{ width: `${progressPct}%`, backgroundColor: palette.accent }} />
         </div>
 
@@ -114,16 +122,16 @@ export function CampaignCard({ c, mix, today, colorIndex = 0, influencers }: {
         <CampaignInfluencersPreview influencers={influencers} />
       </div>
 
-      <footer style={{ borderTopColor: "#E9E3D9" }} className="relative z-10 flex items-center justify-between gap-3 border-t pt-2.5 text-xs">
+      <footer style={{ borderTopColor: dividerColor }} className="relative z-10 flex items-center justify-between gap-3 border-t pt-2.5 text-xs">
         <div className="min-w-0 space-y-0.5">
           {f.influencer_count === 0 ? null : allMissing ? (
-            <p className="font-medium text-[#DC2626]">Payouts missing</p>
+            <p className="font-medium" style={{ color: profitNegativeColor }}>Payouts missing</p>
           ) : (
             <p style={{ color: secondaryText }}>
               Profit{" "}
               <span
                 className="font-bold tabular-nums"
-                style={{ color: f.profit < 0 ? "#DC2626" : f.profit > 0 ? "#047857" : primaryText }}
+                style={{ color: f.profit < 0 ? profitNegativeColor : f.profit > 0 ? profitPositiveColor : primaryText }}
               >
                 {inr(f.profit)}
               </span>

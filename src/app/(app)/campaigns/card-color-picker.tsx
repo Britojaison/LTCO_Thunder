@@ -87,13 +87,18 @@ export function CardColorPicker({
           );
         })}
 
-        {/* Flat pastel live preview pill */}
+        {/* Gradient live preview pill matching campaign card */}
         <div
           className="ml-auto hidden items-center gap-2 rounded-xl border border-[#E5E7EB] px-3 py-1.5 text-xs font-medium text-[#1C1917] sm:flex"
-          style={{ backgroundColor: previewPalette.mid }}
+          style={{
+            background:
+              previewPalette.deep === "#FFFFFF" && previewPalette.mid === "#FFFFFF"
+                ? "#FFFFFF"
+                : `linear-gradient(135deg, ${previewPalette.deep}, ${previewPalette.mid})`,
+          }}
         >
           <span
-            className="h-2.5 w-2.5 rounded-full border border-[#CBD5E1]"
+            className="h-2.5 w-2.5 rounded-full border border-black/15"
             style={{ backgroundColor: activePreset ? activePreset.swatch : previewPalette.accent }}
           />
           <span>{activePreset ? activePreset.label : "Auto preview"}</span>

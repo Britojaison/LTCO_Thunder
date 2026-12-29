@@ -95,6 +95,95 @@ export type AddPostSyncStatus = {
   reason?: string;
 };
 
+export type DuplicateCampaignPostInfo = {
+  postId: string;
+  dealId: string;
+  campaignId: string | null;
+  url: string;
+  influencerHandle: string | null;
+  influencerName: string | null;
+};
+
+export class DuplicateReelError extends ServiceError {
+  duplicate: DuplicateCampaignPostInfo;
+  constructor(message: string, duplicate: DuplicateCampaignPostInfo) {
+    super(message, "validation");
+    this.duplicate = duplicate;
+  }
+}
+
+async function findCampaignDuplicatePost(
+  db: Db,
+  workspaceId: string,
+  dealId: string,
+  rawUrl: string,
+  excludePostId?: string,
+): Promise<DuplicateCampaignPostInfo | null> {
+  const canonical = canonicalMediaUrl(rawUrl) ?? rawUrl;
+  const code = instagramPostLink(canonical)?.code;
+
+  const { data: deal } = await db
+    .from("deals_thunder")
+    .select("campaign_id")
+    .eq("workspace_id", workspaceId)
+    .eq("id", dealId)
+    .is("deleted_at", null)
+    .maybeSingle();
+
+  const campaignId = (deal as { campaign_id?: string } | null)?.campaign_id ?? null;
+  let dealIds = [dealId];
+  const dealMetaMap = new Map<string, { handle: string | null; name: string | null }>();
+
+  if (campaignId) {
+    const { data: campDeals } = await db
+      .from("deals_thunder")
+      .select("id, influencer:influencers_thunder(handle, name)")
+      .eq("workspace_id", workspaceId)
+      .eq("campaign_id", campaignId)
+      .is("deleted_at", null);
+    const ids: string[] = [];
+    for (const d of (campDeals ?? []) as Array<{
+      id: string;
+      influencer?: { handle?: string | null; name?: string | null } | { handle?: string | null; name?: string | null }[] | null;
+    }>) {
+      if (!d.id) continue;
+      ids.push(d.id);
+      const inf = Array.isArray(d.influencer) ? d.influencer[0] : d.influencer;
+      dealMetaMap.set(d.id, {
+        handle: inf?.handle ?? null,
+        name: inf?.name ?? null,
+      });
+    }
+    if (ids.length > 0) dealIds = ids;
+  }
+
+  const { data: existingPosts } = await db
+    .from("posts_thunder")
+    .select("id, deal_id, url")
+    .eq("workspace_id", workspaceId)
+    .in("deal_id", dealIds)
+    .is("deleted_at", null);
+
+  for (const row of (existingPosts ?? []) as Array<{ id: string; deal_id?: string; url: string }>) {
+    if (excludePostId && row.id === excludePostId) continue;
+    const rowCode = instagramPostLink(row.url)?.code;
+    const rowCanonical = canonicalMediaUrl(row.url) ?? row.url;
+    if ((code && rowCode && rowCode === code) || rowCanonical === canonical) {
+      const matchedDealId = row.deal_id ?? dealId;
+      const meta = dealMetaMap.get(matchedDealId);
+      return {
+        postId: row.id,
+        dealId: matchedDealId,
+        campaignId,
+        url: rowCanonical,
+        influencerHandle: meta?.handle ?? null,
+        influencerName: meta?.name ?? null,
+      };
+    }
+  }
+  return null;
+}
+
 export async function addPost(
   db: Db,
   workspaceId: string,
@@ -105,6 +194,12 @@ export async function addPost(
 ): Promise<{ postId: string; sync: AddPostSyncStatus }> {
   const p = postInput.safeParse(input);
   if (!p.success) throw new ServiceError(p.error.issues[0].message, "validation");
+
+  const duplicate = await findCampaignDuplicatePost(db, workspaceId, dealId, p.data.url);
+  if (duplicate) {
+    throw new DuplicateReelError("This Reel already exists in this campaign.", duplicate);
+  }
+
   const postedAt = p.data.posted_at ? toIstTimestamp(p.data.posted_at) : null;
   const image = thumbnail ? await prepareThumbnail(db, workspaceId, thumbnail) : {};
   const postId = crypto.randomUUID();
@@ -134,6 +229,9 @@ export async function addPost(
     posted_at: postedAt, caption: p.data.caption ?? null, created_by: userId, ...fields,
   }));
   if (error && image.thumbnail_path) await db.storage.from(BUCKET).remove([image.thumbnail_path]);
+  if (error?.code === "23505") {
+    throw new ServiceError("This Reel already exists in this campaign.", "validation");
+  }
   checkThumbnailWrite(error, "Saving post");
   // First post sets the deal's posting date if it wasn't set.
   if (postedAt) {
@@ -184,6 +282,93 @@ export async function addPost(
   }
 
   return { postId, sync };
+}
+
+export async function addMultiplePosts(
+  db: Db,
+  workspaceId: string,
+  userId: string,
+  dealId: string,
+  rawUrls: string[],
+  format: (typeof POST_FORMATS)[number] = "reel",
+  postedAt: string | null = null,
+): Promise<{ added: number; skippedDuplicates: string[] }> {
+  const cleaned = rawUrls.map((u) => u.trim()).filter(Boolean);
+  if (cleaned.length === 0) {
+    throw new ServiceError("Paste at least one Instagram link.", "validation");
+  }
+
+  let added = 0;
+  const skippedDuplicates: string[] = [];
+  const seenCodes = new Set<string>();
+
+  for (const rawUrl of cleaned) {
+    const canonical = canonicalMediaUrl(rawUrl) ?? rawUrl;
+    const key = instagramPostLink(canonical)?.code ?? canonical;
+    if (seenCodes.has(key)) {
+      skippedDuplicates.push(canonical);
+      continue;
+    }
+    seenCodes.add(key);
+
+    try {
+      await addPost(db, workspaceId, userId, dealId, {
+        url: canonical,
+        format,
+        posted_at: postedAt,
+      });
+      added += 1;
+    } catch (err) {
+      if (err instanceof DuplicateReelError || (err instanceof ServiceError && err.message === "This Reel already exists in this campaign.")) {
+        skippedDuplicates.push(canonical);
+      } else {
+        throw err;
+      }
+    }
+  }
+
+  return { added, skippedDuplicates };
+}
+
+export async function updatePostUrl(
+  db: Db,
+  workspaceId: string,
+  postId: string,
+  rawUrl: string,
+): Promise<string> {
+  if (!z.uuid().safeParse(postId).success) throw new ServiceError("Post not found", "not_found");
+  const parsedUrl = postInput.shape.url.safeParse(rawUrl.trim());
+  if (!parsedUrl.success) throw new ServiceError(parsedUrl.error.issues[0].message, "validation");
+
+  const canonical = canonicalMediaUrl(parsedUrl.data) ?? parsedUrl.data;
+  const { data: existing, error: loadErr } = await db
+    .from("posts_thunder")
+    .select("id, deal_id")
+    .eq("workspace_id", workspaceId)
+    .eq("id", postId)
+    .is("deleted_at", null)
+    .maybeSingle();
+
+  fromDb(loadErr, "Loading post");
+  if (!existing) throw new ServiceError("Post not found or you cannot edit it.", "not_found");
+
+  const duplicate = await findCampaignDuplicatePost(db, workspaceId, existing.deal_id, canonical, postId);
+  if (duplicate) {
+    throw new DuplicateReelError("This Reel already exists in this campaign.", duplicate);
+  }
+
+  const { error } = await db
+    .from("posts_thunder")
+    .update({ url: canonical })
+    .eq("workspace_id", workspaceId)
+    .eq("id", postId)
+    .is("deleted_at", null);
+
+  if (error?.code === "23505") {
+    throw new ServiceError("This Reel already exists in this campaign.", "validation");
+  }
+  fromDb(error, "Updating post link");
+  return canonical;
 }
 
 export async function updatePostThumbnail(db: Db, workspaceId: string, postId: string, thumbnail: ThumbnailInput) {

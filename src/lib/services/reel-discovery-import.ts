@@ -257,28 +257,46 @@ export async function linkImportedReelsToCampaign(
   workspaceId: string,
   userId: string,
   dealReels: Array<{ dealId: string; reelUrls: string[] }>,
-): Promise<{ linkedPosts: number; syncedPosts: number }> {
+): Promise<{ linkedPosts: number; syncedPosts: number; skippedDuplicates: string[] }> {
   const dealIds = [...new Set(dealReels.map((d) => d.dealId))];
-  if (dealIds.length === 0) return { linkedPosts: 0, syncedPosts: 0 };
+  if (dealIds.length === 0) return { linkedPosts: 0, syncedPosts: 0, skippedDuplicates: [] };
+
+  const { data: dealMeta } = await db
+    .from("deals_thunder")
+    .select("id, campaign_id")
+    .eq("workspace_id", workspaceId)
+    .in("id", dealIds)
+    .is("deleted_at", null);
+
+  const campaignIds = [...new Set((dealMeta ?? []).map((d) => d.campaign_id).filter(Boolean))];
+  let allCampaignDealIds = dealIds;
+  if (campaignIds.length > 0) {
+    const { data: campDeals } = await db
+      .from("deals_thunder")
+      .select("id")
+      .eq("workspace_id", workspaceId)
+      .in("campaign_id", campaignIds)
+      .is("deleted_at", null);
+    const ids = (campDeals ?? []).map((d) => d.id).filter(Boolean);
+    if (ids.length > 0) allCampaignDealIds = ids;
+  }
 
   const { data: existingPosts } = await db
     .from("posts_thunder")
     .select("id, deal_id, url")
     .eq("workspace_id", workspaceId)
-    .in("deal_id", dealIds)
+    .in("deal_id", allCampaignDealIds)
     .is("deleted_at", null);
 
-  const existingByDeal = new Map<string, Set<string>>();
+  const seenCampaignCodes = new Set<string>();
   for (const p of existingPosts ?? []) {
-    const dealId = typeof p.deal_id === "string" ? p.deal_id : "";
     const url = typeof p.url === "string" ? p.url : "";
-    if (!dealId || !url) continue;
+    if (!url) continue;
     const code = instagramPostLink(url)?.code ?? canonicalMediaUrl(url) ?? url;
-    const set = existingByDeal.get(dealId) ?? new Set<string>();
-    set.add(code);
-    existingByDeal.set(dealId, set);
+    seenCampaignCodes.add(code);
   }
 
+  const skippedDuplicates: string[] = [];
   const toInsert: Array<{
     id: string;
     workspace_id: string;
@@ -289,11 +307,14 @@ export async function linkImportedReelsToCampaign(
   }> = [];
 
   for (const entry of dealReels) {
-    const seen = existingByDeal.get(entry.dealId) ?? new Set<string>();
     for (const rawUrl of entry.reelUrls) {
       const link = instagramPostLink(rawUrl);
-      if (!link || seen.has(link.code)) continue;
-      seen.add(link.code);
+      if (!link) continue;
+      if (seenCampaignCodes.has(link.code)) {
+        skippedDuplicates.push(link.permalink);
+        continue;
+      }
+      seenCampaignCodes.add(link.code);
       toInsert.push({
         id: crypto.randomUUID(),
         workspace_id: workspaceId,
@@ -303,15 +324,14 @@ export async function linkImportedReelsToCampaign(
         created_by: userId,
       });
     }
-    existingByDeal.set(entry.dealId, seen);
   }
 
-  if (toInsert.length === 0) return { linkedPosts: 0, syncedPosts: 0 };
+  if (toInsert.length === 0) return { linkedPosts: 0, syncedPosts: 0, skippedDuplicates };
 
   const { error } = await db.from("posts_thunder").insert(toInsert);
   if (error) {
     console.error("[import:reel-link] Failed inserting reel posts:", error);
-    return { linkedPosts: 0, syncedPosts: 0 };
+    return { linkedPosts: 0, syncedPosts: 0, skippedDuplicates };
   }
 
   let syncedPosts = 0;
@@ -328,5 +348,5 @@ export async function linkImportedReelsToCampaign(
     // Rate-limit or transient API errors never fail import; reels remain queued for Adaptive Smart Sync
   }
 
-  return { linkedPosts: toInsert.length, syncedPosts };
+  return { linkedPosts: toInsert.length, syncedPosts, skippedDuplicates };
 }

@@ -6,25 +6,38 @@ import { cap, compact, dateIN } from "@/lib/format";
 import { AddPostForm } from "./add-post-form";
 import { RefreshPostsButton } from "@/components/instagram";
 import { DeletePostButton } from "./snapshot-form";
+import { EditPostUrlForm } from "./edit-post-url-form";
 import { EditThumbnailForm } from "./thumbnail-fields";
 import { ReelThumbnail } from "@/components/report/reel-thumbnail";
 import { instagramPostLink, uniqueImages, uniqueMedia } from "@/lib/reel-links";
 
 const n = (v: number | null | undefined) => (v === null || v === undefined ? "–" : compact(v));
 
-export function PostsSection({ dealId, posts, clientPrice, payout, shotUrls, creatorHandle, creatorName }: {
+export function PostsSection({ dealId, posts, clientPrice, payout, shotUrls, creatorHandle, creatorName, requiredReels = 0 }: {
   dealId: string; posts: Post[]; clientPrice: number | null; payout: number | null; shotUrls: Record<string, string>;
-  creatorHandle?: string; creatorName?: string;
+  creatorHandle?: string; creatorName?: string; requiredReels?: number;
 }) {
   const latest = posts.map(latestSnapshot).filter(Boolean) as Snapshot[];
   const total = sumMetrics(latest);
   const forClient = derive(total, clientPrice);
   const internal = derive(total, payout);
+  const uniqueReels = uniqueMedia(
+    posts.filter((p) => p.format === "reel" || Boolean(instagramPostLink(p.url)?.permalink.includes("/reel/"))),
+    (post) => post.url,
+    (post) => post.id,
+  );
+  const reelCountLabel =
+    requiredReels > 0
+      ? `${uniqueReels.length} of ${requiredReels} Reels published`
+      : `${uniqueReels.length} Reel${uniqueReels.length === 1 ? "" : "s"} published`;
   const covers = uniqueImages(uniqueMedia(posts, (post) => post.url, (post) => post.id),
     (post) => (post.thumbnail_path ? shotUrls[post.thumbnail_path] : undefined) ?? post.thumbnailUrl);
 
   return (
-    <Card title={`Posts and metrics (${posts.length})`}>
+    <Card
+      title={`Posts and metrics (${posts.length})`}
+      actions={<span className="text-xs font-medium text-[#64748B]">{reelCountLabel}</span>}
+    >
       {latest.length > 0 && (
         <div className="mb-4 rounded-lg bg-zinc-50 p-3">
           <p className="mb-2 text-xs font-medium text-zinc-600">This influencer, latest numbers across all posts</p>
@@ -49,13 +62,16 @@ export function PostsSection({ dealId, posts, clientPrice, payout, shotUrls, cre
           const shots = [...uniqueImages(p.snapshots.flatMap((s) => s.screenshot_paths ?? []), (path) => shotUrls[path]).values()];
           const reel = p.format === "reel" || instagramPostLink(p.url)?.permalink.includes("/reel/");
           return (
-            <article key={p.id} className="rounded-lg border border-zinc-200 p-3">
+            <article key={p.id} id={`post-${p.id}`} className="rounded-lg border border-zinc-200 p-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div className="min-w-0">
                   <a href={p.url} target="_blank" rel="noreferrer" className="break-all text-sm font-medium text-blue-700 hover:underline">{p.url.replace(/^https?:\/\/(www\.)?/, "")}</a>
                   <p className="text-xs text-zinc-500">{cap(p.format)} · {p.posted_at ? `posted ${dateIN(p.posted_at)}` : "posting date not set"}</p>
                 </div>
-                <DeletePostButton postId={p.id} />
+                <div className="flex items-center gap-3">
+                  <EditPostUrlForm postId={p.id} currentUrl={p.url} />
+                  <DeletePostButton postId={p.id} />
+                </div>
               </div>
               {reel && (
                 <div className="mb-3 flex flex-wrap items-start gap-4">

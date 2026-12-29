@@ -66,6 +66,7 @@ export function CampaignImportReelsModal({
     assignedDeals: number;
     linkedPosts: number;
     syncedPosts: number;
+    skippedDuplicates?: number;
   } | null>(null);
 
   const isClosed = campaignStatus === "completed" || campaignStatus === "archived";
@@ -261,6 +262,9 @@ export function CampaignImportReelsModal({
                     New influencers registered: <strong>{result.createdInfluencers}</strong> · Campaign assignments added:{" "}
                     <strong>{result.assignedDeals}</strong> · Reels linked: <strong>{result.linkedPosts}</strong> · Metrics synced:{" "}
                     <strong>{result.syncedPosts}</strong>
+                    {(result.skippedDuplicates ?? 0) > 0 && (
+                      <> · Duplicate Reels skipped: <strong>{result.skippedDuplicates}</strong></>
+                    )}
                   </p>
                 </div>
                 <div className="flex justify-end">

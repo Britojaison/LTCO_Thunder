@@ -10,9 +10,22 @@ import {
   createDealUpload, attachDealFile, detachDealFile, updateDealInvoiceLink, createStage, deleteStage, addDealToStage,
 } from "@/lib/services/deals";
 import { refreshPostsFromInstagram, type RefreshResult } from "@/lib/services/instagram";
-import { addPost, deletePost, saveSnapshot, deleteSnapshot, createScreenshotUpload, updatePostThumbnail } from "@/lib/services/posts";
+import { addMultiplePosts, addPost, deletePost, DuplicateReelError, saveSnapshot, deleteSnapshot, createScreenshotUpload, updatePostThumbnail, updatePostUrl, type POST_FORMATS } from "@/lib/services/posts";
 
-export type FormState = { error?: string; ok?: string; values?: Record<string, string | string[]> };
+export type DuplicateReelWarning = {
+  title: string;
+  message: string;
+  existingUrl: string;
+  influencerHandle?: string | null;
+  viewHref?: string;
+};
+
+export type FormState = {
+  error?: string;
+  ok?: string;
+  duplicate?: DuplicateReelWarning;
+  values?: Record<string, string | string[]>;
+};
 const message = (e: unknown) => (e instanceof ServiceError ? e.message : "Something went wrong. Please try again.");
 
 export async function moveDealAction(dealId: string, stageId: string): Promise<{ error?: string }> {
@@ -157,15 +170,72 @@ function thumbnailFields(form: FormData) {
 
 export async function addPostAction(dealId: string, _: FormState, form: FormData): Promise<FormState> {
   const { db, workspace, user } = await requireWorkspace();
+  const obj = formToObject(form);
+  const rawUrl = String(obj.url ?? "");
+  const urls = rawUrl
+    .split(/[\r\n,]+/)
+    .map((u) => u.trim())
+    .filter(Boolean);
+
   try {
-    await addPost(db, workspace.id, user.id, dealId, formToObject(form), thumbnailFields(form));
+    if (urls.length > 1) {
+      const format = (String(obj.format ?? "reel") || "reel") as (typeof POST_FORMATS)[number];
+      const postedAt = obj.posted_at ? String(obj.posted_at) : null;
+      const res = await addMultiplePosts(db, workspace.id, user.id, dealId, urls, format, postedAt);
+      if (res.added === 0 && res.skippedDuplicates.length > 0) {
+        return {
+          duplicate: {
+            title: "Reel already added",
+            message: "This Reel already exists in this campaign.",
+            existingUrl: res.skippedDuplicates[0]!,
+          },
+          values: formToDefaults(form),
+        };
+      }
+      refresh();
+      const dupNote =
+        res.skippedDuplicates.length > 0
+          ? ` (${res.skippedDuplicates.length} duplicate skipped)`
+          : "";
+      return { ok: `Added ${res.added} post${res.added === 1 ? "" : "s"}${dupNote}` };
+    }
+
+    await addPost(db, workspace.id, user.id, dealId, obj, thumbnailFields(form));
   } catch (e) {
     const values = formToDefaults(form);
     delete values.thumbnailFile;
+    if (e instanceof DuplicateReelError) {
+      const handle = e.duplicate.influencerHandle;
+      return {
+        duplicate: {
+          title: "Reel already added",
+          message: handle
+            ? `This Reel already exists in this campaign under @${handle}.`
+            : "This Reel already exists in this campaign.",
+          existingUrl: e.duplicate.url,
+          influencerHandle: handle,
+          viewHref: e.duplicate.campaignId
+            ? `/campaigns/${e.duplicate.campaignId}/deals/${e.duplicate.dealId}#post-${e.duplicate.postId}`
+            : e.duplicate.url,
+        },
+        values,
+      };
+    }
     return { error: message(e), values };
   }
   refresh();
   return { ok: "Post added" };
+}
+
+export async function updatePostUrlAction(postId: string, _: FormState, form: FormData): Promise<FormState> {
+  const { db, workspace } = await requireWorkspace();
+  try {
+    await updatePostUrl(db, workspace.id, postId, String(form.get("url") ?? ""));
+  } catch (e) {
+    return { error: message(e), values: { url: String(form.get("url") ?? "") } };
+  }
+  refresh();
+  return { ok: "Link updated" };
 }
 
 export async function updatePostThumbnailAction(postId: string, _: FormState, form: FormData): Promise<FormState> {

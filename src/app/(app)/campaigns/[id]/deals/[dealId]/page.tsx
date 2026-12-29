@@ -74,8 +74,20 @@ async function Deal({ params }: { params: PageProps<"/campaigns/[id]/deals/[deal
             products={products}
             initial={deal}
           />
-          <PostsSection dealId={dealId} posts={posts} clientPrice={deal.client_price} payout={deal.payout} shotUrls={shotUrls}
-            creatorName={inf?.name} creatorHandle={inf?.handle} />
+          <PostsSection
+            dealId={dealId}
+            posts={posts}
+            clientPrice={deal.client_price}
+            payout={deal.payout}
+            shotUrls={shotUrls}
+            creatorName={inf?.name}
+            creatorHandle={inf?.handle}
+            requiredReels={
+              (deal.deliverables as Array<{ format: string; count: number }>).find((d) => d.format === "reel")?.count ??
+              (deal.campaign?.deliverables as Array<{ format: string; count: number }> | undefined)?.find((d) => d.format === "reel")?.count ??
+              0
+            }
+          />
           <Card title="Contract">
             <FileField dealId={dealId} kind="contract" label="Agreement" url={deal.contract_path ? urls[deal.contract_path] : undefined} />
           </Card>
