@@ -2,8 +2,8 @@ import "server-only";
 import type { Db } from "@/lib/supabase/server";
 import { fromDb, isMissingColumn } from "./errors";
 import { derive, type Metrics } from "./metrics";
-import { httpsImageUrl } from "@/lib/reel-links";
-import { BUCKET } from "./storage";
+import { applyMetricOverrides, loadOverridesByPost } from "./metric-overrides";
+import { resolvePostThumbnailUrls } from "./posts";
 import type { ReelItem } from "@/lib/reels-ranking";
 import type { WorkspaceReelSyncState } from "@/lib/reels-sync-schedule";
 import { getWorkspaceReelSyncOverview } from "./reels-sync";
@@ -127,13 +127,14 @@ export async function listWorkspaceReels(
     dealsQuery = dealsQuery.eq("influencer_id", opts.influencerId);
   }
 
-  const [dealsRes, metricsRes, lastSyncRes] = await Promise.all([
+  const [dealsRes, metricsRes, overridesMap, lastSyncRes] = await Promise.all([
     dealsQuery,
     db
       .from("post_latest_metrics_thunder")
       .select("post_id, views, likes, comments, shares, saves, reposts, reach")
       .eq("workspace_id", workspaceId)
       .in("post_id", postIds),
+    loadOverridesByPost(db, workspaceId, postIds),
     db
       .from("metric_snapshots_thunder")
       .select("captured_at")
@@ -168,18 +169,19 @@ export async function listWorkspaceReels(
   const metricMap = new Map(
     ((metricsRes.data ?? []) as Array<Metrics & { post_id: string }>).map((m) => [m.post_id, m]),
   );
-
-  // Sign uploaded reel thumbnails in batch when present
-  const thumbPaths = posts
-    .map((p) => p.thumbnail_path)
-    .filter((p): p is string => typeof p === "string" && p.length > 0);
-  const signedThumbMap = new Map<string, string>();
-  if (thumbPaths.length > 0 && typeof db.storage?.from === "function") {
-    const { data: signed } = await db.storage.from(BUCKET).createSignedUrls(thumbPaths, 3600).catch(() => ({ data: null }));
-    for (const item of signed ?? []) {
-      if (item.path && item.signedUrl) signedThumbMap.set(item.path, item.signedUrl);
+  // Apply manual overrides to post metrics
+  for (const postId of postIds) {
+    const ov = overridesMap.get(postId);
+    if (ov) {
+      const resolved = applyMetricOverrides(metricMap.get(postId) ?? null, ov);
+      if (resolved.effective) {
+        metricMap.set(postId, { ...resolved.effective, post_id: postId });
+      }
     }
   }
+
+  // Sign uploaded reel thumbnails in batch and resolve DB thumbnail URLs
+  const thumbMap = await resolvePostThumbnailUrls(db, posts);
 
   const reels: ReelItem[] = [];
   for (const post of posts) {
@@ -208,10 +210,7 @@ export async function listWorkspaceReels(
           ? Math.round((likes / views) * 10000) / 100
           : null;
 
-    const thumbnailUrl =
-      (post.thumbnail_path ? signedThumbMap.get(post.thumbnail_path) : undefined) ??
-      httpsImageUrl(post.thumbnail_url) ??
-      null;
+    const thumbnailUrl = thumbMap.get(post.id) ?? null;
 
     reels.push({
       id: post.id,

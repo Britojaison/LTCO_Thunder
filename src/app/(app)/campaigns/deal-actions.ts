@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { refresh } from "next/cache";
 import { requireWorkspace } from "@/lib/auth";
 import { formToDefaults, formToObject } from "@/lib/form";
@@ -11,6 +12,7 @@ import {
 } from "@/lib/services/deals";
 import { refreshPostsFromInstagram, type RefreshResult } from "@/lib/services/instagram";
 import { addMultiplePosts, addPost, deletePost, DuplicateReelError, saveSnapshot, deleteSnapshot, createScreenshotUpload, updatePostThumbnail, updatePostUrl, type POST_FORMATS } from "@/lib/services/posts";
+import { savePostMetricOverrides, type PostMetricOverrideEdit, type SaveMetricOverridesOptions } from "@/lib/services/metric-overrides";
 
 export type DuplicateReelWarning = {
   title: string;
@@ -166,6 +168,26 @@ function thumbnailFields(form: FormData) {
     url: String(form.get("thumbnailUrl") ?? ""),
     remove: form.get("removeThumbnail") === "on",
   };
+}
+
+export async function saveCampaignMetricOverridesAction(
+  campaignId: string,
+  edits: PostMetricOverrideEdit[],
+  options?: SaveMetricOverridesOptions,
+): Promise<{ ok?: string; error?: string }> {
+  const { db, workspace, user } = await requireWorkspace();
+  try {
+    const res = await savePostMetricOverrides(db, workspace.id, user.id, edits, options);
+    revalidatePath(`/campaigns/${campaignId}`);
+    revalidatePath(`/campaigns/${campaignId}/performance`);
+    revalidatePath(`/campaigns/${campaignId}/reels`);
+    revalidatePath(`/campaigns/${campaignId}/report`);
+    revalidatePath("/reels");
+    revalidatePath("/dashboard");
+    return { ok: `Updated metrics for ${res.updatedPosts} Reel${res.updatedPosts === 1 ? "" : "s"}.` };
+  } catch (e) {
+    return { error: message(e) };
+  }
 }
 
 export async function addPostAction(dealId: string, _: FormState, form: FormData): Promise<FormState> {

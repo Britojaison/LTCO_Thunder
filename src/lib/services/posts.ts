@@ -3,6 +3,7 @@ import type { Db } from "@/lib/supabase/server";
 import { ServiceError, fromDb, isMissingColumn } from "./errors";
 import { BUCKET, uploadImage } from "./storage";
 import { METRIC_KEYS, type Metrics } from "./metrics";
+import { applyMetricOverrides, loadOverridesByPost } from "./metric-overrides";
 import { listDeals } from "./deals";
 import { canonicalMediaUrl, httpsImageUrl, instagramPostLink } from "@/lib/reel-links";
 
@@ -486,25 +487,89 @@ export async function listDueSnapshots(db: Db, workspaceId: string, opts: { camp
   });
 }
 
-// ── Campaign performance: per influencer, sum of each post's latest numbers ──
+// ── Campaign performance: per influencer, sum of each post's effective numbers ──
+export async function resolvePostThumbnailUrls(
+  db: Db,
+  posts: ReadonlyArray<{ id: string; thumbnail_path?: string | null; thumbnail_url?: string | null }>,
+): Promise<Map<string, string | null>> {
+  const thumbPaths = posts
+    .map((p) => p.thumbnail_path)
+    .filter((p): p is string => typeof p === "string" && p.length > 0);
+  const signedThumbMap = new Map<string, string>();
+  if (thumbPaths.length > 0 && typeof db.storage?.from === "function") {
+    const { data: signed } = await db.storage
+      .from(BUCKET)
+      .createSignedUrls(thumbPaths, 3600)
+      .catch(() => ({ data: null }));
+    for (const item of signed ?? []) {
+      if (item.path && item.signedUrl) signedThumbMap.set(item.path, item.signedUrl);
+    }
+  }
+  const out = new Map<string, string | null>();
+  for (const p of posts) {
+    const resolved =
+      (p.thumbnail_path ? signedThumbMap.get(p.thumbnail_path) : undefined) ??
+      httpsImageUrl(p.thumbnail_url) ??
+      null;
+    out.set(p.id, resolved);
+  }
+  return out;
+}
+
 export async function campaignPerformance(db: Db, workspaceId: string, campaignId: string) {
   const deals = (await listDeals(db, workspaceId, campaignId)).filter((d) => d.influencer);
   const dealIds = deals.map((d) => d.id);
   if (!dealIds.length) return [];
-  const { data: posts, error } = await db.from("posts_thunder").select("id, deal_id, url, format, posted_at")
-    .eq("workspace_id", workspaceId).in("deal_id", dealIds).is("deleted_at", null);
+  const baseCols = "id, deal_id, url, format, posted_at, thumbnail_path";
+  const loadPosts = (columns: string) =>
+    db
+      .from("posts_thunder")
+      .select(columns)
+      .eq("workspace_id", workspaceId)
+      .in("deal_id", dealIds)
+      .is("deleted_at", null)
+      .overrideTypes<Array<{
+        id: string;
+        deal_id: string;
+        url: string;
+        format: string;
+        posted_at: string | null;
+        thumbnail_path: string | null;
+        thumbnail_url?: string | null;
+      }>, { merge: false }>();
+  const current = await loadPosts(`${baseCols}, thumbnail_url`);
+  const { data: posts, error } = isMissingColumn(current.error, "thumbnail_url")
+    ? await loadPosts(baseCols)
+    : current;
   fromDb(error, "Loading posts");
   const postIds = (posts ?? []).map((p) => p.id);
-  const latest = postIds.length
-    ? await db.from("post_latest_metrics_thunder").select("*").eq("workspace_id", workspaceId).in("post_id", postIds)
-    : { data: [], error: null };
+  const [latest, overridesMap, thumbMap] = await Promise.all([
+    postIds.length
+      ? db.from("post_latest_metrics_thunder").select("*").eq("workspace_id", workspaceId).in("post_id", postIds)
+      : Promise.resolve({ data: [], error: null }),
+    loadOverridesByPost(db, workspaceId, postIds),
+    resolvePostThumbnailUrls(db, posts ?? []),
+  ]);
   fromDb(latest.error, "Loading metrics");
   const lMap = new Map((latest.data ?? []).map((m) => [m.post_id as string, m as Metrics & { snapshot_point: string; captured_at: string }]));
   return deals.map((d) => {
     const ps = (posts ?? []).filter((p) => p.deal_id === d.id);
     return {
       deal: d,
-      posts: ps.map((p) => ({ ...p, latest: lMap.get(p.id) ?? null })),
+      posts: ps.map((p) => {
+        const apiLatest = lMap.get(p.id) ?? null;
+        const postOverrides = overridesMap.get(p.id);
+        const resolved = applyMetricOverrides(apiLatest, postOverrides);
+        return {
+          ...p,
+          thumbnailUrl: thumbMap.get(p.id) ?? null,
+          latest: resolved.effective as (Metrics & { snapshot_point?: string; captured_at?: string }) | null,
+          apiLatest,
+          overrides: postOverrides ?? {},
+          manualEngagementRate: resolved.manualEngagementRate,
+          overriddenKeys: resolved.overriddenKeys,
+        };
+      }),
     };
   });
 }

@@ -1,4 +1,4 @@
--- Thunder Mobile Bot Phase 2: Per-user, per-workspace persistent conversation state (thunder schema)
+  -- Thunder Mobile Bot Phase 2: Per-user, per-workspace persistent conversation state (thunder schema)
 create table if not exists thunder.mobile_bot_conversations_thunder (
   id               uuid primary key default gen_random_uuid(),
   workspace_id     uuid not null references thunder.workspaces_thunder(id) on delete cascade,
