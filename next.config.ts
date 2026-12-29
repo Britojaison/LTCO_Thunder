@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  devIndicators: false,
   cacheComponents: true,
   // "/" has no page of its own; send people to the dashboard page.
   async redirects() {

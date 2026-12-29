@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { computeRowFinancials } from "@/lib/import/financial-calc";
 import { isValidInvoiceUrl } from "@/lib/import/payment-status";
 import type { Db } from "@/lib/supabase/server";
 import { ServiceError, fromDb } from "./errors";
@@ -412,6 +413,93 @@ export async function updateDealInvoiceLink(
     .eq("id", dealId);
   fromDb(error, "Saving invoice link");
   return safeUrl;
+}
+
+export type CampaignDealCostEntry = {
+  dealId: string;
+  influencerName?: string;
+  costToClient: string;
+  costToInfluencer: string;
+  profit: string;
+};
+
+/**
+ * Validates and persists campaign-level influencer financial costs (client_price and payout)
+ * onto deals_thunder using computeRowFinancials. Preserves empty/null values without converting
+ * missing numbers to zero, and never modifies global influencer records or reel links.
+ */
+export async function updateCampaignDealCosts(
+  db: Db,
+  workspaceId: string,
+  campaignId: string,
+  entries: CampaignDealCostEntry[],
+): Promise<number> {
+  if (!z.uuid().safeParse(campaignId).success) {
+    throw new ServiceError("Invalid campaign ID.", "validation");
+  }
+  if (!entries.length) return 0;
+
+  const validated: Array<{
+    dealId: string;
+    client_price: number | null;
+    payout: number | null;
+  }> = [];
+
+  for (const entry of entries) {
+    if (!z.uuid().safeParse(entry.dealId).success) {
+      throw new ServiceError("Invalid influencer deal ID.", "validation");
+    }
+
+    const calc = computeRowFinancials({
+      "Cost to Client": entry.costToClient,
+      "Cost to Influencer": entry.costToInfluencer,
+      Profit: entry.profit,
+    });
+
+    const label = entry.influencerName ? `${entry.influencerName}: ` : "";
+    if (calc.status === "invalid" || calc.errors.length > 0) {
+      throw new ServiceError(`${label}${calc.errors[0] ?? "Invalid financial values."}`, "validation");
+    }
+
+    if (
+      calc.derivedField === null &&
+      calc.warnings.length > 0 &&
+      !calc.inconsistent &&
+      (calc.costToInfluencer === null || calc.costToClient === null)
+    ) {
+      throw new ServiceError(`${label}${calc.warnings[0]}`, "validation");
+    }
+
+    validated.push({
+      dealId: entry.dealId,
+      client_price: calc.costToClient,
+      payout: calc.costToInfluencer,
+    });
+  }
+
+  let updatedCount = 0;
+  for (const row of validated) {
+    const { data, error } = await db
+      .from("deals_thunder")
+      .update({
+        client_price: row.client_price,
+        payout: row.payout,
+      })
+      .eq("workspace_id", workspaceId)
+      .eq("campaign_id", campaignId)
+      .eq("id", row.dealId)
+      .is("deleted_at", null)
+      .select("id")
+      .maybeSingle();
+
+    fromDb(error, "Saving influencer costs");
+    if (!data) {
+      throw new ServiceError("Influencer deal not found in this campaign.", "not_found");
+    }
+    updatedCount += 1;
+  }
+
+  return updatedCount;
 }
 
 // ── CSV export (internal: includes payouts) ──────────────────

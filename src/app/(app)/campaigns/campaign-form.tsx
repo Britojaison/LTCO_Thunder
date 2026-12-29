@@ -7,6 +7,7 @@ import { useActionState, useState } from "react";
 import type { FormState } from "./actions";
 import { btnPrimary, btnSecondary, Card, Field, inputCls } from "@/components/ui";
 import { CardColorPicker } from "./card-color-picker";
+import { InfluencerCostsSection, type CampaignCostDealItem } from "./influencer-costs-section";
 
 type Initial = {
   brand_id?: string; name?: string; brief?: string | null; objective?: string | null;
@@ -14,12 +15,15 @@ type Initial = {
   deliverables?: { format: string; count: number }[];
 };
 
-export function CampaignForm({ action, deleteAction, brands, members, initial = {}, cancelHref, submitLabel }: {
+export function CampaignForm({ action, deleteAction, brands, members, initial = {}, deals, cancelHref, submitLabel }: {
   action: (s: FormState, f: FormData) => Promise<FormState>;
   deleteAction?: () => Promise<{ error?: string }>;
   brands: { id: string; name: string }[];
   members: { user_id: string; name: string }[];
-  initial?: Initial; cancelHref: string; submitLabel: string;
+  initial?: Initial;
+  deals?: CampaignCostDealItem[];
+  cancelHref: string;
+  submitLabel: string;
 }) {
   const router = useRouter();
   const [state, formAction, pending] = useActionState<FormState, FormData>(action, {});
@@ -89,7 +93,14 @@ export function CampaignForm({ action, deleteAction, brands, members, initial = 
           ))}
         </div>
       </Card>
-      <p className="text-xs text-[#71717A]">Cost to client, cost to agency and profit are calculated from each influencer’s deal in this campaign.</p>
+      {deals ? (
+        <InfluencerCostsSection
+          deals={deals}
+          restoredJson={typeof v?.deal_costs_json === "string" ? v.deal_costs_json : undefined}
+        />
+      ) : (
+        <p className="text-xs text-[#71717A]">Cost to client, cost to agency and profit are calculated from each influencer’s deal in this campaign.</p>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <PendingButton pending={pending || deleting} className={btnPrimary}>{submitLabel}</PendingButton>

@@ -5,7 +5,9 @@ import { refresh, revalidatePath } from "next/cache";
 import { requireWorkspace } from "@/lib/auth";
 import { formToDefaults, formToObject } from "@/lib/form";
 import { ServiceError } from "@/lib/services/errors";
+import { z } from "zod";
 import { createCampaign, updateCampaign, deleteCampaign, setCampaignStatus, setCampaignPoc, addInfluencersToCampaign, quickAddToCampaign } from "@/lib/services/campaigns";
+import { updateCampaignDealCosts, type CampaignDealCostEntry } from "@/lib/services/deals";
 
 export type FormState = { error?: string; values?: Record<string, string | string[]> };
 const message = (e: unknown) => (e instanceof ServiceError ? e.message : "Something went wrong. Please try again.");
@@ -22,12 +24,39 @@ export async function createCampaignAction(_: FormState, form: FormData): Promis
   redirect(`/campaigns/${id}`);
 }
 
+const dealCostsSchema = z.array(
+  z.object({
+    dealId: z.string(),
+    influencerName: z.string().optional(),
+    costToClient: z.string(),
+    costToInfluencer: z.string(),
+    profit: z.string(),
+  }),
+);
+
 export async function updateCampaignAction(id: string, _: FormState, form: FormData): Promise<FormState> {
   const { db, workspace } = await requireWorkspace();
   try {
+    const rawCosts = form.get("deal_costs_json");
+    let dealCosts: CampaignDealCostEntry[] = [];
+    if (typeof rawCosts === "string" && rawCosts.trim()) {
+      const parsedJson = JSON.parse(rawCosts) as unknown;
+      const parsedCosts = dealCostsSchema.safeParse(parsedJson);
+      if (!parsedCosts.success) {
+        throw new ServiceError("Invalid influencer cost payload.", "validation");
+      }
+      dealCosts = parsedCosts.data;
+    }
+
     await updateCampaign(db, workspace.id, id, formToObject(form));
+    if (dealCosts.length > 0) {
+      await updateCampaignDealCosts(db, workspace.id, id, dealCosts);
+    }
     revalidatePath("/campaigns");
     revalidatePath(`/campaigns/${id}`);
+    revalidatePath(`/campaigns/${id}/deals`);
+    revalidatePath(`/campaigns/${id}/performance`);
+    revalidatePath("/dashboard");
   } catch (e) {
     return { error: message(e), values: formToDefaults(form) };
   }

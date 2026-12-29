@@ -4,7 +4,7 @@ import { ServiceError, fromDb, isMissingColumn } from "./errors";
 import { BUCKET, uploadImage } from "./storage";
 import { METRIC_KEYS, type Metrics } from "./metrics";
 import { listDeals } from "./deals";
-import { canonicalMediaUrl, httpsImageUrl } from "@/lib/reel-links";
+import { canonicalMediaUrl, httpsImageUrl, instagramPostLink } from "@/lib/reel-links";
 
 /** Posts (per deal) and their 24h / 7d / 30d metric snapshots. */
 
@@ -90,7 +90,19 @@ function checkThumbnailWrite(error: { message: string; code?: string } | null, l
   fromDb(error, label);
 }
 
-export async function addPost(db: Db, workspaceId: string, userId: string, dealId: string, input: unknown, thumbnail?: ThumbnailInput) {
+export type AddPostSyncStatus = {
+  status: "synced" | "pending" | "unavailable" | "not_applicable";
+  reason?: string;
+};
+
+export async function addPost(
+  db: Db,
+  workspaceId: string,
+  userId: string,
+  dealId: string,
+  input: unknown,
+  thumbnail?: ThumbnailInput,
+): Promise<{ postId: string; sync: AddPostSyncStatus }> {
   const p = postInput.safeParse(input);
   if (!p.success) throw new ServiceError(p.error.issues[0].message, "validation");
   const postedAt = p.data.posted_at ? toIstTimestamp(p.data.posted_at) : null;
@@ -129,18 +141,36 @@ export async function addPost(db: Db, workspaceId: string, userId: string, dealI
       .eq("workspace_id", workspaceId).eq("id", dealId).is("posting_date", null);
   }
 
+  let sync: AddPostSyncStatus = { status: p.data.format === "story" ? "not_applicable" : "pending" };
+
   // Best-effort initial metric fetch for newly added public Reels with bounded backoff; never blocks post/campaign creation.
   if (p.data.format !== "story") {
     try {
       const { instagramEnabled, refreshSelectedReelsFromInstagram } = await import("./instagram");
-      if (instagramEnabled()) {
+      if (!instagramEnabled()) {
+        sync = { status: "pending", reason: "Instagram sync is not configured." };
+      } else {
         for (let attempt = 0; attempt < 2; attempt++) {
           try {
             const syncRes = await refreshSelectedReelsFromInstagram(db, workspaceId, userId, [postId]);
-            if (syncRes.updated > 0 || syncRes.skipped.length > 0) break;
+            if (syncRes.updated > 0) {
+              sync = { status: "synced" };
+              break;
+            }
+            if (syncRes.skipped.length > 0) {
+              sync = { status: "unavailable", reason: syncRes.skipped[0]?.reason };
+              break;
+            }
             const errMsg = syncRes.failed[0]?.reason ?? "";
-            if (/rate limit|token|permission|not a public|isn't set up/i.test(errMsg)) break;
+            if (/not a public Business\/Creator account|handle changed/i.test(errMsg)) {
+              sync = { status: "unavailable", reason: errMsg };
+              break;
+            }
+            sync = { status: "pending", reason: errMsg || "Metrics sync is pending." };
+            if (/rate limit|token|permission|isn't set up/i.test(errMsg)) break;
           } catch (syncErr) {
+            const reason = syncErr instanceof ServiceError ? syncErr.message : "Temporary Instagram sync error.";
+            sync = { status: "pending", reason };
             if (syncErr instanceof ServiceError && syncErr.code === "validation") break;
           }
           if (attempt === 0) {
@@ -149,9 +179,11 @@ export async function addPost(db: Db, workspaceId: string, userId: string, dealI
         }
       }
     } catch {
-      // Never block adding a post or campaign creation on initial metric sync
+      sync = { status: "pending", reason: "Metrics sync is pending." };
     }
   }
+
+  return { postId, sync };
 }
 
 export async function updatePostThumbnail(db: Db, workspaceId: string, postId: string, thumbnail: ThumbnailInput) {
@@ -290,4 +322,84 @@ export async function campaignPerformance(db: Db, workspaceId: string, campaignI
       posts: ps.map((p) => ({ ...p, latest: lMap.get(p.id) ?? null })),
     };
   });
+}
+
+export type ExistingReelMatch = {
+  postId: string;
+  url: string;
+  shortcode: string;
+  dealId: string;
+  campaignId: string | null;
+  campaignName: string | null;
+  influencerId: string | null;
+  influencerName: string | null;
+  influencerHandle: string | null;
+};
+
+/**
+ * Finds all non-deleted workspace reel/post records matching an Instagram shortcode,
+ * along with their associated influencer and campaign details.
+ */
+export async function findWorkspaceReelByShortcode(
+  db: Db,
+  workspaceId: string,
+  reelUrlOrCode: string,
+): Promise<ExistingReelMatch[]> {
+  const link = instagramPostLink(reelUrlOrCode);
+  const shortcode = link?.code ?? reelUrlOrCode.trim().replace(/^\/+|\/+$/g, "");
+  if (!shortcode) return [];
+
+  const { data, error } = await db
+    .from("posts_thunder")
+    .select(
+      "id, url, deal_id, deal:deals_thunder(id, deleted_at, campaign:campaigns_thunder(id, name, deleted_at), influencer:influencers_thunder(id, name, handle, deleted_at))",
+    )
+    .eq("workspace_id", workspaceId)
+    .is("deleted_at", null)
+    .ilike("url", `%/${shortcode}%`);
+
+  fromDb(error, "Checking duplicate reel");
+
+  type JoinedDeal = {
+    id?: string;
+    deleted_at?: string | null;
+    campaign?: { id?: string; name?: string | null; deleted_at?: string | null } | { id?: string; name?: string | null; deleted_at?: string | null }[] | null;
+    influencer?: { id?: string; name?: string | null; handle?: string | null; deleted_at?: string | null } | { id?: string; name?: string | null; handle?: string | null; deleted_at?: string | null }[] | null;
+  };
+
+  const matches: ExistingReelMatch[] = [];
+  for (const row of (data ?? []) as Array<{
+    id: string;
+    url: string;
+    deal_id: string;
+    deal?: JoinedDeal | JoinedDeal[] | null;
+  }>) {
+    const rowCode = instagramPostLink(row.url)?.code;
+    if (rowCode !== shortcode) continue;
+
+    const deal = Array.isArray(row.deal) ? row.deal[0] : row.deal;
+    if (deal?.deleted_at) continue;
+
+    const campaignRaw = deal?.campaign;
+    const campaign = Array.isArray(campaignRaw) ? campaignRaw[0] : campaignRaw;
+    if (campaign?.deleted_at) continue;
+
+    const influencerRaw = deal?.influencer;
+    const influencer = Array.isArray(influencerRaw) ? influencerRaw[0] : influencerRaw;
+    if (influencer?.deleted_at) continue;
+
+    matches.push({
+      postId: row.id,
+      url: canonicalMediaUrl(row.url) ?? row.url,
+      shortcode,
+      dealId: row.deal_id,
+      campaignId: campaign?.id ?? null,
+      campaignName: campaign?.name ?? null,
+      influencerId: influencer?.id ?? null,
+      influencerName: influencer?.name ?? null,
+      influencerHandle: influencer?.handle ?? null,
+    });
+  }
+
+  return matches;
 }
