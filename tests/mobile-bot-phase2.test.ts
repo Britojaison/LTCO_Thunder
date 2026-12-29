@@ -739,4 +739,107 @@ describe("Thunder Mobile Bot Phase 2 — Server FSM & Workflows", () => {
     });
     expect(unavailTurn.newMessages.at(-1)?.text).toContain("Metrics unavailable:");
   });
+
+  it("completes workspace_select for current, other, unauthorized, and stale workspace selections", async () => {
+    const db = makeMockDb();
+    const wsPrompt = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, makeEmptySession(), {
+      kind: "action",
+      text: "/workspace",
+    });
+    expect(wsPrompt.session.currentState).toBe("workspace_select");
+
+    const sameWs = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, wsPrompt.session, {
+      kind: "selection",
+      value: WS_ID,
+      text: "Thunder Agency",
+      expectedState: "workspace_select",
+    });
+    expect(sameWs.session.currentState).toBe("idle");
+    expect(sameWs.newMessages.at(-1)?.text).toContain("Continuing in Thunder Agency");
+
+    const otherWs = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, wsPrompt.session, {
+      kind: "selection",
+      value: "88888888-8888-4888-8888-888888888888",
+      text: "Second Workspace",
+      expectedState: "workspace_select",
+    });
+    expect(otherWs.session.currentState).toBe("idle");
+    expect(otherWs.newMessages.at(-1)?.text).toContain("Switched active workspace to Second Workspace");
+
+    const unauthWs = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, wsPrompt.session, {
+      kind: "selection",
+      value: "99999999-9999-4999-8999-999999999999",
+      text: "Foreign Workspace",
+      expectedState: "workspace_select",
+    });
+    expect(unauthWs.newMessages.at(-1)?.kind).toBe("error");
+    expect(unauthWs.newMessages.at(-1)?.text).toContain("don't have access");
+
+    const staleWs = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, sameWs.session, {
+      kind: "selection",
+      value: "88888888-8888-4888-8888-888888888888",
+      text: "Second Workspace",
+      expectedState: "workspace_select",
+    });
+    expect(staleWs.newMessages[0]?.kind).toBe("warning");
+  });
+
+  it("defers new influencer creation in Add Reel until final confirmation and prevents writes on Cancel", async () => {
+    const db = makeMockDb();
+    mocks.listOpenCampaigns.mockResolvedValue([{ id: CAMP_ID, name: "Diwali Launch", brand: "Tata" }]);
+    mocks.getCampaign.mockResolvedValue({ id: CAMP_ID, name: "Diwali Launch" });
+    mocks.findByHandle.mockResolvedValue(null);
+
+    const s1 = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, makeEmptySession(), {
+      kind: "text",
+      text: "https://www.instagram.com/reel/DeferredInf1/",
+    });
+    const s2 = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, s1.session, {
+      kind: "action",
+      value: "existing_campaign",
+      expectedState: "add_reel_choose_campaign_mode",
+    });
+    const s3 = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, s2.session, {
+      kind: "selection",
+      value: CAMP_ID,
+      expectedState: "add_reel_select_campaign",
+    });
+    const s4 = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, s3.session, {
+      kind: "action",
+      value: "new_influencer_for_reel",
+      expectedState: "add_reel_select_influencer",
+    });
+    expect(s4.session.currentState).toBe("add_reel_new_influencer_form");
+
+    const s5 = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, s4.session, {
+      kind: "form",
+      formValues: { handle: "@deferred.creator", name: "Deferred Creator" },
+      expectedState: "add_reel_new_influencer_form",
+    });
+    expect(s5.session.currentState).toBe("add_reel_confirm");
+    expect(mocks.createInfluencer).not.toHaveBeenCalled();
+
+    const cancelled = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, s5.session, {
+      kind: "action",
+      text: "/cancel",
+    });
+    expect(cancelled.session.currentState).toBe("idle");
+    expect(mocks.createInfluencer).not.toHaveBeenCalled();
+    expect(mocks.addPost).not.toHaveBeenCalled();
+
+    const confirmed = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, s5.session, {
+      kind: "action",
+      value: "confirm_save_reel",
+      expectedState: "add_reel_confirm",
+    });
+    expect(confirmed.session.currentState).toBe("idle");
+    expect(mocks.createInfluencer).toHaveBeenCalledTimes(1);
+    expect(mocks.createInfluencer).toHaveBeenCalledWith(
+      db,
+      WS_ID,
+      USER_ID,
+      expect.objectContaining({ name: "Deferred Creator", handle: "deferred.creator" }),
+    );
+    expect(mocks.addPost).toHaveBeenCalledTimes(1);
+  });
 });

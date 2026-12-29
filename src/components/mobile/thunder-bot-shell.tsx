@@ -266,16 +266,100 @@ export function ThunderBotShell({
     }
   };
 
-  const handleSelectOption = (opt: BotSelectionOption, sourceMsg: BotMessage) => {
-    if (session.currentState === "workspace_select") {
-      handleSelectWorkspace(opt.value, opt.title);
+  const handleSelectOption = async (opt: BotSelectionOption, sourceMsg: BotMessage) => {
+    const expectedState = sourceMsg.stepState ?? session.currentState;
+    if (expectedState === "workspace_select") {
+      if (isBotBusy || isSwitchingWs) return;
+      if (!isOnline) {
+        const nowIso = new Date().toISOString();
+        msgSeqRef.current += 1;
+        setSession((prev) => ({
+          ...prev,
+          messages: [
+            ...prev.messages,
+            {
+              id: `bot-offline-${nowIso}-${msgSeqRef.current}`,
+              sender: "bot",
+              kind: "error",
+              text: "You're offline. Check your internet connection.",
+              timestamp: nowIso,
+            },
+          ],
+        }));
+        return;
+      }
+
+      setIsBotBusy(true);
+      let validatedOk = false;
+      try {
+        const res = await fetch("/api/mobile/bot", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            kind: "selection",
+            value: opt.value,
+            text: opt.title,
+            expectedState,
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          session?: BotPersistedSession;
+          newMessages?: BotMessage[];
+          error?: string;
+        };
+        if (!res.ok || !data.session) {
+          const nowIso = new Date().toISOString();
+          msgSeqRef.current += 1;
+          setSession((prev) => ({
+            ...prev,
+            messages: [
+              ...prev.messages,
+              {
+                id: `bot-err-${nowIso}-${msgSeqRef.current}`,
+                sender: "bot",
+                kind: "error",
+                text: data.error || "Could not switch workspace. Please try again.",
+                timestamp: nowIso,
+              },
+            ],
+          }));
+          return;
+        }
+        setSession(data.session);
+        const lastBot = [...(data.newMessages ?? [])].reverse().find((m) => m.sender === "bot");
+        validatedOk = lastBot?.kind !== "error" && lastBot?.kind !== "warning";
+      } catch {
+        const nowIso = new Date().toISOString();
+        msgSeqRef.current += 1;
+        setSession((prev) => ({
+          ...prev,
+          messages: [
+            ...prev.messages,
+            {
+              id: `bot-net-${nowIso}-${msgSeqRef.current}`,
+              sender: "bot",
+              kind: "error",
+              text: "You're offline. Check your internet connection.",
+              timestamp: nowIso,
+            },
+          ],
+        }));
+        return;
+      } finally {
+        setIsBotBusy(false);
+      }
+
+      if (validatedOk && opt.value !== activeWorkspace.id) {
+        handleSelectWorkspace(opt.value, opt.title);
+      }
       return;
     }
+
     void sendBotTurn({
       kind: "selection",
       value: opt.value,
       text: opt.title,
-      expectedState: sourceMsg.stepState ?? session.currentState,
+      expectedState,
     });
   };
 

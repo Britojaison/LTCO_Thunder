@@ -148,4 +148,52 @@ describe("Thunder Mobile PWA Phase 3 — API Security, Rate Limiting & Diagnosti
     const body = (await res.json()) as { error: string };
     expect(body.error).not.toMatch(/postgres|supabase|relation/i);
   });
+
+  it("refuses silent in-memory fallback in production when mobile_bot_conversations_thunder is missing", async () => {
+    const actualMobileBot = await vi.importActual<typeof import("@/lib/services/mobile-bot")>(
+      "@/lib/services/mobile-bot",
+    );
+    const prevEnv = process.env.NODE_ENV;
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      const missingTableDb = {
+        from() {
+          const chain: Record<string, unknown> = {
+            select() { return chain; },
+            eq() { return chain; },
+            maybeSingle() {
+              return Promise.resolve({
+                data: null,
+                error: { code: "PGRST205", message: "Could not find the table 'thunder.mobile_bot_conversations_thunder'" },
+              });
+            },
+            upsert() {
+              return Promise.resolve({
+                data: null,
+                error: { code: "42P01", message: 'relation "thunder.mobile_bot_conversations_thunder" does not exist' },
+              });
+            },
+          };
+          return chain;
+        },
+      };
+
+      await expect(
+        actualMobileBot.loadMobileBotSession(missingTableDb as never, WS_ID, USER_ID, "Brito", "b@a.com"),
+      ).rejects.toThrow("Conversation storage is temporarily unavailable. Please try again.");
+
+      await expect(
+        actualMobileBot.saveMobileBotSession(missingTableDb as never, WS_ID, USER_ID, {
+          activeWorkflow: null,
+          currentState: "idle",
+          pendingData: {},
+          history: [],
+          messages: [],
+          lastActivityAt: "2026-12-29T09:00:00.000Z",
+        }),
+      ).rejects.toThrow("Conversation storage is temporarily unavailable. Please try again.");
+    } finally {
+      vi.stubEnv("NODE_ENV", prevEnv ?? "test");
+    }
+  });
 });

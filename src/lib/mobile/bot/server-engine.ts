@@ -1060,6 +1060,41 @@ export async function handleMobileBotTurn(
 
     // 4. State-specific transitions
     switch (sessionWithUser.currentState) {
+      case "workspace_select": {
+        const targetWsId = rawText.trim();
+        if (!z.uuid().safeParse(targetWsId).success) {
+          const err = makeBotMsg(
+            { kind: "error", text: "Please select a valid workspace from the list." },
+            nowIso,
+            "ws-bad",
+          );
+          return commit({ ...sessionWithUser, messages: [...sessionWithUser.messages, err].slice(-40) }, [err]);
+        }
+        const targetWs = context.workspaces.find((w) => w.id === targetWsId);
+        if (!targetWs) {
+          const err = makeBotMsg(
+            { kind: "error", text: "You don't have access to that workspace." },
+            nowIso,
+            "ws-unauth",
+          );
+          return commit({ ...sessionWithUser, messages: [...sessionWithUser.messages, err].slice(-40) }, [err]);
+        }
+        const msg = makeBotMsg(
+          {
+            kind: "confirmation",
+            text:
+              targetWs.id === context.activeWorkspace.id
+                ? `Continuing in ${targetWs.name}.`
+                : `Switched active workspace to ${targetWs.name}.`,
+            actions: WELCOME_QUICK_ACTIONS,
+            actionLayout: "grid",
+          },
+          nowIso,
+          "ws-done",
+        );
+        return commit(resetToIdle(sessionWithUser, [msg]), [msg]);
+      }
+
       case "add_influencer_awaiting_url": {
         const awaitingIntent = detectBotIntent(rawText);
         if (awaitingIntent.type === "instagram_reel") {
@@ -1428,18 +1463,12 @@ export async function handleMobileBotTurn(
         }
 
         const existing = await findByHandle(db, workspaceId, handle);
-        const influencerId = existing
-          ? existing.id
-          : await createInfluencer(db, workspaceId, userId, {
-              name,
-              handle,
-              open_to_barter: false,
-            });
         const finalName = existing ? existing.name : name;
 
         const pending: Record<string, unknown> = {
           ...sessionWithUser.pendingData,
-          influencerId,
+          influencerId: existing ? existing.id : undefined,
+          newInfluencer: existing ? undefined : { name, handle },
           influencerName: finalName,
           influencerHandle: handle,
         };
@@ -1505,7 +1534,24 @@ export async function handleMobileBotTurn(
           return commit(resetToIdle(sessionWithUser, [err]), [err]);
         }
 
-        const influencerId = String(p.influencerId ?? "");
+        let influencerId = typeof p.influencerId === "string" && p.influencerId ? p.influencerId : "";
+        const newInf = p.newInfluencer as { name: string; handle: string } | undefined;
+        if (!influencerId && newInf) {
+          const existingInf = await findByHandle(db, workspaceId, newInf.handle);
+          influencerId = existingInf
+            ? existingInf.id
+            : await createInfluencer(db, workspaceId, userId, {
+                name: newInf.name,
+                handle: newInf.handle,
+                open_to_barter: false,
+              });
+        }
+
+        if (!influencerId) {
+          const err = makeBotMsg({ kind: "error", text: "Influencer selection was lost. Please try again." }, nowIso, "lost-inf");
+          return commit(resetToIdle(sessionWithUser, [err]), [err]);
+        }
+
         const stages = await listStages(db, workspaceId);
         const firstStageId = stages[0]?.id;
         if (!firstStageId) {

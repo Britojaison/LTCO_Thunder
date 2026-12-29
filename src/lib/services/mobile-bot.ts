@@ -8,10 +8,14 @@ import type {
   BotWorkflowName,
   BotWorkflowState,
 } from "@/lib/mobile/bot/types";
-import { fromDb } from "./errors";
+import { ServiceError, fromDb } from "./errors";
 
 const MAX_STORED_MESSAGES = 40;
 const inMemoryFallbackSessions = new Map<string, BotPersistedSession>();
+
+function allowMemoryFallback(): boolean {
+  return process.env.NODE_ENV === "test" || process.env.MOBILE_BOT_ALLOW_MEMORY_FALLBACK === "true";
+}
 
 function fallbackKey(workspaceId: string, userId: string): string {
   return `${workspaceId}:${userId}`;
@@ -54,11 +58,19 @@ export async function loadMobileBotSession(
     .maybeSingle();
 
   if (isMissingBotTable(error)) {
-    const cached = inMemoryFallbackSessions.get(fallbackKey(workspaceId, userId));
-    return {
-      session: cached ?? createEmptyPersistedSession(userName, email),
-      persisted: false,
-    };
+    console.error("[mobile-bot] Missing thunder.mobile_bot_conversations_thunder table", {
+      code: error?.code ?? null,
+      workspaceId,
+      userId,
+    });
+    if (allowMemoryFallback()) {
+      const cached = inMemoryFallbackSessions.get(fallbackKey(workspaceId, userId));
+      return {
+        session: cached ?? createEmptyPersistedSession(userName, email),
+        persisted: false,
+      };
+    }
+    throw new ServiceError("Conversation storage is temporarily unavailable. Please try again.", "db");
   }
   fromDb(error, "Loading bot conversation");
 
@@ -110,13 +122,21 @@ export async function saveMobileBotSession(
     .upsert(payload, { onConflict: "workspace_id,user_id" });
 
   if (isMissingBotTable(error)) {
-    inMemoryFallbackSessions.set(fallbackKey(workspaceId, userId), {
-      ...session,
-      history: payload.history,
-      messages: payload.messages,
-      lastActivityAt: nowIso,
+    console.error("[mobile-bot] Missing thunder.mobile_bot_conversations_thunder table on save", {
+      code: error?.code ?? null,
+      workspaceId,
+      userId,
     });
-    return false;
+    if (allowMemoryFallback()) {
+      inMemoryFallbackSessions.set(fallbackKey(workspaceId, userId), {
+        ...session,
+        history: payload.history,
+        messages: payload.messages,
+        lastActivityAt: nowIso,
+      });
+      return false;
+    }
+    throw new ServiceError("Conversation storage is temporarily unavailable. Please try again.", "db");
   }
   fromDb(error, "Saving bot conversation");
   return true;

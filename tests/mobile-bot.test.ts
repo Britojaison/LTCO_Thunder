@@ -121,7 +121,7 @@ describe("Thunder Mobile PWA & Thunder Bot Phase 1", () => {
   });
 
   it("provides a valid scoped mobile PWA manifest without affecting desktop routes", () => {
-    const manifestPath = path.resolve("d:/88GB/LTCO_Thunder/public/mobile/manifest.webmanifest");
+    const manifestPath = path.resolve(process.cwd(), "public", "mobile", "manifest.webmanifest");
     const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
       name: string;
       short_name: string;
