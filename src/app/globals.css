@@ -278,6 +278,15 @@ input[type="checkbox"] {
   background-color: rgba(24, 24, 27, 0.32);
 }
 
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 .paper-preview,
 .brand-report-sheet,
 .report-doc {

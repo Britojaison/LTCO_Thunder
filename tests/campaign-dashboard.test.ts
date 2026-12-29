@@ -23,6 +23,7 @@ vi.mock("@/lib/services/campaigns", () => ({
         ],
       ],
     ]),
+  campaignReelCountMap: async () => new Map([["ongoing", 8]]),
   memberName: vi.fn(),
 }));
 vi.mock("@/lib/services/team", () => ({ listMembers: async () => [] }));

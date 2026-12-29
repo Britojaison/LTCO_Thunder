@@ -20,10 +20,10 @@ export function CampaignTabs({
     ...(!compact ? ([["report", "Client report", `/campaigns/${id}/report`]] as const) : []),
   ] as const;
   return (
-    <nav className={`flex flex-wrap items-center gap-6 ${compact ? "" : "border-b border-[#E9E3D9]"}`}>
+    <nav className={`flex flex-nowrap items-center gap-4 overflow-x-auto sm:flex-wrap sm:gap-6 sm:overflow-visible ${compact ? "" : "border-b border-[#E9E3D9]"}`}>
       {tabs.map(([key, label, href]) => (
         <Link key={key} href={href}
-          className={`inline-flex items-center gap-1.5 border-b-2 pb-2 text-sm font-medium transition-colors duration-200 ${
+          className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 pb-2 text-sm font-medium transition-colors duration-200 ${
             compact ? "" : "-mb-px pt-2"
           } ${
             key === active

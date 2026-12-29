@@ -582,3 +582,35 @@ export async function campaignInfluencersMap(db: Db, workspaceId: string, ids: s
   }
   return out;
 }
+
+/** Per campaign: count of non-deleted Reel posts linked via active deals. */
+export async function campaignReelCountMap(db: Db, workspaceId: string, ids: string[]) {
+  const out = new Map<string, number>();
+  if (!ids.length) return out;
+  const { data: deals, error: dErr } = await db
+    .from("deals_thunder")
+    .select("id, campaign_id")
+    .eq("workspace_id", workspaceId)
+    .in("campaign_id", ids)
+    .is("deleted_at", null);
+  fromDb(dErr, "Loading campaign deals for reel counts");
+  const dealList = (deals ?? []) as Array<{ id: string; campaign_id: string }>;
+  if (!dealList.length) return out;
+
+  const dealToCampaign = new Map(dealList.map((d) => [d.id, d.campaign_id]));
+  const { data: posts, error: pErr } = await db
+    .from("posts_thunder")
+    .select("deal_id, format")
+    .eq("workspace_id", workspaceId)
+    .in("deal_id", dealList.map((d) => d.id))
+    .is("deleted_at", null);
+  fromDb(pErr, "Loading campaign reel counts");
+
+  for (const p of (posts ?? []) as Array<{ deal_id: string; format: string }>) {
+    if (p.format !== "reel") continue;
+    const cId = dealToCampaign.get(p.deal_id);
+    if (!cId) continue;
+    out.set(cId, (out.get(cId) ?? 0) + 1);
+  }
+  return out;
+}

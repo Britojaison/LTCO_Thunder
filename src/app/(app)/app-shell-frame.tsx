@@ -1,9 +1,12 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { MobileBottomNav } from "./mobile-bottom-nav";
 
 const contentWidth = "mx-auto w-full max-w-[1664px] px-4 md:px-[34px]";
+const SCROLL_THRESHOLD = 6;
+const TOP_VISIBLE_OFFSET = 16;
 
 export function AppShellFrame({
   header,
@@ -14,6 +17,42 @@ export function AppShellFrame({
 }) {
   const pathname = usePathname();
   const isDashboard = pathname === "/dashboard" || pathname?.startsWith("/dashboard/");
+  const [headerVisible, setHeaderVisible] = useState(true);
+  const lastScrollY = useRef(0);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mobileQuery = window.matchMedia("(max-width: 1023px)");
+    lastScrollY.current = Math.max(0, window.scrollY);
+
+    const onScroll = () => {
+      if (!mobileQuery.matches) {
+        setHeaderVisible(true);
+        return;
+      }
+      const currentY = Math.max(0, window.scrollY);
+      if (currentY <= TOP_VISIBLE_OFFSET) {
+        setHeaderVisible(true);
+        lastScrollY.current = currentY;
+        return;
+      }
+      const delta = currentY - lastScrollY.current;
+      if (Math.abs(delta) < SCROLL_THRESHOLD) return;
+      setHeaderVisible(delta < 0);
+      lastScrollY.current = currentY;
+    };
+
+    const onMediaChange = () => {
+      if (!mobileQuery.matches) setHeaderVisible(true);
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    mobileQuery.addEventListener("change", onMediaChange);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      mobileQuery.removeEventListener("change", onMediaChange);
+    };
+  }, []);
 
   return (
     <>
@@ -27,21 +66,26 @@ export function AppShellFrame({
       )}
       <div
         data-persistent-app-shell="true"
-        className={`app-topbar sticky top-0 z-[1000] pt-6 ${contentWidth}`}
+        className={`app-topbar sticky top-0 z-[1000] pt-[max(12px,env(safe-area-inset-top))] transition-transform duration-[230ms] ease-out motion-reduce:transition-none lg:translate-y-0 lg:pt-6 lg:transition-none ${
+          headerVisible
+            ? "translate-y-0"
+            : "-translate-y-full pointer-events-none lg:pointer-events-auto"
+        } ${contentWidth}`}
       >
         {header}
       </div>
       <div
         id="dashboard-greeting-slot"
-        className={isDashboard ? `relative z-20 mt-6 pb-4 sm:mt-8 ${contentWidth}` : "hidden"}
+        className={isDashboard ? `relative z-20 mt-4 pb-2 sm:mt-8 sm:pb-4 ${contentWidth}` : "hidden"}
       />
       <main
-        className={`app-main relative z-10 flex flex-1 flex-col overflow-x-clip bg-transparent pb-10 ${
-          isDashboard ? "mt-4 pt-0" : "pt-6"
+        className={`app-main relative z-10 flex flex-1 flex-col overflow-x-clip bg-[#F6F7F8] pb-24 lg:bg-transparent lg:pb-10 ${
+          isDashboard ? "mt-2 pt-0 lg:mt-4" : "pt-4 lg:pt-6"
         } ${contentWidth}`}
       >
         {children}
       </main>
+      <MobileBottomNav />
     </>
   );
 }

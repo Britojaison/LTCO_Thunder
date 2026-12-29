@@ -34,6 +34,7 @@ import { CreatorSearchBar } from "./creator-search-bar";
 import { ExternalCategoryCreators } from "./external-category-creators";
 import { FilterPanel } from "./filter-panel";
 import { InstagramDiscoveryCard } from "./instagram-discovery-card";
+import { MobileFilterSheet } from "./mobile-filter-sheet";
 import { ResultsTable } from "./results-table";
 import { SaveSearchForm } from "./save-search-form";
 import { deleteSavedSearchAction } from "./actions";
@@ -227,9 +228,14 @@ async function SearchView({
         <div className="flex flex-wrap items-center gap-2.5">
           <ClearSelectionButton />
           <BulkDeleteIconButton />
-          <ToolPanel label={<>Filters{chips.some((chip) => chip.key !== "q") && <span className="creator-count">{chips.filter((chip) => chip.key !== "q").length}</span>}</>}>
+          <MobileFilterSheet activeCount={chips.filter((chip) => chip.key !== "q").length}>
             <FilterPanel filters={filters} vocab={vocab} sort={sort} view={viewParam} />
-          </ToolPanel>
+          </MobileFilterSheet>
+          <div className="hidden md:block">
+            <ToolPanel label={<>Filters{chips.some((chip) => chip.key !== "q") && <span className="creator-count">{chips.filter((chip) => chip.key !== "q").length}</span>}</>}>
+              <FilterPanel filters={filters} vocab={vocab} sort={sort} view={viewParam} />
+            </ToolPanel>
+          </div>
           <ToolPanel label="Saved searches">
             {saved.length === 0 && <p className="mb-3 text-sm text-stone-600">No saved searches yet.</p>}
             <ul className="mb-3 space-y-1">

@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { ThunderLoadingBoundary } from "@/components/ui/thunder-loading-boundary";
 import { requireWorkspace } from "@/lib/auth";
-import { compact, pct } from "@/lib/format";
+import { compact, inr, pct } from "@/lib/format";
 import { getTimeOfDayGreeting, resolveGreetingName } from "@/lib/greeting";
 import { classifyAndRankReels, QUADRANT_META } from "@/lib/reels-ranking";
 import { loadDashboardSummary } from "@/lib/services/dashboard";
@@ -84,9 +84,84 @@ async function DashboardContent() {
   const showFinancialPerformance = Boolean(
     summary.financialPerformance?.enabled && summary.financialPerformance?.authorized,
   );
+  const finSummary =
+    showFinancialPerformance && summary.financialPerformance?.data
+      ? summary.financialPerformance.data.all_time.summary
+      : null;
+
+  const mobileKpis = [
+    {
+      label: "Active campaigns",
+      value: summary.metrics.activeCampaigns === null ? "–" : String(summary.metrics.activeCampaigns),
+      href: "/campaigns?status=live",
+    },
+    {
+      label: "Total influencers",
+      value: summary.metrics.totalInfluencers === null ? "–" : summary.metrics.totalInfluencers.toLocaleString("en-IN"),
+      href: "/influencers",
+    },
+    ...(finSummary
+      ? [
+          {
+            label: "Revenue",
+            value: inr(finSummary.costToClient),
+            href: "/reports",
+          },
+          {
+            label: "Profit",
+            value: finSummary.profit === null ? "–" : inr(finSummary.profit),
+            href: "/reports",
+          },
+        ]
+      : [
+          {
+            label: "Active brands",
+            value: summary.metrics.activeBrands === null ? "–" : String(summary.metrics.activeBrands),
+            href: "/brands",
+          },
+          {
+            label: "Published Reels",
+            value: summary.metrics.publishedReels === null ? "–" : summary.metrics.publishedReels.toLocaleString("en-IN"),
+            href: "/reels",
+          },
+        ]),
+  ];
+
+  const attentionItems = [
+    ...(summary.attention.pendingPayoutCount > 0
+      ? [
+          {
+            label: "Pending payments",
+            detail: `${summary.attention.pendingPayoutCount} deal${summary.attention.pendingPayoutCount === 1 ? "" : "s"}${
+              summary.attention.pendingPayoutAmount !== null
+                ? ` · ${inr(summary.attention.pendingPayoutAmount)}`
+                : ""
+            }`,
+            href: "/campaigns",
+            tone: "amber" as const,
+          },
+        ]
+      : []),
+    ...(summary.attention.overdueDeliverables > 0
+      ? [
+          {
+            label: "Overdue Reels",
+            detail: `${summary.attention.overdueDeliverables} deliverable${summary.attention.overdueDeliverables === 1 ? "" : "s"} overdue`,
+            href: summary.attention.overdueHref,
+            tone: "rose" as const,
+          },
+        ]
+      : []),
+    ...upcomingSchedule.slice(0, 3).map((item) => ({
+      label: item.title,
+      detail: `${item.date}${item.campaignName ? ` · ${item.campaignName}` : ""}`,
+      href: item.href,
+      tone: "neutral" as const,
+    })),
+  ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 lg:space-y-6">
       <DashboardGreeting
         firstName={firstName}
         initialGreeting={initialGreeting}
@@ -97,8 +172,63 @@ async function DashboardContent() {
         hasFinancialError={summary.partialErrors.financials}
       />
 
-      {/* Four Compact Horizontal KPI Cards */}
-      <div className="flex flex-wrap items-center justify-center gap-4">
+      {/* Mobile 2-Column KPI Grid (< 1024px) */}
+      <div className="grid grid-cols-2 gap-3 lg:hidden">
+        {mobileKpis.map((card) => (
+          <Link
+            key={card.label}
+            href={card.href}
+            className="flex min-h-[76px] flex-col justify-between rounded-[16px] border border-[#E4E4E7] bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition active:scale-[0.99]"
+          >
+            <span className="text-[11px] font-medium text-[#64748B]">{card.label}</span>
+            <span className="mt-1 truncate text-xl font-semibold tracking-tight tabular-nums text-[#18181B]">
+              {card.value}
+            </span>
+          </Link>
+        ))}
+      </div>
+
+      {/* Mobile Needs Your Attention (< 1024px) */}
+      <section className="rounded-[18px] border border-[#E4E4E7] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:hidden">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-[#18181B]">Needs Your Attention</h2>
+          <Link href="/calendar" className="text-xs font-medium text-[#FA7929]">
+            Calendar →
+          </Link>
+        </div>
+        {attentionItems.length === 0 ? (
+          <p className="mt-2.5 text-xs text-[#64748B]">
+            All caught up — no pending payments or overdue deliverables.
+          </p>
+        ) : (
+          <div className="mt-3 space-y-2">
+            {attentionItems.map((item, idx) => (
+              <Link
+                key={`${item.label}-${idx}`}
+                href={item.href}
+                className="flex min-h-[44px] items-center justify-between gap-3 rounded-xl border border-[#F4F4F5] bg-[#FAFAFA] px-3 py-2 transition hover:border-[#FED7AA]"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-medium text-[#18181B]">{item.label}</div>
+                  <div className="truncate text-[11px] text-[#64748B]">{item.detail}</div>
+                </div>
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full ${
+                    item.tone === "rose"
+                      ? "bg-rose-500"
+                      : item.tone === "amber"
+                        ? "bg-amber-500"
+                        : "bg-[#FA7929]"
+                  }`}
+                />
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Desktop Four Compact Horizontal KPI Cards (1024px+, preserved) */}
+      <div className="hidden flex-wrap items-center justify-center gap-4 lg:flex">
         {metricCards.map((card) => (
           <Link
             key={card.label}
