@@ -72,7 +72,8 @@ export function CampaignCard({ c, mix, today, colorIndex = 0, influencers }: {
 
   return (
     <article
-      className="group relative flex h-full min-w-0 flex-col justify-between gap-2.5 overflow-hidden rounded-[20px] border border-[#E5E7EB] bg-[#FFFFFF] p-5 font-normal shadow-none transition-colors duration-200 hover:border-[#D1D5DB]"
+      style={{ backgroundColor: palette.mid }}
+      className="group relative flex h-full min-w-0 flex-col justify-between gap-2.5 overflow-hidden rounded-[20px] border border-[#E5E7EB] p-5 font-normal shadow-none transition-colors duration-200 hover:border-[#D1D5DB]"
     >
       <div className="relative z-10 space-y-2">
         <div className="flex items-start justify-between gap-3">

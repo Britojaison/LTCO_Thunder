@@ -48,10 +48,10 @@ export function CardColorPicker({
           title="Auto (automatic card color)"
           aria-label="Auto card color"
           aria-pressed={!current}
-          className={`relative flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-gradient-to-br from-[#2DD4BF] via-[#8B5CF6] to-[#FB7138] transition ${
+          className={`relative flex h-8 w-8 items-center justify-center rounded-full border border-[#CBD5E1] bg-gradient-to-br from-[#2DD4BF] via-[#8B5CF6] to-[#FB7138] transition ${
             !current
-              ? "ring-2 ring-white ring-offset-2 ring-offset-[#141518]"
-              : "opacity-75 hover:opacity-100"
+              ? "ring-2 ring-[#18181B] ring-offset-2 ring-offset-white"
+              : "opacity-80 hover:opacity-100"
           }`}
         >
           {!current && (
@@ -72,10 +72,10 @@ export function CardColorPicker({
               aria-label={preset.label}
               aria-pressed={active}
               style={{ backgroundColor: preset.swatch }}
-              className={`relative flex h-8 w-8 items-center justify-center rounded-full border border-white/20 transition ${
+              className={`relative flex h-8 w-8 items-center justify-center rounded-full border border-[#CBD5E1] transition ${
                 active
-                  ? "ring-2 ring-white ring-offset-2 ring-offset-[#141518]"
-                  : "opacity-80 hover:scale-105 hover:opacity-100"
+                  ? "ring-2 ring-[#18181B] ring-offset-2 ring-offset-white"
+                  : "opacity-85 hover:scale-105 hover:opacity-100"
               }`}
             >
               {active && (
@@ -87,16 +87,15 @@ export function CardColorPicker({
           );
         })}
 
-        {/* Subtle live glow preview pill */}
+        {/* Flat pastel live preview pill */}
         <div
-          className="ml-auto hidden items-center gap-2 rounded-xl border border-[#E4E4E7] px-3 py-1.5 text-xs sm:flex"
-          style={{
-            background: `linear-gradient(135deg, ${previewPalette.deep}, ${previewPalette.mid})`,
-            boxShadow: `0 0 18px -6px ${previewPalette.glow}`,
-            color: previewPalette.main,
-          }}
+          className="ml-auto hidden items-center gap-2 rounded-xl border border-[#E5E7EB] px-3 py-1.5 text-xs font-medium text-[#1C1917] sm:flex"
+          style={{ backgroundColor: previewPalette.mid }}
         >
-          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: previewPalette.glow }} />
+          <span
+            className="h-2.5 w-2.5 rounded-full border border-[#CBD5E1]"
+            style={{ backgroundColor: activePreset ? activePreset.swatch : previewPalette.accent }}
+          />
           <span>{activePreset ? activePreset.label : "Auto preview"}</span>
         </div>
       </div>

@@ -1,6 +1,7 @@
 import type { RimPalette } from "@/components/rim-glass";
 
 export const CAMPAIGN_CARD_COLOR_KEYS = [
+  "white",
   "emerald",
   "blue",
   "violet",
@@ -19,6 +20,20 @@ export interface CampaignCardColorPreset {
 }
 
 export const CAMPAIGN_CARD_COLORS: readonly CampaignCardColorPreset[] = [
+  {
+    key: "white",
+    label: "White",
+    swatch: "#FFFFFF",
+    palette: {
+      deep: "#FFFFFF",
+      mid: "#FFFFFF",
+      main: "#18181B",
+      secondary: "#475569",
+      accent: "#FB923C",
+      glow: "#E5E7EB",
+      rim: "#E5E7EB",
+    },
+  },
   {
     key: "emerald",
     label: "Teal / Emerald",
@@ -105,7 +120,7 @@ export const CAMPAIGN_CARD_COLORS: readonly CampaignCardColorPreset[] = [
   },
 ];
 
-const AUTO_PALETTES = CAMPAIGN_CARD_COLORS.slice(0, 5).map((c) => c.palette);
+const AUTO_PALETTES = CAMPAIGN_CARD_COLORS.filter((c) => c.key !== "white" && c.key !== "rose").map((c) => c.palette);
 
 export function resolveCampaignPalette(
   cardColor: string | null | undefined,

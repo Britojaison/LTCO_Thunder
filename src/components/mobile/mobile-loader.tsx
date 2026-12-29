@@ -4,9 +4,9 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import styles from "./mobile-loader.module.css";
 
-export function MobileLoader({ label = "Loading..." }: { label?: string }) {
+export function MobileLoader({ label = "Loading" }: { label?: string }) {
   return (
-    <div className={styles.wrap} role="status" aria-live="polite">
+    <div className={styles.wrap} role="status" aria-live="polite" aria-label={label}>
       <div className={styles.stage} aria-hidden="true">
         <span className={styles.halo} />
         <span className={styles.vortexOuter} />
@@ -16,7 +16,6 @@ export function MobileLoader({ label = "Loading..." }: { label?: string }) {
         <span className={styles.diskGlow} />
         <span className={styles.disk} />
       </div>
-      <p className={styles.label}>{label}</p>
     </div>
   );
 }

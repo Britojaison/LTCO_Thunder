@@ -15,7 +15,7 @@ type Initial = {
   deliverables?: { format: string; count: number }[];
 };
 
-export function CampaignForm({ action, deleteAction, brands, members, initial = {}, deals, cancelHref, submitLabel }: {
+export function CampaignForm({ action, deleteAction, brands, members, initial = {}, deals, cancelHref, submitLabel, headerTitle }: {
   action: (s: FormState, f: FormData) => Promise<FormState>;
   deleteAction?: () => Promise<{ error?: string }>;
   brands: { id: string; name: string }[];
@@ -24,6 +24,7 @@ export function CampaignForm({ action, deleteAction, brands, members, initial = 
   deals?: CampaignCostDealItem[];
   cancelHref: string;
   submitLabel: string;
+  headerTitle?: string;
 }) {
   const router = useRouter();
   const [state, formAction, pending] = useActionState<FormState, FormData>(action, {});
@@ -53,6 +54,12 @@ export function CampaignForm({ action, deleteAction, brands, members, initial = 
 
   return (
     <form action={formAction} key={JSON.stringify(v ?? "init")} className="w-full space-y-5">
+      {headerTitle && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold">{headerTitle}</h1>
+          <PendingButton pending={pending || deleting} className={btnPrimary}>{submitLabel}</PendingButton>
+        </div>
+      )}
       {state.error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>}
       <Card>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -103,7 +110,7 @@ export function CampaignForm({ action, deleteAction, brands, members, initial = 
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <PendingButton pending={pending || deleting} className={btnPrimary}>{submitLabel}</PendingButton>
+          {!headerTitle && <PendingButton pending={pending || deleting} className={btnPrimary}>{submitLabel}</PendingButton>}
           <Link href={cancelHref} className={btnSecondary}>Cancel</Link>
         </div>
         {deleteAction && (

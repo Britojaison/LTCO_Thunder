@@ -14,7 +14,6 @@ export const metadata = { title: "Edit campaign" };
 export default function EditCampaignPage({ params }: PageProps<"/campaigns/[id]/edit">) {
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-semibold">Edit campaign</h1>
       <ThunderLoadingBoundary><Edit params={params} /></ThunderLoadingBoundary>
     </section>
   );
@@ -42,6 +41,7 @@ async function Edit({ params }: { params: PageProps<"/campaigns/[id]/edit">["par
       deals={deals}
       cancelHref={`/campaigns/${id}`}
       submitLabel="Save changes"
+      headerTitle="Edit campaign"
     />
   );
 }
