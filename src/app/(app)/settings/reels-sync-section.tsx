@@ -10,11 +10,13 @@ import type { ReelAttentionSummary } from "@/lib/services/reels-sync";
 
 const STATUS_LABEL: Record<WorkspaceReelSyncState["status"], string> = {
   scheduled: "Scheduled",
-  syncing: "Syncing",
+  syncing: "Synchronizing",
   up_to_date: "Up to date",
+  partially_synced: "Partially synced",
   rate_limited: "Rate limited",
   retry_pending: "Retry pending",
-  failed: "Failed",
+  failed: "Sync failed",
+  sync_overdue: "Sync overdue",
 };
 
 export function ReelsSyncSection({

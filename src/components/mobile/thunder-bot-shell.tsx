@@ -23,12 +23,14 @@ export function ThunderBotShell({
   workspaces,
   initialTimestamp,
   initialSession,
+  initialInstallPrompt = false,
 }: {
   user: { id: string; name: string | null; email: string };
   activeWorkspace: { id: string; name: string; role?: string };
   workspaces: Array<{ id: string; name: string; role?: string }>;
   initialTimestamp: string;
   initialSession?: BotPersistedSession;
+  initialInstallPrompt?: boolean;
 }) {
   const displayName = user.name?.trim() || user.email.split("@")[0] || "there";
   const welcomeName = formatWelcomeFirstName(user.name, user.email);
@@ -49,7 +51,7 @@ export function ThunderBotShell({
   const [commandMenuOpen, setCommandMenuOpen] = useState(false);
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const [installModalOpen, setInstallModalOpen] = useState(false);
+  const [installModalOpen, setInstallModalOpen] = useState(initialInstallPrompt);
   const [isBotBusy, setIsBotBusy] = useState(false);
   const [isLoadingWorkspace, setIsLoadingWorkspace] = useState(false);
   const [isSwitchingWs, startWorkspaceSwitch] = useTransition();
@@ -677,7 +679,23 @@ export function ThunderBotShell({
                 Close
               </button>
             </div>
-            {isIos ? (
+            {canPromptInstall ? (
+              <div className="mt-3 space-y-3">
+                <p className="text-xs leading-relaxed text-[#526174]">
+                  Install Thunder Bot as a standalone app for instant access to your creator workspace.
+                </p>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const accepted = await promptInstall();
+                    if (accepted) setInstallModalOpen(false);
+                  }}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-[#FF7A1A] px-4 text-sm font-medium text-white transition hover:bg-[#F06B0C]"
+                >
+                  Install Thunder Bot
+                </button>
+              </div>
+            ) : isIos ? (
               <ol className="mt-3 list-decimal space-y-2 pl-4 text-xs leading-relaxed text-[#526174]">
                 <li>Tap the <strong>Share</strong> button in Safari&apos;s toolbar.</li>
                 <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>

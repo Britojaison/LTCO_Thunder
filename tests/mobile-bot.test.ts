@@ -133,10 +133,10 @@ describe("Thunder Mobile PWA & Thunder Bot Phase 1", () => {
       icons: Array<{ src: string; purpose?: string }>;
     };
 
-    expect(manifest.name).toBe("Thunder");
-    expect(manifest.short_name).toBe("Thunder");
-    expect(manifest.start_url).toBe("/mobile/bot");
-    expect(manifest.scope).toBe("/mobile/");
+    expect(manifest.name).toBe("Thunder Bot");
+    expect(manifest.short_name).toBe("Thunder Bot");
+    expect(manifest.start_url).toBe("/bot");
+    expect(manifest.scope).toBe("/");
     expect(manifest.display).toBe("standalone");
     expect(manifest.theme_color).toBe("#FF7A1A");
     expect(manifest.background_color).toBe("#F9FBFA");

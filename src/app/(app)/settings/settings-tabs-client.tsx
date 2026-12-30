@@ -6,6 +6,7 @@ import type { WorkspaceReelSyncState } from "@/lib/reels-sync-schedule";
 import type { ReelAttentionSummary } from "@/lib/services/reels-sync";
 import { SignOutControl } from "../sign-out-control";
 import { ProfileSection } from "./profile-section";
+import { ThunderBotSection } from "./thunder-bot-section";
 import { TeamSection } from "./team-section";
 import { BrandingForm } from "./branding-form";
 import { ReelsSyncSection } from "./reels-sync-section";
@@ -182,7 +183,10 @@ export function SettingsTabsClient({
       {/* Active Settings Content Area */}
       <div className="min-w-0">
         {activeTab === "profile" && (
-          <ProfileSection fullName={myFullName} email={userEmail} />
+          <div className="space-y-6">
+            <ProfileSection fullName={myFullName} email={userEmail} />
+            <ThunderBotSection />
+          </div>
         )}
 
         {activeTab === "team" && (

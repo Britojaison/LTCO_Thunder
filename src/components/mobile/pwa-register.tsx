@@ -81,8 +81,9 @@ export function useMobilePwa() {
 export function MobilePwaRegister() {
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+    const scope = window.location.pathname.startsWith("/bot") ? "/bot" : "/mobile/";
     navigator.serviceWorker
-      .register("/mobile/sw.js", { scope: "/mobile/" })
+      .register("/mobile/sw.js", { scope })
       .catch(() => {
         // Service worker registration failures are non-fatal
       });

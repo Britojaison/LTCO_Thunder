@@ -60,8 +60,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Network-only for all /mobile/* pages and data; return clean offline HTML only on navigation failure.
-  if (request.mode === "navigate" && url.pathname.startsWith("/mobile")) {
+  // Network-only for all /bot and /mobile/* pages and data; return clean offline HTML only on navigation failure.
+  if (
+    request.mode === "navigate" &&
+    (url.pathname === "/bot" || url.pathname.startsWith("/bot/") || url.pathname.startsWith("/mobile"))
+  ) {
     event.respondWith(
       fetch(request).catch(
         () =>

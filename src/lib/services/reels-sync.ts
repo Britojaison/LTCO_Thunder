@@ -4,6 +4,7 @@ import {
   computeNextReelSyncAt,
   defaultWorkspaceReelSyncState,
   isCampaignSyncEligible,
+  isSyncOverdue,
   nextDailyScheduleAt,
   prioritizeEligibleReels,
   type ReelSyncStatus,
@@ -81,6 +82,7 @@ type PostSyncRow = {
 async function readWorkspaceSyncSettings(
   db: Db,
   workspaceId: string,
+  now: Date = new Date(),
 ): Promise<{ rawSettings: Record<string, unknown>; state: WorkspaceReelSyncState }> {
   const { data, error } = await db
     .from("workspaces_thunder")
@@ -99,12 +101,15 @@ async function readWorkspaceSyncSettings(
       ? (rawSettings.reel_sync as Partial<WorkspaceReelSyncState>)
       : {};
 
-  const defaults = defaultWorkspaceReelSyncState();
+  const defaults = defaultWorkspaceReelSyncState(now);
   const state: WorkspaceReelSyncState = {
     ...defaults,
     ...saved,
-    nextRunAt: nextDailyScheduleAt().toISOString(),
+    nextRunAt: saved.nextRunAt || defaults.nextRunAt,
   };
+  if (isSyncOverdue(state, now)) {
+    state.status = "sync_overdue";
+  }
   return { rawSettings, state };
 }
 
@@ -165,9 +170,10 @@ export type ReelAttentionSummary = {
 export async function getWorkspaceReelSyncOverview(
   db: Db,
   workspaceId: string,
+  now: Date = new Date(),
 ): Promise<{ state: WorkspaceReelSyncState; attentionReels: ReelAttentionSummary[] }> {
   const [{ state }, { posts, hasSyncColumns }] = await Promise.all([
-    readWorkspaceSyncSettings(db, workspaceId),
+    readWorkspaceSyncSettings(db, workspaceId, now),
     loadWorkspaceReelRows(db, workspaceId),
   ]);
 
@@ -183,6 +189,27 @@ export async function getWorkspaceReelSyncOverview(
   );
   if (flagged.length === 0) {
     return { state, attentionReels: [] };
+  }
+
+  const effectiveState: WorkspaceReelSyncState = { ...state };
+  if (effectiveState.status === "up_to_date") {
+    const hasRateLimited = flagged.some((p) => p.sync_status === "rate_limited");
+    const hasPending = flagged.some((p) => p.sync_status === "retry_pending");
+    effectiveState.status = hasRateLimited
+      ? "rate_limited"
+      : effectiveState.updatedCount > 0
+        ? "partially_synced"
+        : hasPending
+          ? "retry_pending"
+          : "failed";
+    effectiveState.pendingCount = Math.max(
+      effectiveState.pendingCount,
+      flagged.filter((p) => p.sync_status === "retry_pending" || p.sync_status === "rate_limited").length,
+    );
+    effectiveState.failedCount = Math.max(
+      effectiveState.failedCount,
+      flagged.filter((p) => p.sync_status === "failed").length,
+    );
   }
 
   const dealIds = [...new Set(flagged.map((p) => p.deal_id))];
@@ -209,7 +236,7 @@ export async function getWorkspaceReelSyncOverview(
     lastError: p.sync_last_error ?? null,
   }));
 
-  return { state, attentionReels };
+  return { state: effectiveState, attentionReels };
 }
 
 export async function setWorkspaceReelSyncPaused(
@@ -401,18 +428,32 @@ export async function runAdaptiveWorkspaceReelsSync(
     const deferredCount = Math.max(0, totalEligible - batch.length);
 
     if (batch.length === 0) {
+      const stillPending = scopedCandidates.filter(
+        (c) => c.syncStatus === "retry_pending" || c.syncStatus === "rate_limited",
+      ).length;
+      const stillFailed = scopedCandidates.filter((c) => c.syncStatus === "failed").length;
+      const stillRateLimited = scopedCandidates.some((c) => c.syncStatus === "rate_limited");
+      const noBatchStatus: ReelSyncStatus = stillRateLimited
+        ? "rate_limited"
+        : stillPending > 0
+          ? "retry_pending"
+          : stillFailed > 0
+            ? "failed"
+            : "up_to_date";
+
       const upToDateState: WorkspaceReelSyncState = {
         ...state,
-        status: "up_to_date",
+        status: noBatchStatus,
         lastRunAt: now.toISOString(),
+        lastSuccessAt: noBatchStatus === "up_to_date" ? now.toISOString() : state.lastSuccessAt,
         nextRunAt: nextDailyScheduleAt(now).toISOString(),
-        rateLimitUntil: null,
-        lastError: null,
-        totalEligible: 0,
+        rateLimitUntil: stillRateLimited ? state.rateLimitUntil : null,
+        lastError: noBatchStatus === "up_to_date" ? null : state.lastError,
+        totalEligible,
         processedCount: 0,
         updatedCount: 0,
-        pendingCount: 0,
-        failedCount: 0,
+        pendingCount: stillPending,
+        failedCount: stillFailed,
       };
       await writeWorkspaceSyncState(db, workspaceId, upToDateState);
       return { ran: true, state: upToDateState };
@@ -534,6 +575,7 @@ export async function runAdaptiveWorkspaceReelsSync(
               id: item.id,
               patch: {
                 last_sync_attempt_at: nowIso,
+                next_sync_at: rateLimitedUntilIso,
                 sync_status: "rate_limited",
                 sync_last_error: lastError,
               },
@@ -554,10 +596,14 @@ export async function runAdaptiveWorkspaceReelsSync(
           const exhausted = isPermanent || nextRetries >= MAX_RETRIES;
           if (exhausted) failedCount++;
           else retryPendingCount++;
+          const retryBackoffIso = exhausted
+            ? null
+            : new Date(now.getTime() + 15 * 60_000 * 4 ** Math.min(2, nextRetries - 1)).toISOString();
           postUpdates.push({
             id: item.id,
             patch: {
               last_sync_attempt_at: nowIso,
+              ...(retryBackoffIso ? { next_sync_at: retryBackoffIso } : {}),
               sync_status: exhausted ? "failed" : "retry_pending",
               sync_retry_count: nextRetries,
               sync_last_error: msg,
@@ -577,10 +623,14 @@ export async function runAdaptiveWorkspaceReelsSync(
           else retryPendingCount++;
           const reason = "Reel not found in creator's recent posts";
           lastError = reason;
+          const retryBackoffIso = exhausted
+            ? null
+            : new Date(now.getTime() + 15 * 60_000 * 4 ** Math.min(2, nextRetries - 1)).toISOString();
           postUpdates.push({
             id: item.id,
             patch: {
               last_sync_attempt_at: nowIso,
+              ...(retryBackoffIso ? { next_sync_at: retryBackoffIso } : {}),
               sync_status: exhausted ? "failed" : "retry_pending",
               sync_retry_count: nextRetries,
               sync_last_error: reason,
@@ -664,17 +714,19 @@ export async function runAdaptiveWorkspaceReelsSync(
     const totalPending = retryPendingCount + deferredCount;
     const finalStatus: ReelSyncStatus = rateLimitedUntilIso
       ? "rate_limited"
-      : totalPending > 0
-        ? "retry_pending"
-        : failedCount > 0 && updatedCount === 0
-          ? "failed"
-          : "up_to_date";
+      : updatedCount > 0 && (totalPending > 0 || failedCount > 0)
+        ? "partially_synced"
+        : totalPending > 0
+          ? "retry_pending"
+          : failedCount > 0
+            ? "failed"
+            : "up_to_date";
 
     const finalState: WorkspaceReelSyncState = {
       ...state,
       status: finalStatus,
       lastRunAt: nowIso,
-      lastSuccessAt: updatedCount > 0 ? nowIso : state.lastSuccessAt,
+      lastSuccessAt: finalStatus === "up_to_date" ? nowIso : state.lastSuccessAt,
       nextRunAt: nextDailyScheduleAt(now).toISOString(),
       rateLimitUntil: rateLimitedUntilIso,
       lastError: finalStatus === "up_to_date" ? null : lastError,

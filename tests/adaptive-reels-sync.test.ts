@@ -1,9 +1,12 @@
+import fs from "node:fs";
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   computeNextReelSyncAt,
   computeSyncIntervalDays,
   isCampaignSyncEligible,
   isReelDueForSync,
+  isSyncOverdue,
   nextDailyScheduleAt,
   prioritizeEligibleReels,
   type SyncCandidateReel,
@@ -15,6 +18,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import {
+  getWorkspaceReelSyncOverview,
   handleCampaignClosureSync,
   handleCampaignReopenSync,
   resetSharedSyncRateLimitForTests,
@@ -441,5 +445,146 @@ describe("Adaptive Smart Sync execution, rate-limit cooldown, and security", () 
     const reopenPatch = postUpdates.findLast((u) => u.id === "p-close")?.patch;
     expect(reopenPatch?.sync_status).toBe("scheduled");
     expect(reopenPatch?.next_sync_at).toBe("2026-12-25T03:30:00.000Z");
+  });
+
+  it("detects missed 9 AM IST sync as sync_overdue without overwriting nextRunAt to tomorrow", async () => {
+    const missedSlot = "2026-12-30T03:30:00.000Z"; // 9:00 AM IST today
+    const laterToday = new Date("2026-12-30T05:15:00.000Z"); // 10:45 AM IST today
+
+    expect(
+      isSyncOverdue(
+        {
+          paused: false,
+          status: "scheduled",
+          lastRunAt: "2026-12-29T03:30:00.000Z",
+          nextRunAt: missedSlot,
+          totalEligible: 3,
+        },
+        laterToday,
+      ),
+    ).toBe(true);
+
+    const { db } = makeAdaptiveMockDb({
+      posts: [],
+      deals: [],
+      latestMetrics: [],
+      settings: {
+        reel_sync: {
+          paused: false,
+          status: "up_to_date",
+          lastRunAt: "2026-12-29T03:30:00.000Z",
+          lastSuccessAt: "2026-12-29T03:30:00.000Z",
+          nextRunAt: missedSlot,
+          rateLimitUntil: null,
+          lastError: null,
+          totalEligible: 2,
+          processedCount: 2,
+          updatedCount: 2,
+          pendingCount: 0,
+          failedCount: 0,
+        },
+      },
+    });
+
+    const overview = await getWorkspaceReelSyncOverview(db, "ws-1", laterToday);
+    expect(overview.state.status).toBe("sync_overdue");
+    expect(overview.state.nextRunAt).toBe(missedSlot);
+  });
+
+  it("marks partially_synced, preserves lastSuccessAt, and sets exponential backoff on retry_pending", async () => {
+    const fetchMock = vi.fn().mockImplementation(async (handle: string) => {
+      if (handle === "ok_creator") {
+        return new Map([
+          [
+            "OK1",
+            {
+              likes: 200,
+              comments: 10,
+              views: 3000,
+              reposts: 1,
+              publishedAt: "2026-12-29T10:00:00Z",
+              thumbnailUrl: null,
+            },
+          ],
+        ]);
+      }
+      throw new Error("Couldn't reach Instagram right now.");
+    });
+    const ig = await import("@/lib/services/instagram");
+    vi.spyOn(ig, "fetchCreatorMediaForReels").mockImplementation(fetchMock);
+
+    const prevSuccess = "2026-12-29T03:30:00.000Z";
+    const { db, postUpdates } = makeAdaptiveMockDb({
+      posts: [
+        {
+          id: "p-ok",
+          deal_id: "d-ok",
+          url: "https://www.instagram.com/reel/OK1/",
+          format: "reel",
+          posted_at: "2026-12-29T10:00:00Z",
+          thumbnail_path: "ws/t1.jpg",
+          sync_status: "scheduled",
+          sync_retry_count: 0,
+        },
+        {
+          id: "p-fail",
+          deal_id: "d-fail",
+          url: "https://www.instagram.com/reel/FAIL1/",
+          format: "reel",
+          posted_at: "2026-12-29T10:00:00Z",
+          thumbnail_path: "ws/t2.jpg",
+          sync_status: "scheduled",
+          sync_retry_count: 0,
+        },
+      ],
+      deals: [
+        {
+          id: "d-ok",
+          campaign_id: "camp-1",
+          campaign: { status: "live" },
+          influencer: { id: "i1", handle: "ok_creator" },
+        },
+        {
+          id: "d-fail",
+          campaign_id: "camp-1",
+          campaign: { status: "live" },
+          influencer: { id: "i2", handle: "fail_creator" },
+        },
+      ],
+      latestMetrics: [],
+      settings: {
+        reel_sync: {
+          lastSuccessAt: prevSuccess,
+        },
+      },
+    });
+
+    const now = new Date("2026-12-30T03:30:00.000Z");
+    const res = await runAdaptiveWorkspaceReelsSync(db, "ws-1", {
+      now,
+      requestIntervalMs: 0,
+    });
+
+    expect(res.state.status).toBe("partially_synced");
+    expect(res.state.updatedCount).toBe(1);
+    expect(res.state.pendingCount).toBe(1);
+    expect(res.state.lastSuccessAt).toBe(prevSuccess);
+
+    const failPatch = postUpdates.find((u) => u.id === "p-fail")?.patch;
+    expect(failPatch?.sync_status).toBe("retry_pending");
+    expect(failPatch?.next_sync_at).toBe("2026-12-30T03:45:00.000Z");
+  });
+
+  it("configures Vercel Cron in vercel.json at 30 3 * * * (9:00 AM IST) for /api/cron/reels-sync", () => {
+    const raw = fs.readFileSync(path.join(process.cwd(), "vercel.json"), "utf8");
+    const parsed = JSON.parse(raw) as { crons?: Array<{ path: string; schedule: string }> };
+    expect(parsed.crons).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: "/api/cron/reels-sync",
+          schedule: "30 3 * * *",
+        }),
+      ]),
+    );
   });
 });

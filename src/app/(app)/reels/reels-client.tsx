@@ -357,11 +357,13 @@ function getReelsViewServerSnapshot(): ReelsViewMode {
 
 const SYNC_STATUS_LABELS: Record<WorkspaceReelSyncState["status"], string> = {
   scheduled: "Scheduled",
-  syncing: "Syncing",
+  syncing: "Synchronizing",
   up_to_date: "Up to date",
+  partially_synced: "Partially synced",
   rate_limited: "Rate limited",
   retry_pending: "Retry pending",
-  failed: "Failed",
+  failed: "Sync failed",
+  sync_overdue: "Sync overdue",
 };
 
 function AutoSyncStatusBadge({
@@ -394,18 +396,22 @@ function AutoSyncStatusBadge({
   const dotCls =
     effectiveStatus === "syncing"
       ? "bg-[#2563EB]"
-      : effectiveStatus === "rate_limited" || effectiveStatus === "retry_pending"
+      : effectiveStatus === "rate_limited" ||
+          effectiveStatus === "retry_pending" ||
+          effectiveStatus === "partially_synced"
         ? "bg-[#D97706]"
-        : effectiveStatus === "failed"
+        : effectiveStatus === "failed" || effectiveStatus === "sync_overdue"
           ? "bg-[#DC2626]"
           : "bg-[#15803D]";
 
   const badgeCls =
     effectiveStatus === "syncing"
       ? "border-blue-200 bg-blue-50/90 text-blue-800"
-      : effectiveStatus === "rate_limited" || effectiveStatus === "retry_pending"
+      : effectiveStatus === "rate_limited" ||
+          effectiveStatus === "retry_pending" ||
+          effectiveStatus === "partially_synced"
         ? "border-amber-200 bg-amber-50/90 text-amber-800"
-        : effectiveStatus === "failed"
+        : effectiveStatus === "failed" || effectiveStatus === "sync_overdue"
           ? "border-rose-200 bg-rose-50/90 text-rose-800"
           : "border-emerald-200 bg-emerald-50/90 text-emerald-800";
 
@@ -536,12 +542,23 @@ function getSyncSummaryMessage(
   if (syncState.status === "syncing") {
     return `Syncing ${syncState.processedCount} of ${syncState.totalEligible} eligible Reels`;
   }
+  if (syncState.status === "sync_overdue") {
+    return "Scheduled 9:00 AM IST sync overdue · Recovery pending";
+  }
   if (syncState.status === "rate_limited") {
     return "Sync paused · Automatic retry scheduled";
   }
   const awaiting = syncState.pendingCount + syncState.failedCount;
-  if (awaiting > 0 || syncState.status === "retry_pending" || syncState.status === "failed") {
+  if (
+    awaiting > 0 ||
+    syncState.status === "partially_synced" ||
+    syncState.status === "retry_pending" ||
+    syncState.status === "failed"
+  ) {
     return `${syncState.updatedCount} updated · ${awaiting} awaiting retry`;
+  }
+  if (syncState.status === "scheduled" && !syncState.lastSuccessAt) {
+    return "Scheduled for 9:00 AM IST";
   }
   return "All Reels up to date";
 }

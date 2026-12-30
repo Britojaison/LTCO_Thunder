@@ -7,9 +7,11 @@ export type ReelSyncStatus =
   | "scheduled"
   | "syncing"
   | "up_to_date"
+  | "partially_synced"
   | "rate_limited"
   | "retry_pending"
-  | "failed";
+  | "failed"
+  | "sync_overdue";
 
 export type WorkspaceReelSyncState = {
   paused: boolean;
@@ -88,6 +90,45 @@ export function nextDailyScheduleAt(now: Date = new Date()): Date {
 }
 
 /**
+ * Returns the most recent 9:00 AM IST (03:30 UTC) scheduler timestamp at or before `now`.
+ */
+export function mostRecentDailyScheduleAt(now: Date = new Date()): Date {
+  const slot = new Date(Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate(),
+    3,
+    30,
+    0,
+    0,
+  ));
+  if (slot.getTime() > now.getTime()) {
+    slot.setUTCDate(slot.getUTCDate() - 1);
+  }
+  return slot;
+}
+
+/**
+ * Returns true when a scheduled 9:00 AM IST sync slot has passed without a run.
+ */
+export function isSyncOverdue(
+  state: Pick<WorkspaceReelSyncState, "paused" | "status" | "lastRunAt" | "nextRunAt" | "totalEligible">,
+  now: Date = new Date(),
+): boolean {
+  if (state.paused || state.status === "syncing") return false;
+  const nowMs = now.getTime();
+  const lastRunMs = state.lastRunAt ? new Date(state.lastRunAt).getTime() : NaN;
+  const nextRunMs = state.nextRunAt ? new Date(state.nextRunAt).getTime() : NaN;
+
+  if (!Number.isNaN(nextRunMs) && nextRunMs <= nowMs) {
+    if (Number.isNaN(lastRunMs) || lastRunMs < nextRunMs) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Computes the next scheduled sync timestamp for an individual Reel, aligned to the
  * 9:00 AM IST (03:30 UTC) daily scheduler window `intervalDays` after `now`.
  */
@@ -120,7 +161,9 @@ export function isReelDueForSync(
   }
   if (!reel.hasMetrics && !reel.lastSyncedAt) return true;
   if (reel.syncStatus === "retry_pending" || reel.syncStatus === "rate_limited") {
-    return true;
+    if (!reel.nextSyncAt) return true;
+    const retryMs = new Date(reel.nextSyncAt).getTime();
+    return Number.isNaN(retryMs) || retryMs <= now.getTime();
   }
   if (!reel.nextSyncAt) return true;
   const nextMs = new Date(reel.nextSyncAt).getTime();
