@@ -95,9 +95,10 @@ export function ThunderBotInstallClient() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [hasWebInstallApi, setHasWebInstallApi] = useState(false);
   const [manifestMeta, setManifestMeta] = useState<ManifestMeta>({
-    id: "/bot",
-    startUrl: "/bot",
+    id: "/mobile/bot",
+    startUrl: "/mobile/bot",
   });
+  const [installCheckDone, setInstallCheckDone] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [installed, setInstalled] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -122,13 +123,17 @@ export function ThunderBotInstallClient() {
     }
 
     let cancelled = false;
+    const readyTimer = window.setTimeout(() => {
+      if (!cancelled) setInstallCheckDone(true);
+    }, 900);
+
     fetch(new URL(BOT_MANIFEST_HREF, window.location.origin).href, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { id?: string; start_url?: string } | null) => {
         if (cancelled || !data) return;
         setManifestMeta({
-          id: data.id || "/bot",
-          startUrl: data.start_url || "/bot",
+          id: data.id || "/mobile/bot",
+          startUrl: data.start_url || "/mobile/bot",
         });
       })
       .catch(() => undefined);
@@ -180,6 +185,7 @@ export function ThunderBotInstallClient() {
 
     return () => {
       cancelled = true;
+      window.clearTimeout(readyTimer);
       window.removeEventListener("beforeinstallprompt", onBeforeInstall);
       window.removeEventListener("thunder:bot-install-ready", onReady);
       window.removeEventListener("appinstalled", onAppInstalled);
@@ -196,6 +202,11 @@ export function ThunderBotInstallClient() {
 
     try {
       const nav = navigator as NavigatorWithInstall;
+      if ("serviceWorker" in navigator) {
+        await navigator.serviceWorker
+          .register("/mobile/sw.js", { scope: "/mobile/" })
+          .catch(() => undefined);
+      }
       const installUrl = new URL(manifestMeta.startUrl, window.location.origin).href;
       const manifestId = new URL(manifestMeta.id, window.location.origin).href;
 
@@ -300,7 +311,7 @@ export function ThunderBotInstallClient() {
               {installing ? "Installing..." : "Install Thunder Bot"}
             </button>
 
-            {(statusMessage || !canPromptInstall) && (
+            {(statusMessage || (installCheckDone && !canPromptInstall)) && (
               <p className="text-xs leading-relaxed text-[#78716C]">
                 {statusMessage ?? getFallbackMessage(browser, isSecureContext)}
               </p>

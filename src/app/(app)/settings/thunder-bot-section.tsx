@@ -486,7 +486,21 @@ function PwaInstallCard({ app }: { app: PwaAppConfig }) {
   );
 }
 
+const PRODUCTION_BOT_URL = "https://thunder-ochre.vercel.app/mobile/bot";
+
+function getBotHref(): string {
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    if (host === "localhost" || host === "127.0.0.1") {
+      return "/mobile/bot";
+    }
+  }
+  return PRODUCTION_BOT_URL;
+}
+
 function ThunderBotInstallCard() {
+  const href = useSyncExternalStore(emptySubscribe, getBotHref, () => "/mobile/bot");
+
   return (
     <section className="rounded-[16px] border border-[#E5E7EB] bg-[#FFFFFF] p-6 shadow-none">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -505,9 +519,7 @@ function ThunderBotInstallCard() {
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <a
-            href="/mobile/install"
-            target="_blank"
-            rel="noopener noreferrer"
+            href={href}
             className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[#FB923C] px-4 text-sm font-medium text-white transition hover:bg-[#F97316] active:scale-[0.99]"
           >
             <svg
@@ -524,7 +536,7 @@ function ThunderBotInstallCard() {
               <polyline points="7 10 12 15 17 10" />
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
-            <span>Download Thunder Bot</span>
+            <span>Download Bot</span>
           </a>
         </div>
       </div>
