@@ -209,7 +209,94 @@ async function SearchView({
   return (
     <InfluencersDirectoryProvider>
       <div className="creator-directory-content">
-        <div className="creator-heading">
+        {/* Mobile Header & Search Toolbar */}
+        <div className="space-y-3 md:hidden">
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="text-[22px] font-semibold leading-tight tracking-tight text-[#18181B]">
+              Influencers
+            </h1>
+            <Link
+              href="/influencers/new"
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-full bg-[#FB923C] px-4 text-sm font-medium text-white transition hover:bg-[#F97316] active:scale-[0.98]"
+            >
+              + Add
+            </Link>
+          </div>
+
+          <div className="flex items-center gap-2" key={`mob-${link()}`}>
+            <form action="/influencers" method="get" className="min-w-0 flex-1">
+              {Array.from(new URLSearchParams(filtersToQuery(withoutKeys(filters, ["q"]), { sort, view: viewParam, favourites: favParam }))).map(([k, v]) => (
+                <input key={`${k}-${v}`} type="hidden" name={k} value={v} />
+              ))}
+              <div className="flex min-h-[44px] items-center gap-2 rounded-xl border border-[#E5E7EB] bg-white px-3 focus-within:border-[#FB923C]">
+                <svg
+                  className="h-4 w-4 shrink-0 text-[#64748B]"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.3-4.3" />
+                </svg>
+                <input
+                  type="search"
+                  name="q"
+                  defaultValue={filters.q ?? ""}
+                  placeholder="Search name, @handle, city..."
+                  aria-label="Search influencers"
+                  className="h-full min-w-0 flex-1 bg-transparent text-sm text-[#18181B] placeholder:text-[#94A3B8] focus:outline-none"
+                />
+              </div>
+            </form>
+
+            <MobileFilterSheet iconOnly activeCount={chips.filter((chip) => chip.key !== "q").length}>
+              <FilterPanel filters={filters} vocab={vocab} sort={sort} view={viewParam} />
+            </MobileFilterSheet>
+
+            <Link
+              href={link({ favourites: favouritesOnly ? undefined : "1", page: undefined })}
+              aria-pressed={favouritesOnly}
+              aria-label={favouritesOnly ? "Show all influencers" : "Show favourite influencers"}
+              className={`inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl border transition ${
+                favouritesOnly
+                  ? "border-[#FB923C] bg-[#FFF0E3] text-[#FB923C]"
+                  : "border-[#E5E7EB] bg-white text-[#475569]"
+              }`}
+            >
+              <svg
+                className="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill={favouritesOnly ? "currentColor" : "none"}
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+              </svg>
+            </Link>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <SelectModeButton />
+            <ClearSelectionButton />
+            <BulkDeleteIconButton />
+            <Link
+              href="/influencers/finder"
+              className="inline-flex min-h-[36px] items-center rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#475569]"
+            >
+              Smart Finder
+            </Link>
+          </div>
+        </div>
+
+        {/* Desktop Header & Toolbar */}
+        <div className="creator-heading !hidden md:!flex">
           <h1 className="creator-display">Influencers</h1>
           <div className="creator-heading-actions">
             <Link href="/influencers/new" className="creator-control creator-primary">
@@ -226,7 +313,7 @@ async function SearchView({
           </div>
         </div>
 
-      <div className="creator-toolbar flex flex-wrap items-center justify-between gap-2.5" key={link()}>
+      <div className="creator-toolbar !hidden md:!flex flex-wrap items-center justify-between gap-2.5" key={link()}>
         <CreatorSearchBar
           defaultQuery={filters.q}
           hiddenParams={Array.from(new URLSearchParams(filtersToQuery(withoutKeys(filters, ["q"]), { sort, view: viewParam })))}

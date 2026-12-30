@@ -6,6 +6,7 @@ import { getInfluencer } from "@/lib/services/influencers";
 import { ServiceError } from "@/lib/services/errors";
 import { InfluencerForm } from "../../influencer-form";
 import { updateInfluencerAction } from "../../actions";
+import { CreatorPortraitControl } from "../profile-actions";
 
 export const metadata = { title: "Edit influencer" };
 
@@ -31,12 +32,18 @@ async function EditForm({ params }: { params: PageProps<"/influencers/[id]/edit"
     workspaceVocab(db, workspace.id),
   ]);
   return (
-    <InfluencerForm
-      action={updateInfluencerAction.bind(null, id)}
-      initial={influencer}
-      vocab={vocab}
-      cancelHref={`/influencers/${id}`}
-      submitLabel="Save changes"
-    />
+    <div className="space-y-6">
+      <div className="rounded-2xl border border-[#E4E4E7] bg-white p-4">
+        <h2 className="mb-3 text-sm font-semibold text-[#18181B]">Profile Portrait</h2>
+        <CreatorPortraitControl id={id} hasPortrait={Boolean(influencer.portrait_path)} />
+      </div>
+      <InfluencerForm
+        action={updateInfluencerAction.bind(null, id)}
+        initial={influencer}
+        vocab={vocab}
+        cancelHref={`/influencers/${id}`}
+        submitLabel="Save changes"
+      />
+    </div>
   );
 }

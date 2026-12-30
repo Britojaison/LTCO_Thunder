@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { compact, pct } from "@/lib/format";
 import { classifyAndRankReels, type ReelItem, type ReelQuadrant } from "@/lib/reels-ranking";
-import { QuadrantSummaryInfoPopover, ReelsRankedTable } from "@/app/(app)/reels/reels-client";
+import { QuadrantSummaryInfoPopover, ReelsCardGrid } from "@/app/(app)/reels/reels-client";
 
 type InfluencerReelSort = "score" | "views" | "likes" | "er" | "newest";
 
@@ -121,7 +121,10 @@ export function InfluencerReelsView({ reels }: { reels: ReelItem[] }) {
         </div>
       </div>
 
-      <ReelsRankedTable reels={sorted} />
+      <ReelsCardGrid
+        reels={sorted}
+        getInternalHref={(reel) => `/campaigns/${reel.campaignId}/reels?reel=${encodeURIComponent(reel.id)}`}
+      />
     </div>
   );
 }

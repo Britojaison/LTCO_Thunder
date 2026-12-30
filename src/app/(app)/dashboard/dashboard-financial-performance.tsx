@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { inr } from "@/lib/format";
 import type {
   FinancialPerformancePeriod,
@@ -90,14 +91,18 @@ function buildSmoothSegments(
 export function DashboardFinancialPerformance({
   data,
   hasError = false,
+  mobileCompact = false,
 }: {
   data: Record<FinancialPerformancePeriod, FinancialPerformancePeriodData> | null;
   hasError?: boolean;
+  mobileCompact?: boolean;
 }) {
   const uid = useId().replace(/:/g, "");
+  const prefersReducedMotion = useReducedMotion();
   const [period, setPeriod] = useState<FinancialPerformancePeriod>("all_time");
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [showIncompleteDetails, setShowIncompleteDetails] = useState(false);
+  const [chartExpanded, setChartExpanded] = useState(false);
 
   const periodData = data?.[period];
   const summary = periodData?.summary;
@@ -211,48 +216,18 @@ export function DashboardFinancialPerformance({
           : "text-[#15803D]";
 
     // Decide which X-axis labels to show without crowding
-    const maxLabels = 6;
+    const maxLabels = mobileCompact ? 4 : 6;
     const labelStep = series.length > maxLabels ? Math.ceil(series.length / maxLabels) : 1;
 
-    return (
-      <div className="mt-3.5 flex flex-1 flex-col justify-between gap-3">
-        {/* Top Prominent Amounts */}
-        <div className="grid grid-cols-2 gap-4">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-[#78716C]">
-              <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[#24966A]" />
-              <span className="truncate">
-                {partialClient ? "Cost to Client (partial)" : "Cost to Client"}
-              </span>
-            </div>
-            <p className="mt-0.5 truncate text-xl font-semibold tracking-[-0.02em] tabular-nums text-[#1C1917] sm:text-[22px]">
-              {allClientMissing ? "Not entered" : inr(summary.costToClient)}
-            </p>
-          </div>
-
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-[#78716C]">
-              <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[#FF8A35]" />
-              <span className="truncate">
-                {partialPayouts ? "Cost to Agency (partial)" : "Cost to Agency"}
-              </span>
-            </div>
-            <p className="mt-0.5 truncate text-xl font-semibold tracking-[-0.02em] tabular-nums text-[#1C1917] sm:text-[22px]">
-              {allPayoutsMissing ? "Not entered" : inr(summary.costToAgency)}
-            </p>
-          </div>
-        </div>
-
-        {/* Dual-Line Area Chart */}
-        {series.length > 0 && (
-          <div className="relative w-full">
-            <svg
-              viewBox={`0 0 ${W} ${H}`}
-              className="h-[144px] w-full overflow-visible select-none"
-              role="img"
-              aria-label="Cost to Client and Cost to Agency monthly trend chart"
-              onMouseLeave={() => setHoveredIdx(null)}
-            >
+    const chartBlock = series.length > 0 && (
+      <div className="relative w-full overflow-hidden">
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          className="h-[144px] w-full overflow-visible select-none"
+          role="img"
+          aria-label="Cost to Client and Cost to Agency monthly trend chart"
+          onMouseLeave={() => setHoveredIdx(null)}
+        >
               <defs>
                 <linearGradient id={`client-fill-${uid}`} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#24966A" stopOpacity="0.20" />
@@ -505,7 +480,253 @@ export function DashboardFinancialPerformance({
               </div>
             )}
           </div>
+    );
+
+    const incompleteWarning = isIncomplete && (
+      <div className="border-t border-[#F3F4F6] pt-2.5 text-[11.5px] text-[#78716C]">
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex min-w-0 items-center gap-1.5 font-medium text-[#1C1917]">
+            <svg
+              className="h-3.5 w-3.5 shrink-0 text-[#A16207]"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="8" cy="8" r="6.25" />
+              <path d="M8 5.25v3.25M8 10.75h.01" />
+            </svg>
+            <span className="truncate">Financial data is incomplete</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowIncompleteDetails((v) => !v)}
+            aria-expanded={showIncompleteDetails}
+            className="shrink-0 font-medium text-[#78716C] underline-offset-2 hover:text-[#FB923C] hover:underline"
+          >
+            {showIncompleteDetails ? "Hide details" : "Details"}
+          </button>
+        </div>
+        {showIncompleteDetails && (
+          <p className="mt-1.5 leading-relaxed text-[#78716C]">
+            {summary.missingPayout > 0 && (
+              <span>
+                {summary.missingPayout} {summary.missingPayout === 1 ? "deal" : "deals"} missing agency payout.{" "}
+              </span>
+            )}
+            {summary.missingClientPrice > 0 && (
+              <span>
+                {summary.missingClientPrice} {summary.missingClientPrice === 1 ? "deal" : "deals"} missing client pricing.{" "}
+              </span>
+            )}
+            Estimated profit and margin are calculated only from {summary.comparableDealCount}{" "}
+            {summary.comparableDealCount === 1 ? "deal" : "deals"} with both figures entered.
+          </p>
         )}
+      </div>
+    );
+
+    if (mobileCompact) {
+      return (
+        <div className="mt-3.5 flex flex-1 flex-col gap-3.5">
+          {/* 2. Profit and Margin Highlight */}
+          <div className="grid grid-cols-2 divide-x divide-[#F3D5B5] rounded-[14px] bg-[#FFF2E6] p-4">
+            <div className="min-w-0 pr-3">
+              <p className="text-[11.5px] font-medium leading-tight text-[#526174]">
+                {isIncomplete && hasComparableProfit
+                  ? "Estimated comparable profit"
+                  : "Estimated profit"}
+              </p>
+              <p
+                className={`mt-1.5 break-words text-[22px] font-semibold leading-tight tracking-[-0.02em] tabular-nums ${profitColor}`}
+              >
+                {!hasComparableProfit
+                  ? allPayoutsMissing
+                    ? "Payouts missing"
+                    : "Client fees missing"
+                  : inr(summary.profit)}
+              </p>
+            </div>
+
+            <div className="min-w-0 pl-3.5">
+              <p className="text-[11.5px] font-medium leading-tight text-[#526174]">
+                {isIncomplete && hasComparableProfit ? "Comparable margin" : "Profit margin"}
+              </p>
+              <p
+                className={`mt-1.5 text-[22px] font-semibold leading-tight tracking-[-0.02em] tabular-nums ${marginColor}`}
+              >
+                {!hasComparableProfit || summary.profitPct === null ? "—" : `${summary.profitPct}%`}
+              </p>
+            </div>
+          </div>
+
+          {/* 3. Client and Agency Cost (two equal columns, no nested cards) */}
+          <div className="grid grid-cols-2 divide-x divide-[#E5E7EB] bg-[#FFFFFF] py-1">
+            <div className="min-w-0 pr-3">
+              <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-[#526174]">
+                <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[#24966A]" />
+                <span className="truncate">
+                  {partialClient ? "Client cost (partial)" : "Client cost"}
+                </span>
+              </div>
+              <p className="mt-1 break-words text-[17px] font-semibold tracking-[-0.015em] tabular-nums text-[#171717]">
+                {allClientMissing ? "Not entered" : inr(summary.costToClient)}
+              </p>
+            </div>
+
+            <div className="min-w-0 pl-3.5">
+              <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-[#526174]">
+                <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[#FB923C]" />
+                <span className="truncate">
+                  {partialPayouts ? "Agency cost (partial)" : "Agency cost"}
+                </span>
+              </div>
+              <p className="mt-1 break-words text-[17px] font-semibold tracking-[-0.015em] tabular-nums text-[#171717]">
+                {allPayoutsMissing ? "Not entered" : inr(summary.costToAgency)}
+              </p>
+            </div>
+          </div>
+
+          {/* 4. Financial Data Warning */}
+          {isIncomplete && (
+            <div className="rounded-[8px] bg-[#FFFBEB] px-3 py-2 text-[11.5px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-1.5 font-medium text-[#92400E]">
+                  <svg
+                    className="h-3.5 w-3.5 shrink-0 text-[#D97706]"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                    <path d="M12 9v4" />
+                    <path d="M12 17h.01" />
+                  </svg>
+                  <span className="truncate">Financial data is incomplete</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowIncompleteDetails((v) => !v)}
+                  aria-expanded={showIncompleteDetails}
+                  className="shrink-0 font-semibold text-[#B45309] hover:underline"
+                >
+                  {showIncompleteDetails ? "Hide" : "Details"}
+                </button>
+              </div>
+              {showIncompleteDetails && (
+                <p className="mt-1.5 leading-relaxed text-[#78350F]">
+                  {summary.missingPayout > 0 && (
+                    <span>
+                      {summary.missingPayout} {summary.missingPayout === 1 ? "deal" : "deals"} missing agency payout.{" "}
+                    </span>
+                  )}
+                  {summary.missingClientPrice > 0 && (
+                    <span>
+                      {summary.missingClientPrice} {summary.missingClientPrice === 1 ? "deal" : "deals"} missing client pricing.{" "}
+                    </span>
+                  )}
+                  Estimated profit and margin are calculated only from {summary.comparableDealCount}{" "}
+                  {summary.comparableDealCount === 1 ? "deal" : "deals"} with both figures entered.
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* 5. Expandable Financial Details */}
+          {series.length > 0 && (
+            <div className="border-t border-[#F3F4F6] pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setChartExpanded((v) => !v);
+                  setHoveredIdx(null);
+                }}
+                aria-expanded={chartExpanded}
+                className="flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-1 text-xs font-semibold text-[#FB923C] transition-colors active:bg-[#FFF7ED]"
+              >
+                <span>
+                  {chartExpanded ? "Hide financial details" : "View financial details"}
+                </span>
+                <svg
+                  className={`h-4 w-4 shrink-0 text-[#FB923C] transition-transform duration-200 ${
+                    chartExpanded ? "rotate-180" : ""
+                  }`}
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+
+              <AnimatePresence initial={false}>
+                {chartExpanded && (
+                  <motion.div
+                    key="mobile-financial-chart"
+                    initial={prefersReducedMotion ? { opacity: 1 } : { height: 0, opacity: 0 }}
+                    animate={
+                      prefersReducedMotion
+                        ? { opacity: 1 }
+                        : { height: "auto", opacity: 1 }
+                    }
+                    exit={prefersReducedMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                    transition={{
+                      duration: prefersReducedMotion ? 0 : 0.22,
+                      ease: [0.22, 1, 0.36, 1],
+                    }}
+                    className="overflow-hidden"
+                  >
+                    <div className="pt-2">{chartBlock}</div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <div className="mt-3.5 flex flex-1 flex-col justify-between gap-3">
+        {/* Top Prominent Amounts */}
+        <div className="grid grid-cols-2 gap-4">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-[#78716C]">
+              <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[#24966A]" />
+              <span className="truncate">
+                {partialClient ? "Cost to Client (partial)" : "Cost to Client"}
+              </span>
+            </div>
+            <p className="mt-0.5 truncate text-xl font-semibold tracking-[-0.02em] tabular-nums text-[#1C1917] sm:text-[22px]">
+              {allClientMissing ? "Not entered" : inr(summary.costToClient)}
+            </p>
+          </div>
+
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-[#78716C]">
+              <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[#FF8A35]" />
+              <span className="truncate">
+                {partialPayouts ? "Cost to Agency (partial)" : "Cost to Agency"}
+              </span>
+            </div>
+            <p className="mt-0.5 truncate text-xl font-semibold tracking-[-0.02em] tabular-nums text-[#1C1917] sm:text-[22px]">
+              {allPayoutsMissing ? "Not entered" : inr(summary.costToAgency)}
+            </p>
+          </div>
+        </div>
+
+        {/* Dual-Line Area Chart */}
+        {chartBlock}
 
         {/* Comparable Profit & Margin Footer */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E5E7EB] pt-3">
@@ -535,87 +756,74 @@ export function DashboardFinancialPerformance({
         </div>
 
         {/* Incomplete Financial Data Warning */}
-        {isIncomplete && (
-          <div className="border-t border-[#F3F4F6] pt-2.5 text-[11.5px] text-[#78716C]">
-            <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 font-medium text-[#1C1917]">
-                <svg
-                  className="h-3.5 w-3.5 shrink-0 text-[#A16207]"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.75"
-                  strokeLinecap="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="8" cy="8" r="6.25" />
-                  <path d="M8 5.25v3.25M8 10.75h.01" />
-                </svg>
-                <span>Financial data is incomplete</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowIncompleteDetails((v) => !v)}
-                aria-expanded={showIncompleteDetails}
-                className="font-medium text-[#78716C] underline-offset-2 hover:text-[#F97316] hover:underline"
-              >
-                {showIncompleteDetails ? "Hide details" : "Details"}
-              </button>
-            </div>
-            {showIncompleteDetails && (
-              <p className="mt-1.5 leading-relaxed text-[#78716C]">
-                {summary.missingPayout > 0 && (
-                  <span>
-                    {summary.missingPayout} {summary.missingPayout === 1 ? "deal" : "deals"} missing agency payout.{" "}
-                  </span>
-                )}
-                {summary.missingClientPrice > 0 && (
-                  <span>
-                    {summary.missingClientPrice} {summary.missingClientPrice === 1 ? "deal" : "deals"} missing client pricing.{" "}
-                  </span>
-                )}
-                Estimated profit and margin are calculated only from {summary.comparableDealCount}{" "}
-                {summary.comparableDealCount === 1 ? "deal" : "deals"} with both figures entered.
-              </p>
-            )}
-          </div>
-        )}
+        {incompleteWarning}
       </div>
     );
   };
 
   return (
-    <section className="flex w-full flex-col rounded-[18px] border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-none">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[15px] font-semibold text-[#1C1917]">Financial Performance</h2>
-        <div
-          role="group"
-          aria-label="Financial performance period"
-          className="inline-flex flex-wrap rounded-[10px] border border-[#E5E7EB] bg-[#F9FBFA] p-0.5"
-        >
-          {PERIODS.map((p) => {
-            const active = period === p.key;
-            return (
-              <button
-                key={p.key}
-                type="button"
-                onClick={() => {
-                  setPeriod(p.key);
-                  setHoveredIdx(null);
-                }}
-                aria-pressed={active}
-                className={`rounded-[8px] px-2 py-1 text-[11px] font-medium transition-colors ${
-                  active
-                    ? "bg-[#FFFFFF] text-[#1C1917]"
-                    : "text-[#78716C] hover:text-[#1C1917]"
-                }`}
-              >
+    <section
+      className={
+        mobileCompact
+          ? "flex w-full flex-col rounded-[16px] border border-[#E5E7EB] bg-[#FFFFFF] p-4 font-sans shadow-none"
+          : "flex w-full flex-col rounded-[18px] border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-none"
+      }
+    >
+      {mobileCompact ? (
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[16px] font-semibold text-[#171717]">
+            Financial overview
+          </h2>
+          <select
+            aria-label="Financial overview period"
+            value={period}
+            onChange={(e) => {
+              setPeriod(e.target.value as FinancialPerformancePeriod);
+              setHoveredIdx(null);
+            }}
+            className="min-h-[36px] max-w-[140px] shrink-0 rounded-[10px] border border-[#E5E7EB] bg-[#FFFFFF] px-2.5 text-xs font-medium text-[#171717] focus:border-[#FB923C] focus:outline-none"
+          >
+            {PERIODS.map((p) => (
+              <option key={p.key} value={p.key}>
                 {p.label}
-              </button>
-            );
-          })}
+              </option>
+            ))}
+          </select>
         </div>
-      </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[15px] font-semibold text-[#1C1917]">
+            Financial Performance
+          </h2>
+          <div
+            role="group"
+            aria-label="Financial performance period"
+            className="inline-flex flex-wrap rounded-[10px] border border-[#E5E7EB] bg-[#F9FBFA] p-0.5"
+          >
+            {PERIODS.map((p) => {
+              const active = period === p.key;
+              return (
+                <button
+                  key={p.key}
+                  type="button"
+                  onClick={() => {
+                    setPeriod(p.key);
+                    setHoveredIdx(null);
+                  }}
+                  aria-pressed={active}
+                  className={`rounded-[8px] px-2 py-1 text-[11px] font-medium transition-colors ${
+                    active
+                      ? "bg-[#FFFFFF] text-[#1C1917]"
+                      : "text-[#78716C] hover:text-[#1C1917]"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {renderBody()}
     </section>

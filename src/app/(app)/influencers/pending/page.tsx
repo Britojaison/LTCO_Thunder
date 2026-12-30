@@ -14,7 +14,7 @@ export const metadata = { title: "Review queue" };
 export default function PendingPage() {
   return (
     <section className="space-y-4">
-      <Link href="/influencers" className="text-sm text-zinc-500 hover:underline">← Influencers</Link>
+      <Link href="/influencers" className="hidden text-sm text-zinc-500 hover:underline md:inline-block">← Influencers</Link>
       <h1 className="text-2xl font-semibold">Self-registration review</h1>
       <ThunderLoadingBoundary>
         <Queue />

@@ -99,7 +99,7 @@ export function ThunderLoader({
             )}
           </span>
         )}
-        <span className={showText ? "text-xs font-medium tracking-tight text-[#89909C]" : "sr-only"}>
+        <span className={showText ? "sr-only lg:not-sr-only lg:text-xs lg:font-medium lg:tracking-tight lg:text-[#89909C]" : "sr-only"}>
           {message}
           {hasMeasuredProgress && showText && (
             <span ref={pctRef} aria-hidden="true" className="ml-1.5 inline-block tabular-nums">

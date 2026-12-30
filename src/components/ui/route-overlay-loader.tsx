@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import Loader from "@/components/Loader";
 
 interface RouteOverlayLoaderProps {
@@ -16,7 +16,9 @@ export function RouteOverlayLoader({
   isVisible,
   variant = "inline",
 }: RouteOverlayLoaderProps) {
+  const prefersReducedMotion = useReducedMotion();
   const isFullscreen = variant === "fullscreen";
+
   return (
     <AnimatePresence>
       {isVisible && (
@@ -24,8 +26,12 @@ export function RouteOverlayLoader({
           initial={{ opacity: 1 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.15 }}
-          className={isFullscreen ? "fixed inset-0 z-[9999]" : "fixed top-[84px] inset-x-0 bottom-0 z-[900]"}
+          transition={{ duration: prefersReducedMotion ? 0 : 0.2, ease: "easeOut" }}
+          className={
+            isFullscreen
+              ? "fixed inset-0 z-[9999]"
+              : "fixed inset-x-0 top-[calc(64px+env(safe-area-inset-top,0px))] bottom-[calc(76px+env(safe-area-inset-bottom,0px))] z-[900] lg:top-[84px] lg:bottom-0"
+          }
         >
           <Loader contained={!isFullscreen} />
         </motion.div>

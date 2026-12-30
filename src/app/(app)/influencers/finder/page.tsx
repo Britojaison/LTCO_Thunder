@@ -18,10 +18,10 @@ export default function SmartFinderPage() {
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Link href="/influencers" className="text-sm text-[#64748B] hover:underline">
+          <Link href="/influencers" className="hidden text-sm text-[#64748B] hover:underline md:inline-block">
             ← Influencers
           </Link>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#18181B]">
+          <h1 className="text-3xl font-semibold tracking-tight text-[#18181B] md:mt-1">
             Smart Influencer Finder
           </h1>
           <p className="mt-1 text-sm text-[#64748B]">

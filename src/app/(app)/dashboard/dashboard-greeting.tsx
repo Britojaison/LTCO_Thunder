@@ -14,32 +14,20 @@ import type {
   FinancialPerformancePeriodData,
 } from "@/lib/services/dashboard";
 import { DashboardFinancialPerformance } from "./dashboard-financial-performance";
+import { formatDateBlock, SCHEDULE_KIND_META } from "./schedule-utils";
 
-const SCHEDULE_KIND_META: Record<
-  DashboardScheduleItem["kind"],
-  { label: string; dot: string }
-> = {
-  launch: { label: "Launch", dot: "bg-[#16A34A]" },
-  deadline: { label: "Deadline", dot: "bg-[#DC2626]" },
-  review: { label: "Content review", dot: "bg-[#8B5CF6]" },
-  payment: { label: "Payment", dot: "bg-[#D97706]" },
-  task: { label: "Task", dot: "bg-[#2563EB]" },
-  reminder: { label: "Reminder", dot: "bg-[#FB923C]" },
-};
+const emptySubscribe = () => () => {};
 
-function formatDateBlock(isoDate: string): { day: string; month: string } {
-  const parts = isoDate.split("-");
-  if (parts.length !== 3) return { day: isoDate, month: "" };
-  const [y, m, d] = parts.map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  if (Number.isNaN(dt.getTime())) return { day: isoDate, month: "" };
-  return {
-    day: String(dt.getUTCDate()).padStart(2, "0"),
-    month: dt.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" }).toUpperCase(),
+function subscribeMediaQuery(query: string) {
+  return (callback: () => void) => {
+    if (typeof window === "undefined") return () => {};
+    const mq = window.matchMedia(query);
+    mq.addEventListener("change", callback);
+    return () => mq.removeEventListener("change", callback);
   };
 }
 
-const emptySubscribe = () => () => {};
+const subscribeMobile = subscribeMediaQuery("(max-width: 1023px)");
 
 function formatLocalDate(d: Date): string {
   return d.toLocaleDateString(undefined, {
@@ -118,6 +106,11 @@ export function DashboardGreeting({
   );
 
   const [heading, dateLabel] = snapshot.split("||");
+  const isMobile = useSyncExternalStore(
+    subscribeMobile,
+    () => window.matchMedia("(max-width: 1023px)").matches,
+    () => false,
+  );
 
   const slot = useSyncExternalStore(
     emptySubscribe,
@@ -212,20 +205,23 @@ export function DashboardGreeting({
       }
     >
       {/* Left: Greeting, Global Search & Quick Actions */}
-      <div className="flex flex-col items-start text-left">
+      <div className="flex w-full min-w-0 flex-col items-start text-left">
         <h1
           suppressHydrationWarning
-          className="text-[28px] font-bold leading-tight tracking-[-0.025em] text-[#1C1917] sm:text-[34px]"
+          className="text-[24px] font-bold leading-[1.18] tracking-[-0.025em] text-[#1C1917] break-words sm:text-[28px] lg:text-[34px] lg:leading-tight"
         >
           {heading}
         </h1>
-        <p suppressHydrationWarning className="mt-1 text-sm font-normal text-[#78716C]">
+        <p
+          suppressHydrationWarning
+          className="mt-0.5 text-[12.5px] font-normal text-[#526174] lg:mt-1 lg:text-sm lg:text-[#78716C]"
+        >
           {dateLabel}
         </p>
 
         {/* Global Smart Search */}
-        <div ref={searchBoxRef} className="relative mt-5 w-full max-w-xl text-left">
-          <div className="flex h-12 items-center gap-3 rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] px-4 shadow-none transition focus-within:border-[#FB923C] focus-within:ring-2 focus-within:ring-[#FB923C]/20">
+        <div ref={searchBoxRef} className="relative mt-3.5 w-full max-w-xl text-left lg:mt-5">
+          <div className="flex h-11 min-w-0 items-center gap-2.5 rounded-[14px] border border-[#E5E7EB] bg-[#FFFFFF] px-3.5 shadow-none transition focus-within:border-[#FB923C] focus-within:ring-2 focus-within:ring-[#FB923C]/20 lg:h-12 lg:gap-3 lg:rounded-2xl lg:px-4">
             <svg
               className="h-4 w-4 shrink-0 text-[#78716C]"
               viewBox="0 0 24 24"
@@ -257,10 +253,52 @@ export function DashboardGreeting({
                   setSearching(false);
                 }
               }}
-              placeholder="Search campaigns, influencers, brands, Reels..."
+              placeholder={isMobile ? "Search anything..." : "Search campaigns, influencers, brands, Reels..."}
               aria-label="Global workspace search"
-              className="h-full w-full bg-transparent text-sm text-[#1C1917] placeholder:text-[#78716C] focus:outline-none"
+              className="h-full min-w-0 flex-1 bg-transparent text-sm text-[#1C1917] placeholder:text-ellipsis placeholder:text-[#78716C] focus:outline-none"
             />
+          </div>
+
+          {/* Mobile Quick Actions */}
+          <div className="mt-2.5 grid grid-cols-2 gap-2.5 lg:hidden">
+            <Link
+              href="/quick-add"
+              className="flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border border-[#E5E7EB] bg-[#FFFFFF] px-3 text-sm font-medium text-[#18181B] transition active:scale-[0.98]"
+            >
+              <svg
+                className="h-[18px] w-[18px] shrink-0 text-[#FB923C]"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 8v8M8 12h8" />
+              </svg>
+              <span>Quick Add</span>
+            </Link>
+            <Link
+              href="/reports"
+              className="flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border border-[#E5E7EB] bg-[#FFFFFF] px-3 text-sm font-medium text-[#18181B] transition active:scale-[0.98]"
+            >
+              <svg
+                className="h-[18px] w-[18px] shrink-0 text-[#FB923C]"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 3v18h18" />
+                <path d="m19 9-5 5-4-4-3 3" />
+              </svg>
+              <span>Reports</span>
+            </Link>
           </div>
 
           {showRecentDropdown && (loadingRecent || recentViews.length > 0) && (
@@ -349,33 +387,52 @@ export function DashboardGreeting({
           )}
         </div>
 
-        {/* Quick Actions */}
-        <div className="mt-4 flex flex-wrap items-center gap-2.5">
+        {/* Quick Actions: Mobile (Quick Add + Reports) */}
+        <div className="mt-2.5 grid w-full grid-cols-2 gap-2.5 lg:hidden">
+          <Link
+            href="/quick-add"
+            className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-[#FB923C] px-3 text-[13px] font-semibold text-white transition hover:bg-[#F97316] active:scale-[0.99]"
+          >
+            <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M8 3.25v9.5M3.25 8h9.5" />
+            </svg>
+            <span>Quick Add</span>
+          </Link>
+          <Link
+            href="/reports"
+            className="inline-flex min-h-[42px] w-full items-center justify-center whitespace-nowrap rounded-2xl bg-[#FFFFFF] px-3 text-[13px] font-medium text-[#171717] transition hover:bg-[#FFF7ED] active:scale-[0.99]"
+          >
+            Reports
+          </Link>
+        </div>
+
+        {/* Quick Actions: Desktop (unchanged) */}
+        <div className="mt-4 hidden flex-wrap items-center gap-2.5 lg:flex">
           <Link
             href="/campaigns/new"
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#FB923C] px-4 text-xs font-semibold text-white shadow-none transition hover:bg-[#F97316]"
+            className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#FB923C] px-4 text-xs font-semibold text-white shadow-none transition hover:bg-[#F97316]"
           >
-            <svg className="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M8 3.25v9.5M3.25 8h9.5" />
             </svg>
             <span>New campaign</span>
           </Link>
           <Link
             href="/influencers/new"
-            className="inline-flex h-9 items-center rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] px-3.5 text-xs font-medium text-[#1C1917] shadow-none transition hover:border-[#FED7AA] hover:bg-[#FFF7ED]"
+            className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] px-3.5 text-xs font-medium text-[#1C1917] shadow-none transition hover:border-[#FED7AA] hover:bg-[#FFF7ED]"
           >
             Add influencer
           </Link>
         </div>
       </div>
 
-      {/* Right: Financial Performance + Conditional Upcoming Schedule */}
+      {/* Right: Financial Performance + Conditional Upcoming Schedule (desktop only; mobile renders these in sections 5 & 7) */}
       {hasRightPanels && (
         <div
           className={
             isThreeColumnHero
-              ? "grid w-full grid-cols-1 items-stretch gap-4 transition-all duration-200 ease-out md:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]"
-              : "w-full transition-all duration-200 ease-out"
+              ? "hidden w-full grid-cols-1 items-stretch gap-4 transition-all duration-200 ease-out md:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:grid"
+              : "hidden w-full transition-all duration-200 ease-out lg:block"
           }
         >
           {showFinancialPerformance && (

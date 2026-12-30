@@ -20,6 +20,7 @@ import { CampaignActivityCard } from "./campaign-activity-card";
 import { setPocAction, setStatusAction } from "../actions";
 import { AutoSubmitSelect, SelectChevron } from "./auto-submit-select";
 import { SetReminderButton } from "@/components/reminders/set-reminder-button";
+import { MobileCampaignActionsBar } from "./mobile-campaign-overview";
 
 export const metadata = { title: "Campaign" };
 
@@ -84,9 +85,87 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
   const totalStageCount = ov.stages.reduce((sum, s) => sum + s.count, 0);
 
   return (
-    <section className="space-y-6">
-      {/* 1. Campaign Header */}
-      <header className="space-y-4">
+    <section className="space-y-4 md:space-y-6">
+      {/* Mobile Header (< 768px) — uses default MobileBackButton in AppHeader */}
+      <header className="space-y-3 md:hidden">
+        <div className="space-y-1.5">
+          <h1 className="break-words text-[22px] font-bold leading-tight tracking-tight text-[#1C1917]">
+            {campaign.name}
+          </h1>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#6B7280]">
+            <Link
+              href={`/brands/${campaign.brand_id}`}
+              className="inline-flex items-center gap-1.5 font-medium text-[#1C1917]"
+            >
+              {logo && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={logo}
+                  alt=""
+                  className="h-4 w-4 rounded border border-[#E5E7EB] bg-white object-contain"
+                />
+              )}
+              <span>{campaign.brand?.name}</span>
+            </Link>
+            <span aria-hidden="true">·</span>
+            <span>{dateLabel}</span>
+            <span
+              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${statusMeta.cls}`}
+            >
+              {statusMeta.label}
+            </span>
+          </div>
+        </div>
+
+        <MobileCampaignActionsBar
+          campaignId={id}
+          campaignName={campaign.name}
+          products={products}
+        />
+
+        <div className="grid grid-cols-2 gap-2">
+          <form action={setPocAction.bind(null, id)} className="relative min-w-0">
+            <AutoSubmitSelect
+              key={`m-poc-${campaign.poc_id ?? ""}`}
+              name="poc_id"
+              aria-label="Campaign owner"
+              defaultValue={campaign.poc_id ?? ""}
+              className="min-h-[40px] w-full appearance-none rounded-xl border border-[#E5E7EB] bg-white pl-3 pr-8 text-xs font-medium text-[#1C1917] focus:border-[#FB923C] focus:outline-none"
+            >
+              <option value="">Owner: Not set</option>
+              {team.map((m) => (
+                <option key={m.user_id} value={m.user_id}>
+                  Owner: {memberName(m)}
+                </option>
+              ))}
+            </AutoSubmitSelect>
+            <SelectChevron />
+          </form>
+
+          <form action={setStatusAction.bind(null, id)} className="relative min-w-0">
+            <AutoSubmitSelect
+              key={`m-status-${campaign.status}`}
+              name="status"
+              aria-label="Campaign status"
+              defaultValue={campaign.status}
+              className="min-h-[40px] w-full appearance-none rounded-xl border border-[#E5E7EB] bg-white pl-3 pr-8 text-xs font-medium text-[#1C1917] focus:border-[#FB923C] focus:outline-none"
+            >
+              <option value="planning">Planning</option>
+              <option value="live">Live</option>
+              <option value="completed">Completed</option>
+              <option value="archived">Archived</option>
+            </AutoSubmitSelect>
+            <SelectChevron />
+          </form>
+        </div>
+
+        <div className="sticky top-0 z-20 -mx-4 border-b border-[#E5E7EB] bg-[#F7F8F8]/95 px-4 backdrop-blur-sm">
+          <CampaignTabs id={id} active="overview" compact />
+        </div>
+      </header>
+
+      {/* Desktop Header (768px+, preserved unchanged) */}
+      <header className="hidden space-y-4 md:block">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
           {/* Left: Breadcrumb, Bold Title, Brand / Dates / Status */}
           <div className="min-w-0 space-y-2">
@@ -200,8 +279,66 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
         </div>
       </header>
 
-      {/* 3. Financial Summary Cards (4 equal columns) */}
-      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* 3. Mobile Compact Financial Overview (< 768px) */}
+      <section className="rounded-[20px] border border-[#E5E7EB] bg-white p-4 shadow-none md:hidden">
+        <h2 className="text-sm font-semibold text-[#1C1917]">Financial overview</h2>
+        <div className="mt-3 grid grid-cols-2 divide-x divide-[#F3D5B5] rounded-[14px] bg-[#FFF2E6] p-3.5">
+          <div className="min-w-0 pr-3">
+            <p className="text-[11px] font-medium text-[#6B7280]">Profit</p>
+            <p
+              className={`mt-1 text-lg font-bold tabular-nums ${
+                noPayouts
+                  ? "text-[#1C1917]"
+                  : fin.profit < 0
+                    ? "text-[#DC2626]"
+                    : "text-[#047857]"
+              }`}
+            >
+              {noPayouts ? "—" : inr(fin.profit)}
+            </p>
+          </div>
+          <div className="min-w-0 pl-3.5">
+            <p className="text-[11px] font-medium text-[#6B7280]">Profit %</p>
+            <p
+              className={`mt-1 text-lg font-bold tabular-nums ${
+                noPayouts || fin.profit_pct === null
+                  ? "text-[#1C1917]"
+                  : fin.profit < 0
+                    ? "text-[#DC2626]"
+                    : "text-[#047857]"
+              }`}
+            >
+              {noPayouts || fin.profit_pct === null ? "—" : `${fin.profit_pct}%`}
+            </p>
+          </div>
+        </div>
+        <div className="mt-3 grid grid-cols-2 divide-x divide-[#E5E7EB]">
+          <div className="min-w-0 pr-3">
+            <p className="text-[11px] font-medium text-[#6B7280]">Cost to client</p>
+            <p className="mt-0.5 text-sm font-bold tabular-nums text-[#1C1917]">
+              {fin.influencer_count > 0 && fin.missing_client_price === fin.influencer_count
+                ? "—"
+                : inr(fin.cost_to_client)}
+            </p>
+          </div>
+          <div className="min-w-0 pl-3.5">
+            <p className="text-[11px] font-medium text-[#6B7280]">Cost to agency</p>
+            <p className="mt-0.5 text-sm font-bold tabular-nums text-[#1C1917]">
+              {noPayouts ? "—" : inr(fin.cost_to_agency)}
+            </p>
+          </div>
+        </div>
+        {(noPayouts || partialPayouts || fin.missing_client_price > 0) && (
+          <p className="mt-2.5 rounded-lg bg-[#FFFBEB] px-2.5 py-1.5 text-[11px] font-medium text-amber-800">
+            {noPayouts
+              ? "Payouts missing — profit cannot be calculated yet."
+              : "Partial financial data entered."}
+          </p>
+        )}
+      </section>
+
+      {/* 3. Desktop Financial Summary Cards (4 equal columns) */}
+      <dl className="hidden grid-cols-1 gap-4 sm:grid-cols-2 md:grid lg:grid-cols-4">
         <div className={SOFT_IVORY_CARD}>
           <dt className="text-xs font-medium text-[#6B7280]">Cost to client</dt>
           <dd className="mt-2 text-2xl font-bold tabular-nums text-[#1C1917]">
@@ -342,7 +479,7 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
       </section>
 
       {/* 6. Two-Column Campaign Details & Recent Activity */}
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-6 pb-[calc(88px+env(safe-area-inset-bottom))] md:pb-0 lg:grid-cols-2">
         <section className={SOFT_IVORY_CARD}>
           <div className="mb-4 flex items-center justify-between gap-2 border-b border-[#E9E3D9] pb-3">
             <h2 className="text-sm font-semibold text-[#1C1917]">Campaign details</h2>

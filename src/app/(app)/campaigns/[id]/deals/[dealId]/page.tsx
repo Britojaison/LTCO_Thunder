@@ -47,7 +47,7 @@ async function Deal({ params }: { params: PageProps<"/campaigns/[id]/deals/[deal
 
   return (
     <section className="space-y-4">
-      <Link href={`/campaigns/${id}/pipeline`} className="text-sm text-zinc-500 hover:underline">
+      <Link href={`/campaigns/${id}/pipeline`} className="hidden text-sm text-zinc-500 hover:underline md:inline-block">
         ← {deal.campaign?.brand} · {deal.campaign?.name} pipeline
       </Link>
       <div className="flex flex-wrap items-start justify-between gap-3">

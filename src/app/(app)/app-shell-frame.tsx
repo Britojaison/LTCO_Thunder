@@ -60,7 +60,7 @@ export function AppShellFrame({
       {isDashboard && (
         <div
           aria-hidden="true"
-          className="dashboard-hero-mesh pointer-events-none absolute inset-x-0 top-0 z-0 h-[620px]"
+          className="dashboard-hero-mesh pointer-events-none absolute inset-x-0 top-0 z-0 h-[280px] lg:h-[620px]"
         >
           <div className="dashboard-hero-dots absolute inset-0" />
         </div>
@@ -77,11 +77,11 @@ export function AppShellFrame({
       </div>
       <div
         id="dashboard-greeting-slot"
-        className={isDashboard ? `relative z-20 mt-4 pb-2 sm:mt-8 sm:pb-4 ${contentWidth}` : "hidden"}
+        className={isDashboard ? `relative z-20 mt-2 pb-1 lg:mt-8 lg:pb-4 ${contentWidth}` : "hidden"}
       />
       <main
-        className={`app-main relative z-10 flex flex-1 flex-col overflow-x-clip bg-[#F6F7F8] pb-24 lg:bg-transparent lg:pb-10 ${
-          isDashboard ? "mt-2 pt-0 lg:mt-4" : "pt-4 lg:pt-6"
+        className={`app-main relative z-10 flex flex-1 flex-col overflow-x-clip pb-[calc(92px+env(safe-area-inset-bottom))] lg:bg-transparent lg:pb-10 ${
+          isDashboard ? "mt-3 bg-transparent pt-0 lg:mt-4" : "bg-[#F6F7F8] pt-4 lg:pt-6"
         } ${contentWidth}`}
       >
         {children}

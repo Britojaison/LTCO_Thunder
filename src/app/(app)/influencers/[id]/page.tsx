@@ -16,6 +16,7 @@ import { removePromoAction } from "../actions";
 import { AddPromoForm, BlacklistControl, DeleteControl, DirectoryImageCardBody } from "./profile-actions";
 import { AudienceInsightsTab } from "./audience-insights-tab";
 import { InfluencerReelsView } from "./influencer-reels-view";
+import { MobileInfluencerProfile } from "./mobile-influencer-profile";
 import { RefreshProfileButton } from "@/components/instagram";
 import { SetReminderButton } from "@/components/reminders/set-reminder-button";
 import { uniqueMediaUrls } from "@/lib/reel-links";
@@ -75,13 +76,65 @@ async function Profile({
 
   return (
     <section className="space-y-4">
-      <Link href="/influencers" className="text-sm text-[#71717A] hover:underline">← Influencers</Link>
+      <Link href="/influencers" className="hidden text-sm text-[#71717A] hover:underline md:inline-block">← Influencers</Link>
 
       {deleted && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">This profile is deleted. Restore it within 30 days to keep it.</p>}
       {inf.is_blacklisted && (
         <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">Blacklisted{inf.blacklist_reason ? `: ${inf.blacklist_reason}` : ""}</p>
       )}
 
+      {/* Mobile Profile (< 768px) */}
+      <MobileInfluencerProfile
+        id={id}
+        inf={{
+          name: inf.name,
+          handle: inf.handle,
+          profile_url: inf.profile_url,
+          niche_tags: inf.niche_tags as string[],
+          fit_base_score: inf.fit_base_score,
+          is_blacklisted: inf.is_blacklisted,
+          blacklist_reason: inf.blacklist_reason,
+          followers: inf.followers,
+          avg_reel_views: inf.avg_reel_views,
+          engagement_rate: inf.engagement_rate,
+          followers_updated_at: inf.followers_updated_at,
+          updated_at: inf.updated_at,
+          rate_reel: inf.rate_reel,
+          rate_story: inf.rate_story,
+          rate_carousel: inf.rate_carousel,
+          rate_collab: inf.rate_collab,
+          rate_stats: inf.rate_stats,
+          open_to_barter: inf.open_to_barter,
+          gst_registered: inf.gst_registered,
+          city: inf.city,
+          state: inf.state,
+          phone: inf.phone,
+          whatsapp: inf.whatsapp,
+          email: inf.email,
+          manager_contact: inf.manager_contact,
+          languages: inf.languages as string[],
+          content_styles: inf.content_styles as string[],
+          formats: inf.formats as string[],
+          on_camera: inf.on_camera,
+          gender: inf.gender,
+          age_group: inf.age_group,
+          rating_reliability: inf.rating_reliability,
+          rating_quality: inf.rating_quality,
+          rating_ease: inf.rating_ease,
+          negotiation_notes: inf.negotiation_notes,
+        }}
+        images={images}
+        isFavourited={isFavourited}
+        deleted={deleted}
+        initialTab={activeTab}
+        reels={reelsData.reels}
+        audienceView={audienceView}
+        history={history}
+        samplePosts={samplePosts}
+      />
+
+      {/* Desktop Profile (768px+, unchanged) */}
+      <div className="hidden space-y-4 md:block">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
@@ -323,6 +376,7 @@ async function Profile({
       </Card>
         </>
       )}
+      </div>
     </section>
   );
 }

@@ -2,15 +2,18 @@
 
 import { PendingButton } from "@/components/ui/pending-button";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { CreatorCardImages, SearchRow } from "@/lib/services/influencers";
-import { addToCampaignAction } from "./actions";
+import { addToCampaignAction, toggleFavouriteInfluencerAction } from "./actions";
 import { useInfluencersDirectory } from "./bulk-instagram-refresh";
 import { Badge, FitScore } from "@/components/ui";
 import { cap, compact, inr, pct } from "@/lib/format";
 import { CopyButton } from "@/components/ui/copy-button";
 import { CreatorCard, creatorInitials } from "./creator-card";
 import { FavouriteButton } from "./favourite-button";
+import { MobileInfluencerContextPopup } from "./mobile-context-popup";
+import { MobileInfluencerCard } from "./mobile-influencer-card";
 
 type Campaign = { id: string; name: string; brand: string };
 const fitCell = "px-2 py-3 text-center tabular-nums";
@@ -31,7 +34,48 @@ export function ResultsTable({
   images: Record<string, CreatorCardImages>;
   favouriteIds?: string[];
 }) {
-  const favouriteSet = new Set(favouriteIds);
+  const router = useRouter();
+  const [prevFavIds, setPrevFavIds] = useState(favouriteIds);
+  const [localFavs, setLocalFavs] = useState(() => new Set(favouriteIds));
+  if (prevFavIds !== favouriteIds) {
+    setPrevFavIds(favouriteIds);
+    setLocalFavs(new Set(favouriteIds));
+  }
+  const [contextRow, setContextRow] = useState<SearchRow | null>(null);
+  const [favPending, startFavTransition] = useTransition();
+
+  const handlePopupToggleFavourite = (influencerId: string) => {
+    const prev = localFavs.has(influencerId);
+    const next = !prev;
+    setLocalFavs((cur) => {
+      const copy = new Set(cur);
+      if (next) copy.add(influencerId);
+      else copy.delete(influencerId);
+      return copy;
+    });
+    startFavTransition(async () => {
+      const res = await toggleFavouriteInfluencerAction(influencerId);
+      if (res.error) {
+        setLocalFavs((cur) => {
+          const copy = new Set(cur);
+          if (prev) copy.add(influencerId);
+          else copy.delete(influencerId);
+          return copy;
+        });
+        return;
+      }
+      if (typeof res.favourited === "boolean") {
+        const confirmed = res.favourited;
+        setLocalFavs((cur) => {
+          const copy = new Set(cur);
+          if (confirmed) copy.add(influencerId);
+          else copy.delete(influencerId);
+          return copy;
+        });
+      }
+      router.refresh();
+    });
+  };
   const {
     selected,
     setSelected,
@@ -134,22 +178,51 @@ export function ResultsTable({
       )}
 
       {view === "grid" ? (
-        <div className="creator-grid">
-          {visibleRows.map((row, index) => (
-            <CreatorCard
-              key={row.id}
-              row={row}
-              index={index}
-              checked={selected.has(row.id)}
-              selectionMode={selectionMode}
-              onToggle={() => toggle(row.id)}
-              images={images[row.id]}
-              rate={rateOf(row)}
-              rateFormat={rateFormat}
-              favourited={favouriteSet.has(row.id)}
-            />
-          ))}
-        </div>
+        <>
+          <div className="grid auto-rows-fr grid-cols-2 gap-3 pb-[calc(88px+env(safe-area-inset-bottom))] md:hidden">
+            {visibleRows.map((row, index) => (
+              <MobileInfluencerCard
+                key={row.id}
+                row={row}
+                index={index}
+                images={images[row.id]}
+                checked={selected.has(row.id)}
+                selectionMode={selectionMode}
+                favourited={localFavs.has(row.id)}
+                rate={rateOf(row)}
+                rateFormat={rateFormat}
+                onToggleSelect={() => toggle(row.id)}
+                onToggleFavourite={(next) => {
+                  setLocalFavs((cur) => {
+                    const copy = new Set(cur);
+                    if (next) copy.add(row.id);
+                    else copy.delete(row.id);
+                    return copy;
+                  });
+                }}
+                onLongPress={() => setContextRow(row)}
+              />
+            ))}
+          </div>
+
+          <div className="creator-grid hidden md:grid">
+            {visibleRows.map((row, index) => (
+              <CreatorCard
+                key={row.id}
+                row={row}
+                index={index}
+                checked={selected.has(row.id)}
+                selectionMode={selectionMode}
+                onToggle={() => toggle(row.id)}
+                images={images[row.id]}
+                rate={rateOf(row)}
+                rateFormat={rateFormat}
+                favourited={localFavs.has(row.id)}
+                onLongPress={() => setContextRow(row)}
+              />
+            ))}
+          </div>
+        </>
       ) : (
         <div className="creator-table overflow-x-auto">
           <table className="w-full min-w-[52rem] table-fixed text-sm text-slate-800">
@@ -207,7 +280,7 @@ export function ResultsTable({
                           <Link href={`/influencers/${r.id}`} className="font-semibold text-slate-900 hover:underline">
                             {r.name}
                           </Link>
-                          <FavouriteButton influencerId={r.id} initialFavourited={favouriteSet.has(r.id)} className="h-6 w-6" />
+                          <FavouriteButton influencerId={r.id} initialFavourited={localFavs.has(r.id)} className="h-6 w-6" />
                         </div>
                         <div className="flex flex-wrap items-center gap-1 text-xs text-slate-500">
                           <span>{r.handle ? `@${r.handle}` : "Handle pending"}</span>
@@ -237,6 +310,15 @@ export function ResultsTable({
           </table>
         </div>
       )}
+      <MobileInfluencerContextPopup
+        row={contextRow}
+        images={contextRow ? images[contextRow.id] : undefined}
+        favourited={contextRow ? localFavs.has(contextRow.id) : false}
+        favouritePending={favPending}
+        onClose={() => setContextRow(null)}
+        onToggleFavourite={handlePopupToggleFavourite}
+        onRequestDelete={(id) => void openDeleteModal([id])}
+      />
     </div>
   );
 }

@@ -141,8 +141,10 @@ async function List({
         mixEntries={[...mix.entries()]}
         influencerEntries={[...influencersByCampaign.entries()]}
         reelCountEntries={[...reelCounts.entries()]}
+        pinnedIds={pinnedIds}
         today={today}
         canViewFinancials={canViewFinancials}
+        canManage={canViewFinancials}
       />
 
       <div className="hidden space-y-5 md:block">

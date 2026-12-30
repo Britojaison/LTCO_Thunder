@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CreatorCardImages, SearchRow } from "@/lib/services/influencers";
 import { cap, compact, inr, pct } from "@/lib/format";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -39,11 +39,24 @@ export function CreatorImage({
 }
 
 export function CreatorCard({
-  row, images, index, checked, selectionMode = false, onToggle, rate, rateFormat, favourited = false,
+  row, images, index, checked, selectionMode = false, onToggle, rate, rateFormat, favourited = false, onLongPress,
 }: {
   row: SearchRow; images?: CreatorCardImages; index: number; checked: boolean; selectionMode?: boolean;
-  onToggle: () => void; rate: number | null; rateFormat: string; favourited?: boolean;
+  onToggle: () => void; rate: number | null; rateFormat: string; favourited?: boolean; onLongPress?: () => void;
 }) {
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressTriggeredRef = useRef(false);
+  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const clearLongPressTimer = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => clearLongPressTimer, []);
+
   const location = [row.city, row.state].filter(Boolean).map(cap).join(", ");
   const metrics = [
     { label: "Followers", value: compact(row.followers), full: row.followers?.toLocaleString("en-IN") },
@@ -53,8 +66,59 @@ export function CreatorCard({
 
   return (
     <article
-      className="creator-card group relative"
+      className="creator-card group relative select-none [-webkit-touch-callout:none] md:select-auto md:[-webkit-touch-callout:default]"
       data-selected={checked || undefined}
+      onPointerDown={(e) => {
+        if (!onLongPress) return;
+        const isTouchOrMobile =
+          e.pointerType === "touch" ||
+          e.pointerType === "pen" ||
+          (typeof window !== "undefined" && window.innerWidth < 768);
+        if (!isTouchOrMobile) return;
+        const target = e.target as HTMLElement | null;
+        if (target?.closest("button")) return;
+
+        longPressTriggeredRef.current = false;
+        pointerStartRef.current = { x: e.clientX, y: e.clientY };
+        clearLongPressTimer();
+        longPressTimerRef.current = setTimeout(() => {
+          longPressTriggeredRef.current = true;
+          if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+            navigator.vibrate(12);
+          }
+          onLongPress();
+        }, 450);
+      }}
+      onPointerMove={(e) => {
+        if (!pointerStartRef.current || !longPressTimerRef.current) return;
+        const dist = Math.hypot(
+          e.clientX - pointerStartRef.current.x,
+          e.clientY - pointerStartRef.current.y,
+        );
+        if (dist > 8) {
+          clearLongPressTimer();
+          pointerStartRef.current = null;
+        }
+      }}
+      onPointerUp={() => {
+        clearLongPressTimer();
+        pointerStartRef.current = null;
+      }}
+      onPointerCancel={() => {
+        clearLongPressTimer();
+        pointerStartRef.current = null;
+      }}
+      onContextMenu={(e) => {
+        if (onLongPress && typeof window !== "undefined" && window.innerWidth < 768) {
+          e.preventDefault();
+        }
+      }}
+      onKeyDown={(e) => {
+        if (onLongPress && (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) {
+          e.preventDefault();
+          onLongPress();
+        }
+      }}
     >
       <button
         type="button"
@@ -119,11 +183,32 @@ export function CreatorCard({
           <h2 className="min-w-0 truncate text-sm font-semibold text-[#18181B]" title={row.name}>
             <Link
               href={`/influencers/${row.id}`}
+              onClick={(e) => {
+                if (longPressTriggeredRef.current) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  longPressTriggeredRef.current = false;
+                }
+              }}
               className="transition-colors after:absolute after:inset-0 after:z-10 group-hover:text-[#FF7A1A]"
             >
               {row.name}
             </Link>
           </h2>
+          {onLongPress && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onLongPress();
+              }}
+              aria-label={`More actions for ${row.name}`}
+              className="sr-only focus:not-sr-only focus:relative focus:z-30 focus:rounded focus:bg-white focus:px-1.5 focus:py-0.5 focus:text-[11px] focus:font-medium focus:text-[#FB923C]"
+            >
+              Actions
+            </button>
+          )}
           {row.is_blacklisted ? (
             <span className="shrink-0 rounded-full bg-[#ffe0d5] px-2 py-0.5 text-[10px] font-semibold text-[#8c2911]">
               Blacklisted

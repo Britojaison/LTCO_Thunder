@@ -20,6 +20,7 @@ import {
   type WorkspaceReelSyncState,
 } from "@/lib/reels-sync-schedule";
 import type { ReelsDirectoryData } from "@/lib/services/reels";
+import { MobileReelsView } from "./mobile-reels-view";
 
 function ReelThumbnail({
   thumbnailUrl,
@@ -722,7 +723,36 @@ export function ReelsClient({
   const hasFilters = Boolean((!lockedCampaignId && (brandId || effectiveCampaignId)) || influencerId || validQuadrant);
 
   return (
-    <div className="space-y-4">
+    <>
+      <MobileReelsView
+        data={data}
+        displayedReels={displayedReels}
+        lockedCampaignId={lockedCampaignId}
+        brandId={brandId}
+        campaignId={effectiveCampaignId}
+        influencerId={influencerId}
+        quadrant={validQuadrant}
+        sortParam={sortParam}
+        viewMode={viewMode}
+        showMatrix={showMatrix}
+        syncState={syncState}
+        isClosedCampaign={isClosedCampaign}
+        finalSyncPending={finalSyncPending}
+        lastSyncedIso={lastSyncedIso}
+        syncSummaryMessage={getSyncSummaryMessage(syncState, isClosedCampaign, finalSyncPending)}
+        viewsMethod={viewsThresholds.method}
+        onUpdateParams={updateParams}
+        onViewChange={handleViewChange}
+        matrixSlot={
+          <QuadrantScatterMatrix
+            reels={displayedReels}
+            viewsThresholds={viewsThresholds}
+            likesThresholds={likesThresholds}
+          />
+        }
+      />
+
+      <div className="hidden space-y-4 md:block">
       {/* Top Control Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-3.5 shadow-none">
         <div className="flex flex-1 flex-wrap items-center gap-2.5">
@@ -976,102 +1006,142 @@ export function ReelsClient({
       ) : (
         <ReelsRankedTable reels={displayedReels} hideBrandCampaign={Boolean(lockedCampaignId)} />
       )}
-    </div>
+      </div>
+    </>
   );
 }
 
 export function ReelCard({
   reel,
   hideBrandCampaign = false,
+  internalHref,
 }: {
   reel: RankedReel;
   hideBrandCampaign?: boolean;
+  internalHref?: string;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
   const meta = QUADRANT_META[reel.quadrant];
   const hasCover = Boolean(reel.thumbnailUrl && !imgFailed);
 
-  return (
-    <article className="group flex flex-col overflow-hidden rounded-[16px] border border-[#E5E7EB] bg-[#FFFFFF] shadow-none transition-colors duration-200 hover:border-[#D1D5DB]">
-      {/* Vertical 9:16 Cover Area */}
-      <a
-        href={reel.url}
-        target="_blank"
-        rel="noreferrer"
-        title={`Open Reel by ${reel.handle ? `@${reel.handle}` : reel.influencerName}`}
-        className="relative block aspect-[9/16] w-full overflow-hidden bg-[#F1F5F9]"
-      >
-        {hasCover ? (
-          <>
-            {!imgLoaded && (
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 animate-pulse bg-gradient-to-br from-[#F1F5F9] via-[#E8EEF5] to-[#DCE5EF]"
-              />
-            )}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={reel.thumbnailUrl!}
-              alt={reel.handle ? `Reel by @${reel.handle}` : `Reel by ${reel.influencerName}`}
-              loading="lazy"
-              decoding="async"
-              onLoad={() => setImgLoaded(true)}
-              onError={() => setImgFailed(true)}
-              className={`h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.02] ${
-                imgLoaded ? "opacity-100" : "opacity-0"
-              }`}
-            />
+  const thumbnailContent = (
+    <>
+      {hasCover ? (
+        <>
+          {!imgLoaded && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#1C2430]/55 via-[#1C2430]/15 to-transparent"
+              className="absolute inset-0 animate-pulse bg-gradient-to-br from-[#F1F5F9] via-[#E8EEF5] to-[#DCE5EF]"
             />
-          </>
-        ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#F8FAFC] via-[#F1F5F9] to-[#E8EEF5] px-3 text-center">
-            <span className="flex h-10 w-10 items-center justify-center rounded-full border border-[#DCE5EF] bg-white/90 text-[#526174]">
-              <svg className="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z" />
-                <path d="m6.2 5.3 3.1 3.9" />
-                <path d="m12.4 3.4 3.1 4" />
-                <path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
-              </svg>
-            </span>
-            <span className="text-[11px] font-medium text-[#526174]">No Reel preview</span>
-          </div>
-        )}
+          )}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={reel.thumbnailUrl!}
+            alt={reel.handle ? `Reel by @${reel.handle}` : `Reel by ${reel.influencerName}`}
+            loading="lazy"
+            decoding="async"
+            onLoad={() => setImgLoaded(true)}
+            onError={() => setImgFailed(true)}
+            className={`h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.02] ${
+              imgLoaded ? "opacity-100" : "opacity-0"
+            }`}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#1C2430]/55 via-[#1C2430]/15 to-transparent"
+          />
+        </>
+      ) : (
+        <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#F8FAFC] via-[#F1F5F9] to-[#E8EEF5] px-3 text-center">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full border border-[#DCE5EF] bg-white/90 text-[#526174]">
+            <svg className="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z" />
+              <path d="m6.2 5.3 3.1 3.9" />
+              <path d="m12.4 3.4 3.1 4" />
+              <path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+            </svg>
+          </span>
+          <span className="text-[11px] font-medium text-[#526174]">No Reel preview</span>
+        </div>
+      )}
 
-        {/* Top-left Rank Badge */}
-        <span className="absolute left-2.5 top-2.5 inline-flex items-center rounded-full bg-[#1C2430]/80 px-2 py-0.5 text-[11px] font-bold tabular-nums text-white backdrop-blur-sm">
-          #{reel.rank}
-        </span>
+      {/* Top-left Rank Badge */}
+      <span className="absolute left-2.5 top-2.5 inline-flex items-center rounded-full bg-[#1C2430]/80 px-2 py-0.5 text-[11px] font-bold tabular-nums text-white backdrop-blur-sm">
+        #{reel.rank}
+      </span>
 
-        {/* Top-right Performance Score Badge */}
-        <span
-          title="Normalized Performance Score (0-100)"
-          className={`absolute right-2.5 top-2.5 inline-flex min-w-[2rem] justify-center rounded-full border px-2 py-0.5 text-[11px] font-bold tabular-nums backdrop-blur-sm ${scoreBadgeCls(reel.score)}`}
+      {/* Top-right Performance Score Badge */}
+      <span
+        title="Normalized Performance Score (0-100)"
+        className={`absolute right-2.5 top-2.5 inline-flex min-w-[2rem] justify-center rounded-full border px-2 py-0.5 text-[11px] font-bold tabular-nums backdrop-blur-sm ${scoreBadgeCls(reel.score)}`}
+      >
+        {reel.score}
+      </span>
+    </>
+  );
+
+  return (
+    <article className="group relative flex flex-col overflow-hidden rounded-[16px] border border-[#E5E7EB] bg-[#FFFFFF] shadow-none transition-colors duration-200 hover:border-[#D1D5DB] active:scale-[0.99]">
+      {/* Vertical 9:16 Cover Area */}
+      {internalHref ? (
+        <div className="relative block aspect-[9/16] w-full overflow-hidden bg-[#F1F5F9]">
+          {thumbnailContent}
+          <a
+            href={reel.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            aria-label={`Open Instagram Reel by ${reel.handle ? `@${reel.handle}` : reel.influencerName}`}
+            title="Open on Instagram"
+            className="absolute bottom-2.5 right-2.5 z-20 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/30 bg-[#171717]/65 text-white shadow-sm backdrop-blur-sm transition hover:bg-[#FB923C] active:scale-95"
+          >
+            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="4" />
+              <path d="M3 9h18" />
+              <path d="M9 3l2.5 6M15 3l2.5 6" />
+              <polygon points="10.5 12.5 15.5 15.2 10.5 18 10.5 12.5" fill="currentColor" stroke="none" />
+            </svg>
+          </a>
+        </div>
+      ) : (
+        <a
+          href={reel.url}
+          target="_blank"
+          rel="noreferrer"
+          title={`Open Reel by ${reel.handle ? `@${reel.handle}` : reel.influencerName}`}
+          className="relative block aspect-[9/16] w-full overflow-hidden bg-[#F1F5F9]"
         >
-          {reel.score}
-        </span>
+          {thumbnailContent}
 
-        {/* Subtle Open Reel Affordance */}
-        <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-[#1C2430]/75 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm transition-colors group-hover:bg-[#FF7A1A]">
-          <span>Open Reel</span>
-          <span aria-hidden="true">↗</span>
-        </span>
-      </a>
+          {/* Subtle Open Reel Affordance */}
+          <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-[#1C2430]/75 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm transition-colors group-hover:bg-[#FF7A1A]">
+            <span>Open Reel</span>
+            <span aria-hidden="true">↗</span>
+          </span>
+        </a>
+      )}
 
       {/* Information & Metrics Area */}
       <div className="flex flex-1 flex-col p-3.5">
         <div className="min-w-0">
           <div className="flex items-center justify-between gap-1.5 min-w-0">
-            <Link
-              href={`/influencers/${reel.influencerId}`}
-              className="min-w-0 flex-1 truncate text-sm font-semibold text-[#1C2430] transition-colors hover:text-[#FF7A1A]"
-            >
-              {reel.handle ? `@${reel.handle}` : reel.influencerName}
-            </Link>
-            <div className="flex shrink-0 items-center gap-0.5">
+            {internalHref ? (
+              <Link
+                href={internalHref}
+                className="min-w-0 flex-1 truncate text-sm font-semibold text-[#1C2430] transition-colors after:absolute after:inset-0 after:z-10 group-hover:text-[#FF7A1A]"
+              >
+                {reel.handle ? `@${reel.handle}` : reel.influencerName}
+              </Link>
+            ) : (
+              <Link
+                href={`/influencers/${reel.influencerId}`}
+                className="min-w-0 flex-1 truncate text-sm font-semibold text-[#1C2430] transition-colors hover:text-[#FF7A1A]"
+              >
+                {reel.handle ? `@${reel.handle}` : reel.influencerName}
+              </Link>
+            )}
+            <div className="relative z-20 flex shrink-0 items-center gap-0.5">
               {reel.handle && <CopyButton value={`@${reel.handle}`} label="Copy username" />}
               <CopyButton value={reel.url} label="Copy Reel link" />
             </div>
@@ -1086,7 +1156,7 @@ export function ReelCard({
               <Link
                 href={`/campaigns/${reel.campaignId}`}
                 title={reel.campaignName}
-                className="truncate hover:text-[#FF7A1A] hover:underline"
+                className="relative z-20 truncate hover:text-[#FF7A1A] hover:underline"
               >
                 {reel.campaignName}
               </Link>
@@ -1140,14 +1210,21 @@ export function ReelCard({
 export function ReelsCardGrid({
   reels,
   hideBrandCampaign = false,
+  getInternalHref,
 }: {
   reels: RankedReel[];
   hideBrandCampaign?: boolean;
+  getInternalHref?: (reel: RankedReel) => string;
 }) {
   return (
     <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 xl:gap-5">
       {reels.map((reel) => (
-        <ReelCard key={reel.id} reel={reel} hideBrandCampaign={hideBrandCampaign} />
+        <ReelCard
+          key={reel.id}
+          reel={reel}
+          hideBrandCampaign={hideBrandCampaign}
+          internalHref={getInternalHref?.(reel)}
+        />
       ))}
     </div>
   );

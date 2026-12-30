@@ -4,9 +4,11 @@ import { useState, type ReactNode } from "react";
 
 export function MobileFilterSheet({
   activeCount,
+  iconOnly = false,
   children,
 }: {
   activeCount: number;
+  iconOnly?: boolean;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -16,10 +18,43 @@ export function MobileFilterSheet({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="creator-control min-h-[44px]"
+        aria-label="Filter influencers"
+        className={
+          iconOnly
+            ? `relative inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl border transition ${
+                activeCount > 0
+                  ? "border-[#FB923C] bg-[#FFF0E3] text-[#FB923C]"
+                  : "border-[#E5E7EB] bg-white text-[#475569]"
+              }`
+            : "creator-control min-h-[44px]"
+        }
       >
-        <span>Filters</span>
-        {activeCount > 0 && <span className="creator-count">{activeCount}</span>}
+        {iconOnly ? (
+          <>
+            <svg
+              className="h-4 w-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+            </svg>
+            {activeCount > 0 && (
+              <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#FB923C] px-1 text-[10px] font-semibold text-white">
+                {activeCount}
+              </span>
+            )}
+          </>
+        ) : (
+          <>
+            <span>Filters</span>
+            {activeCount > 0 && <span className="creator-count">{activeCount}</span>}
+          </>
+        )}
       </button>
 
       {open && (

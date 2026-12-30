@@ -271,6 +271,102 @@
   }
 }
 
+@media (max-width: 1023px) {
+  .wrapContained {
+    top: calc(64px + env(safe-area-inset-top, 0px));
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .stage {
+    width: 80px;
+    height: 80px;
+    overflow: hidden;
+  }
+
+  .halo {
+    width: 72px;
+    height: 72px;
+    filter: blur(8px);
+  }
+
+  .vortexOuter {
+    width: 52px;
+    height: 52px;
+    -webkit-mask-image: radial-gradient(
+      circle at center,
+      transparent 0 11px,
+      rgba(0, 0, 0, 0.85) 13px,
+      rgba(0, 0, 0, 1) 17px,
+      rgba(0, 0, 0, 0.4) 22px,
+      transparent 26px
+    );
+    mask-image: radial-gradient(
+      circle at center,
+      transparent 0 11px,
+      rgba(0, 0, 0, 0.85) 13px,
+      rgba(0, 0, 0, 1) 17px,
+      rgba(0, 0, 0, 0.4) 22px,
+      transparent 26px
+    );
+    filter: blur(0.6px);
+  }
+
+  .vortexInner {
+    width: 42px;
+    height: 42px;
+    -webkit-mask-image: radial-gradient(
+      circle at center,
+      transparent 0 12px,
+      #000 13px,
+      #000 16px,
+      rgba(0, 0, 0, 0.35) 19px,
+      transparent 21px
+    );
+    mask-image: radial-gradient(
+      circle at center,
+      transparent 0 12px,
+      #000 13px,
+      #000 16px,
+      rgba(0, 0, 0, 0.35) 19px,
+      transparent 21px
+    );
+    filter: blur(0.4px);
+  }
+
+  .horizon {
+    width: 24px;
+    height: 24px;
+    box-shadow: 0 0 6px 1.5px rgba(255, 122, 26, 0.18);
+  }
+
+  .photonRing {
+    width: 26px;
+    height: 26px;
+    border-width: 1px;
+    box-shadow:
+      0 0 5px rgba(255, 122, 26, 0.55),
+      inset 0 0 3px rgba(255, 149, 46, 0.4);
+  }
+
+  .diskGlow {
+    width: 78px;
+    height: 6px;
+    filter: blur(2.5px);
+  }
+
+  .disk {
+    width: 76px;
+    height: 2px;
+    box-shadow:
+      0 0 4px rgba(255, 122, 26, 0.7),
+      0 0 8px rgba(255, 149, 46, 0.4);
+  }
+
+  .label {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .halo,
   .photonRing,

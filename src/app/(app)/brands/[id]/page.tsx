@@ -4,13 +4,15 @@ import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
 import { getBrand } from "@/lib/services/brands";
 import { listCampaigns } from "@/lib/services/campaigns";
-import { recordRecentView } from "@/lib/services/productivity";
+import { getMemberRole } from "@/lib/services/imports";
+import { listPinnedCampaignIds, recordRecentView } from "@/lib/services/productivity";
 import { signedUrls } from "@/lib/services/storage";
 import { ServiceError } from "@/lib/services/errors";
 import { Badge, btnPrimary, btnSecondary, Card } from "@/components/ui";
 import { ConfirmButton } from "@/components/confirm-button";
 import { CampaignTable } from "../../campaigns/campaign-table";
 import { deleteBrandAction } from "../actions";
+import { MobileBrandView } from "./mobile-brand-view";
 
 export const metadata = { title: "Brand" };
 
@@ -26,15 +28,35 @@ async function Brand({ params }: { params: PageProps<"/brands/[id]">["params"] }
     throw e;
   });
   void recordRecentView(db, workspace.id, user.id, "brand", id).catch(() => undefined);
-  const [campaigns, urls] = await Promise.all([
+  const [campaigns, urls, pinnedIds, role] = await Promise.all([
     listCampaigns(db, workspace.id, { brandId: id, status: "all" }),
     signedUrls(db, [brand.logo_path]),
+    listPinnedCampaignIds(db, workspace.id, user.id).catch(() => [] as string[]),
+    getMemberRole(db, workspace.id, user.id).catch(() => "member" as const),
   ]);
   const logo = brand.logo_path ? urls[brand.logo_path] : undefined;
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
   return (
     <section className="space-y-4">
-      <Link href="/brands" className="text-sm text-zinc-500 hover:underline">← Brands</Link>
+      <MobileBrandView
+        brand={{
+          id: brand.id,
+          name: brand.name,
+          category: brand.category,
+          client_contacts: brand.client_contacts,
+          competitor_brands: brand.competitor_brands as string[],
+        }}
+        logoUrl={logo}
+        campaigns={campaigns}
+        pinnedIds={pinnedIds}
+        today={today}
+        canViewFinancials={role !== "viewer"}
+        canManage={role !== "viewer"}
+      />
+
+      <div className="hidden space-y-4 md:block">
+        <Link href="/brands" className="text-sm text-zinc-500 hover:underline">← Brands</Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           {logo ? (
@@ -81,6 +103,7 @@ async function Brand({ params }: { params: PageProps<"/brands/[id]">["params"] }
 
       <h2 className="pt-2 text-lg font-semibold">Campaigns</h2>
       {campaigns.length === 0 ? <Card><p className="text-sm text-zinc-500">No campaigns for this brand yet.</p></Card> : <CampaignTable campaigns={campaigns} showBrand={false} />}
+      </div>
     </section>
   );
 }

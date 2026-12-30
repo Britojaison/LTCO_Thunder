@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import type { listCampaigns } from "@/lib/services/campaigns";
 import { CampaignCardMenu, PinBadgeIcon } from "./campaign-card-menu";
@@ -72,7 +74,7 @@ export function CampaignTable({ campaigns, showBrand = true, today = new Date().
                     campaignId={c.id}
                     campaignName={c.name}
                     pinned={isPinned}
-                    onPinChange={(next) => onPinChange?.(c.id, next)}
+                    onPinChange={onPinChange ? (next) => onPinChange(c.id, next) : undefined}
                   />
                 </div>
               </td>

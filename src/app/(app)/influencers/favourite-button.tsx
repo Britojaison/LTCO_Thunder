@@ -16,7 +16,12 @@ export function FavouriteButton({
   onToggle?: (next: boolean) => void;
 }) {
   const router = useRouter();
+  const [prevInitial, setPrevInitial] = useState(initialFavourited);
   const [favourited, setFavourited] = useState(initialFavourited);
+  if (prevInitial !== initialFavourited) {
+    setPrevInitial(initialFavourited);
+    setFavourited(initialFavourited);
+  }
   const [pending, startTransition] = useTransition();
 
   const handleClick = (e: React.MouseEvent) => {

@@ -14,12 +14,129 @@ export function DashboardCampaignOverview({
   total,
   statuses,
   hasError = false,
+  variant = "default",
 }: {
   total: number;
   statuses: DashboardStatusSlice[];
   hasError?: boolean;
+  variant?: "default" | "mobile";
 }) {
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+
+  if (variant === "mobile") {
+    const completedCount = statuses.find((s) => s.key === "completed")?.count ?? 0;
+    const r = 30;
+    const c = 2 * Math.PI * r;
+    const nonZeroMobile = statuses.filter((s) => s.count > 0);
+    const mobileSegments = nonZeroMobile.reduce<
+      Array<DashboardStatusSlice & { length: number; offset: number }>
+    >((acc, s) => {
+      const prev = acc[acc.length - 1];
+      const offset = prev ? prev.offset + prev.length : 0;
+      const length = total > 0 ? (s.count / total) * c : 0;
+      return [...acc, { ...s, length, offset }];
+    }, []);
+
+    const mobileOrder: Array<{ key: DashboardStatusSlice["key"]; label: string }> = [
+      { key: "live", label: "Active campaigns" },
+      { key: "planning", label: "Planning campaigns" },
+      { key: "pending_closure", label: "Pending review" },
+      { key: "completed", label: "Completed campaigns" },
+    ];
+
+    return (
+      <section
+        aria-label="Campaign overview"
+        className="rounded-[24px] bg-[#FFE5CC] p-5 text-[#171717]"
+      >
+        <div className="flex items-center justify-between gap-4">
+          {/* Left: Icon + Label + Total Count */}
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#6B7280]">
+              <svg className="h-4 w-4 shrink-0 text-[#FB923C]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m3 11 18-8-6.5 18-3.2-7.3L3 11Z" />
+              </svg>
+              <span>Campaign overview</span>
+            </div>
+            <div className="mt-1.5 text-[36px] font-bold leading-none tracking-[-0.03em] tabular-nums text-[#171717]">
+              {hasError ? "–" : total}
+            </div>
+          </div>
+
+          {/* Right: Compact Circular Distribution Chart with Completed Count */}
+          <div className="relative flex h-[78px] w-[78px] shrink-0 items-center justify-center">
+            <svg viewBox="0 0 78 78" className="h-full w-full -rotate-90" aria-hidden="true">
+              <circle
+                cx="39"
+                cy="39"
+                r={r}
+                fill="none"
+                stroke="rgba(255,255,255,0.65)"
+                strokeWidth="8"
+              />
+              {!hasError &&
+                total > 0 &&
+                mobileSegments.map((seg) => (
+                  <circle
+                    key={seg.key}
+                    cx="39"
+                    cy="39"
+                    r={r}
+                    fill="none"
+                    stroke={seg.color}
+                    strokeWidth="8"
+                    strokeLinecap="round"
+                    strokeDasharray={`${Math.max(2, seg.length - (mobileSegments.length > 1 ? 3 : 0))} ${c}`}
+                    strokeDashoffset={-seg.offset}
+                  />
+                ))}
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center leading-none">
+              <span className="text-[16px] font-bold tabular-nums text-[#171717]">
+                {hasError ? "–" : completedCount}
+              </span>
+              <span className="mt-0.5 text-[9px] font-medium text-[#6B7280]">Done</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Below: 4 Status Counts */}
+        {hasError ? (
+          <p className="mt-3 text-xs text-[#6B7280]">Unable to load campaign overview.</p>
+        ) : (
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            {mobileOrder.map(({ key, label }) => {
+              const slice = statuses.find((s) => s.key === key);
+              const count = slice?.count ?? 0;
+              const href = slice?.href ?? "/campaigns";
+              const color = slice?.color ?? CAMPAIGN_STATUS_COLORS[key].color;
+              return (
+                <Link
+                  key={key}
+                  href={href}
+                  className="flex min-h-[42px] min-w-0 items-center justify-between gap-2 rounded-2xl bg-white/75 px-3 py-2 transition active:bg-white"
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: color }}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate text-[11px] font-medium text-[#6B7280]">
+                      {label}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-[13px] font-bold tabular-nums text-[#171717]">
+                    {count}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    );
+  }
 
   const nonZero = statuses.filter((s) => s.count > 0);
   const hovered = hoveredKey ? statuses.find((s) => s.key === hoveredKey) ?? null : null;

@@ -600,8 +600,8 @@ export function BrandReportWorkspace({
       <div className="no-print flex flex-wrap items-end justify-between gap-3">
         {!campaignId ? (
           <div>
-            <Link href={`/brands/${brandId}`} className="text-sm text-[#64748B] hover:underline">← {data.brandName}</Link>
-            <h1 className="mt-1 text-2xl font-semibold text-[#18181B]">Client report</h1>
+            <Link href={`/brands/${brandId}`} className="hidden text-sm text-[#64748B] hover:underline md:inline-block">← {data.brandName}</Link>
+            <h1 className="text-2xl font-semibold text-[#18181B] md:mt-1">Client report</h1>
           </div>
         ) : (
           <p className="text-sm text-[#64748B]">
