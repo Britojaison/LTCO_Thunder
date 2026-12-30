@@ -28,8 +28,6 @@ function subscribeStandalone(cb: () => void) {
   return () => mq.removeEventListener("change", cb);
 }
 
-type InstallStatus = "installed" | "ready" | "default";
-
 export function ThunderBotSection() {
   const isStandalone = useSyncExternalStore(subscribeStandalone, getStandaloneSnapshot, () => false);
   const isIos = useSyncExternalStore(emptySubscribe, getIosSnapshot, () => false);
@@ -38,7 +36,6 @@ export function ThunderBotSection() {
   const [appInstalledEvent, setAppInstalledEvent] = useState(false);
   const [relatedInstalled, setRelatedInstalled] = useState(false);
   const [showInstructions, setShowInstructions] = useState(false);
-  const [manifestVerified, setManifestVerified] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -59,7 +56,6 @@ export function ThunderBotSection() {
       createdLink.href = BOT_MANIFEST_HREF;
       document.head.appendChild(createdLink);
     }
-    queueMicrotask(() => setManifestVerified(true));
 
     const onBeforeInstall = (e: Event) => {
       const currentHref = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')?.getAttribute("href");
@@ -111,30 +107,7 @@ export function ThunderBotSection() {
     };
   }, []);
 
-  const canPromptInstall = Boolean(deferredPrompt) && manifestVerified;
   const isInstalled = isStandalone || appInstalledEvent || relatedInstalled;
-
-  const status: InstallStatus = isInstalled
-    ? "installed"
-    : canPromptInstall
-      ? "ready"
-      : "default";
-
-  const statusBadge =
-    status === "installed"
-      ? {
-          label: "Installed",
-          cls: "border-emerald-200 bg-emerald-50 text-emerald-700",
-        }
-      : status === "ready"
-        ? {
-            label: "Ready to install",
-            cls: "border-orange-200 bg-[#FFF7ED] text-[#C2410C]",
-          }
-        : {
-            label: "Install Thunder Bot",
-            cls: "border-[#E5E7EB] bg-[#F8FAFC] text-[#475569]",
-          };
 
   const handleInstallClick = async () => {
     const activeHref = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')?.getAttribute("href");
@@ -152,7 +125,7 @@ export function ThunderBotSection() {
   return (
     <section className="rounded-[16px] border border-[#E5E7EB] bg-[#FFFFFF] p-6 shadow-none">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-3.5">
+        <div className="flex items-center gap-3.5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/mobile/icon-192.png"
@@ -162,15 +135,12 @@ export function ThunderBotSection() {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base font-semibold text-[#1C1917]">Thunder Bot</h2>
-              <span
-                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium leading-none ${statusBadge.cls}`}
-              >
-                {statusBadge.label}
-              </span>
+              {isInstalled && (
+                <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium leading-none text-emerald-700">
+                  Installed
+                </span>
+              )}
             </div>
-            <p className="mt-1 text-xs leading-relaxed text-[#78716C]">
-              Install Thunder Bot as a standalone app to add influencers, attach Reels, and check campaigns directly via <code className="rounded bg-[#F4F4F5] px-1 py-0.5 text-[11px] text-[#18181B]">/bot</code>.
-            </p>
           </div>
         </div>
 
