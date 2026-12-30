@@ -8,6 +8,7 @@ const STATIC_ASSETS = [
   "/mobile/icon-512.png",
   "/mobile/icon-maskable-512.png",
   "/mobile/apple-touch-icon.png",
+  "/mobile/chat-background.webp",
 ];
 
 self.addEventListener("install", (event) => {

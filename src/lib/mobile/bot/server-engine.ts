@@ -2,10 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { canonicalMediaUrl, instagramPostLink } from "@/lib/reel-links";
 import type { Db } from "@/lib/supabase/server";
-import { listBrands } from "@/lib/services/brands";
 import {
-  campaignInput,
-  createCampaign,
   getCampaign,
   listOpenCampaigns,
 } from "@/lib/services/campaigns";
@@ -19,12 +16,10 @@ import {
 import { instagramEnabled, lookupProfile, refreshSelectedReelsFromInstagram } from "@/lib/services/instagram";
 import { derive, type Metrics } from "@/lib/services/metrics";
 import { addPost, findWorkspaceReelByShortcode, type ExistingReelMatch } from "@/lib/services/posts";
-import { BOT_COMMANDS } from "./commands";
 import { buildWelcomeMessage, formatWelcomeFirstName, WELCOME_QUICK_ACTIONS } from "./engine";
 import { detectBotIntent, parseInstagramProfileUrl, parseInstagramUsernameInput } from "./intent";
 import type {
   BotAction,
-  BotCampaignCard,
   BotHistoryEntry,
   BotInfluencerCard,
   BotMessage,
@@ -403,119 +398,59 @@ async function beginAddReelWithUrl(
     };
   }
 
-  const botMsg = makeBotMsg(
+  const campaigns = await listOpenCampaigns(db, workspaceId);
+  if (campaigns.length === 0) {
+    const noCamp = makeBotMsg(
+      {
+        kind: "warning",
+        title: "No campaigns available",
+        text: "No campaigns available. Create a campaign on the Thunder website first.",
+        actions: [
+          { id: "reel-nocamp-welcome", label: "Welcome", command: "/start", variant: "secondary" },
+          { id: "reel-nocamp-cancel", label: "Cancel", command: "/cancel", variant: "secondary" },
+        ],
+      },
+      nowIso,
+      "no-open-camps",
+    );
+    return {
+      session: resetToIdle(session, [noCamp]),
+      newMessages: [noCamp],
+    };
+  }
+
+  const selMsg = makeBotMsg(
     {
-      kind: "text",
-      title: "Instagram reel detected",
-      text: "Which campaign would you like to add this reel to?",
+      kind: "selection",
+      title: "Select Campaign",
+      text: "Choose the campaign to add this reel to:",
+      selection: {
+        title: "Campaigns",
+        searchable: true,
+        options: campaigns.map((c) => ({
+          id: c.id,
+          title: c.name,
+          subtitle: c.brand || undefined,
+          value: c.id,
+        })),
+      },
       actions: [
-        { id: "reel-mode-existing", label: "Existing Campaign", value: "existing_campaign", variant: "primary" },
-        { id: "reel-mode-new", label: "Create New Campaign", value: "new_campaign", variant: "secondary" },
-        { id: "reel-mode-cancel", label: "Cancel", command: "/cancel", variant: "secondary" },
+        { id: "rc-cancel", label: "Cancel", command: "/cancel", variant: "secondary" },
       ],
     },
     nowIso,
-    "reel-mode",
+    "reel-pick-camp",
   );
 
   return {
     session: pushStep(
       session,
       "add_reel",
-      "add_reel_choose_campaign_mode",
+      "add_reel_select_campaign",
       { reelUrl: canonicalUrl, reelCode: code },
-      [botMsg],
+      [selMsg],
     ),
-    newMessages: [botMsg],
-  };
-}
-
-async function promptCreateCampaignForm(
-  db: Db,
-  workspaceId: string,
-  workflow: "create_campaign" | "add_reel",
-  nextState: "create_campaign_form" | "add_reel_new_campaign_form",
-  pending: Record<string, unknown>,
-  session: BotPersistedSession,
-  nowIso: string,
-): Promise<{ session: BotPersistedSession; newMessages: BotMessage[] }> {
-  const brands = await listBrands(db, workspaceId);
-  if (brands.length === 0) {
-    const errMsg = makeBotMsg(
-      {
-        kind: "warning",
-        title: "No brands found",
-        text: "Create a brand in Thunder first before creating a campaign.",
-        actions: [{ id: "no-brand-start", label: "Welcome", command: "/start", variant: "secondary" }],
-      },
-      nowIso,
-      "no-brands",
-    );
-    return { session: resetToIdle(session, [errMsg]), newMessages: [errMsg] };
-  }
-
-  const formMsg = makeBotMsg(
-    {
-      kind: "form",
-      title: workflow === "add_reel" ? "New campaign for this reel" : "Create Campaign",
-      text: "Enter the campaign details below:",
-      form: {
-        id: "create-campaign-form",
-        title: "Campaign details",
-        submitLabel: "Review Campaign",
-        fields: [
-          {
-            name: "brand_id",
-            label: "Brand",
-            type: "select",
-            required: true,
-            defaultValue: brands[0].id,
-            options: brands.map((b) => ({ label: b.name, value: b.id })),
-          },
-          {
-            name: "name",
-            label: "Campaign Name",
-            placeholder: "e.g. Summer Launch Creators",
-            type: "text",
-            required: true,
-          },
-          {
-            name: "start_date",
-            label: "Start Date",
-            type: "date",
-            required: false,
-          },
-          {
-            name: "end_date",
-            label: "End Date",
-            type: "date",
-            required: false,
-          },
-          ...(workflow === "create_campaign"
-            ? [
-                {
-                  name: "objective",
-                  label: "Objective",
-                  placeholder: "Optional campaign goal",
-                  type: "text" as const,
-                  required: false,
-                },
-              ]
-            : []),
-        ],
-      },
-      actions: [
-        { id: "camp-form-back", label: "Back", command: "/back", variant: "secondary" },
-        { id: "camp-form-cancel", label: "Cancel", command: "/cancel", variant: "secondary" },
-      ],
-    },
-    nowIso,
-    "camp-form",
-  );
-
-  return {
-    session: pushStep(session, workflow, nextState, { ...pending, brandsCache: brands.map((b) => ({ id: b.id, name: b.name })) }, [formMsg]),
-    newMessages: [formMsg],
+    newMessages: [selMsg],
   };
 }
 
@@ -576,10 +511,6 @@ function getWorkflowLabel(wf: BotWorkflowName | null): string {
       return "Add Influencer";
     case "add_reel":
       return "Add Reel";
-    case "create_campaign":
-      return "Create Campaign";
-    case "workspace_select":
-      return "Workspace Switch";
     default:
       return "current operation";
   }
@@ -680,34 +611,17 @@ export async function handleMobileBotTurn(
   });
 
   try {
-    // 1. Global commands (/start, /cancel, /back, /help, /workspace)
+    // 1. Global commands (/start, /cancel, /back)
     if (req.kind !== "form" && rawText.startsWith("/")) {
       const intent = detectBotIntent(rawText);
       if (intent.type === "unknown_command") {
-        const err = makeBotMsg(
-          {
-            kind: "error",
-            text: `Unknown command "${intent.raw}". Type /help to see available commands.`,
-            actions: [{ id: "unk-help", label: "Help", command: "/help", variant: "secondary" }],
-          },
-          nowIso,
-          "unknown-cmd",
-        );
-        return commit(
-          { ...sessionWithUser, messages: [...sessionWithUser.messages, err].slice(-40) },
-          [err],
-        );
+        return commit(sessionWithUser, []);
       }
 
       if (intent.type === "command") {
         if (intent.command === "/start") {
           const welcome = buildWelcomeMessage(firstName, nowIso);
-          return commit(resetToIdle(sessionWithUser, [welcome]), [welcome]);
-        }
-
-        if (intent.command === "/clear") {
-          const welcome = buildWelcomeMessage(firstName, nowIso);
-          const clearedSession: BotPersistedSession = {
+          const resetSession: BotPersistedSession = {
             activeWorkflow: null,
             currentState: "idle",
             pendingData: {},
@@ -715,7 +629,7 @@ export async function handleMobileBotTurn(
             messages: [welcome],
             lastActivityAt: nowIso,
           };
-          return { session: clearedSession, newMessages: [welcome] };
+          return { session: resetSession, newMessages: [welcome] };
         }
 
         if (intent.command === "/cancel") {
@@ -772,57 +686,7 @@ export async function handleMobileBotTurn(
           return commit(restored, [backMsg]);
         }
 
-        if (intent.command === "/help") {
-          const lines = BOT_COMMANDS.map((c) => `${c.command} — ${c.description}`).join("\n");
-          const helpMsg = makeBotMsg(
-            {
-              kind: "text",
-              title: "Thunder Bot Commands",
-              text: lines,
-              actions: [
-                { id: "help-start", label: "Welcome", command: "/start", variant: "secondary" },
-                { id: "help-ws", label: "Switch Workspace", command: "/workspace", variant: "secondary" },
-              ],
-            },
-            nowIso,
-            "help",
-          );
-          return commit(
-            { ...sessionWithUser, messages: [...sessionWithUser.messages, helpMsg].slice(-40) },
-            [helpMsg],
-          );
-        }
-
-        if (intent.command === "/workspace") {
-          const wsMsg = makeBotMsg(
-            {
-              kind: "selection",
-              title: "Switch Workspace",
-              text: `Current workspace: ${context.activeWorkspace.name}. Select a workspace:`,
-              selection: {
-                title: "Authorized workspaces",
-                searchable: context.workspaces.length > 4,
-                options: context.workspaces.map((w) => ({
-                  id: w.id,
-                  title: w.name,
-                  subtitle: w.role ? `Role: ${w.role}` : undefined,
-                  badge: w.id === context.activeWorkspace.id ? "Active" : undefined,
-                  value: w.id,
-                  active: w.id === context.activeWorkspace.id,
-                })),
-              },
-              actions: [{ id: "ws-cancel", label: "Cancel", command: "/cancel", variant: "secondary" }],
-            },
-            nowIso,
-            "ws-select",
-          );
-          return commit(
-            pushStep(sessionWithUser, "workspace_select", "workspace_select", {}, [wsMsg]),
-            [wsMsg],
-          );
-        }
-
-        // Starting one of the 5 workflows while another workflow is already active -> ask to continue or cancel
+        // Starting /add_influencer or /add_reel while another workflow is already active -> ask to continue or cancel
         if (
           sessionWithUser.currentState !== "idle" &&
           sessionWithUser.currentState !== "confirm_interrupt"
@@ -880,19 +744,6 @@ export async function handleMobileBotTurn(
             "ask-reel-url",
           );
           return commit(pushStep(sessionWithUser, "add_reel", "add_reel_awaiting_url", {}, [msg]), [msg]);
-        }
-
-        if (intent.command === "/create_campaign") {
-          const res = await promptCreateCampaignForm(
-            db,
-            workspaceId,
-            "create_campaign",
-            "create_campaign_form",
-            {},
-            sessionWithUser,
-            nowIso,
-          );
-          return commit(res.session, res.newMessages);
         }
       }
     }
@@ -1060,40 +911,6 @@ export async function handleMobileBotTurn(
 
     // 4. State-specific transitions
     switch (sessionWithUser.currentState) {
-      case "workspace_select": {
-        const targetWsId = rawText.trim();
-        if (!z.uuid().safeParse(targetWsId).success) {
-          const err = makeBotMsg(
-            { kind: "error", text: "Please select a valid workspace from the list." },
-            nowIso,
-            "ws-bad",
-          );
-          return commit({ ...sessionWithUser, messages: [...sessionWithUser.messages, err].slice(-40) }, [err]);
-        }
-        const targetWs = context.workspaces.find((w) => w.id === targetWsId);
-        if (!targetWs) {
-          const err = makeBotMsg(
-            { kind: "error", text: "You don't have access to that workspace." },
-            nowIso,
-            "ws-unauth",
-          );
-          return commit({ ...sessionWithUser, messages: [...sessionWithUser.messages, err].slice(-40) }, [err]);
-        }
-        const msg = makeBotMsg(
-          {
-            kind: "confirmation",
-            text:
-              targetWs.id === context.activeWorkspace.id
-                ? `Continuing in ${targetWs.name}.`
-                : `Switched active workspace to ${targetWs.name}.`,
-            actions: WELCOME_QUICK_ACTIONS,
-            actionLayout: "grid",
-          },
-          nowIso,
-          "ws-done",
-        );
-        return commit(resetToIdle(sessionWithUser, [msg]), [msg]);
-      }
 
       case "add_influencer_awaiting_url": {
         const awaitingIntent = detectBotIntent(rawText);
@@ -1248,70 +1065,6 @@ export async function handleMobileBotTurn(
         return commit({ ...sessionWithUser, messages: [...sessionWithUser.messages, err].slice(-40) }, [err]);
       }
 
-      case "add_reel_choose_campaign_mode": {
-        if (rawText === "existing_campaign") {
-          const campaigns = await listOpenCampaigns(db, workspaceId);
-          if (campaigns.length === 0) {
-            const noCamp = makeBotMsg(
-              {
-                kind: "warning",
-                title: "No active campaigns",
-                text: "There are no planning or live campaigns yet. Create a new campaign for this reel?",
-                actions: [
-                  { id: "reel-fallback-new", label: "Create New Campaign", value: "new_campaign", variant: "primary" },
-                  { id: "reel-fallback-cancel", label: "Cancel", command: "/cancel", variant: "secondary" },
-                ],
-              },
-              nowIso,
-              "no-open-camps",
-            );
-            return commit({ ...sessionWithUser, messages: [...sessionWithUser.messages, noCamp].slice(-40) }, [noCamp]);
-          }
-
-          const selMsg = makeBotMsg(
-            {
-              kind: "selection",
-              title: "Choose Existing Campaign",
-              text: "Select the campaign to add this reel to:",
-              selection: {
-                title: "Campaigns",
-                searchable: true,
-                options: campaigns.map((c) => ({
-                  id: c.id,
-                  title: c.name,
-                  subtitle: c.brand || undefined,
-                  value: c.id,
-                })),
-              },
-              actions: [
-                { id: "rc-back", label: "Back", command: "/back", variant: "secondary" },
-                { id: "rc-cancel", label: "Cancel", command: "/cancel", variant: "secondary" },
-              ],
-            },
-            nowIso,
-            "reel-pick-camp",
-          );
-          return commit(
-            pushStep(sessionWithUser, "add_reel", "add_reel_select_campaign", sessionWithUser.pendingData, [selMsg]),
-            [selMsg],
-          );
-        }
-
-        if (rawText === "new_campaign") {
-          const res = await promptCreateCampaignForm(
-            db,
-            workspaceId,
-            "add_reel",
-            "add_reel_new_campaign_form",
-            sessionWithUser.pendingData,
-            sessionWithUser,
-            nowIso,
-          );
-          return commit(res.session, res.newMessages);
-        }
-        break;
-      }
-
       case "add_reel_select_campaign": {
         const campaignId = rawText;
         if (!z.uuid().safeParse(campaignId).success) {
@@ -1323,36 +1076,6 @@ export async function handleMobileBotTurn(
           ...sessionWithUser.pendingData,
           campaignId: camp.id,
           campaignName: camp.name,
-        };
-        const res = await promptSelectInfluencerForReel(db, workspaceId, pending, sessionWithUser, nowIso);
-        return commit(res.session, res.newMessages);
-      }
-
-      case "add_reel_new_campaign_form": {
-        const fv = req.formValues ?? {};
-        const parsed = campaignInput.safeParse({
-          brand_id: fv.brand_id,
-          name: fv.name,
-          start_date: fv.start_date || null,
-          end_date: fv.end_date || null,
-          poc_id: userId,
-          status: "planning",
-        });
-        if (!parsed.success) {
-          const err = makeBotMsg({ kind: "error", text: parsed.error.issues[0].message }, nowIso, "camp-val-err");
-          return commit({ ...sessionWithUser, messages: [...sessionWithUser.messages, err].slice(-40) }, [err]);
-        }
-        const brands = (sessionWithUser.pendingData.brandsCache as Array<{ id: string; name: string }> | undefined) ?? [];
-        const brandName = brands.find((b) => b.id === parsed.data.brand_id)?.name ?? "";
-        const pending = {
-          ...sessionWithUser.pendingData,
-          newCampaign: {
-            brand_id: parsed.data.brand_id,
-            brandName,
-            name: parsed.data.name,
-            start_date: parsed.data.start_date,
-            end_date: parsed.data.end_date,
-          },
         };
         const res = await promptSelectInfluencerForReel(db, workspaceId, pending, sessionWithUser, nowIso);
         return commit(res.session, res.newMessages);
@@ -1426,8 +1149,7 @@ export async function handleMobileBotTurn(
           return commit(resetToIdle(sessionWithUser, [dupMsg]), [dupMsg]);
         }
 
-        const newCamp = pending.newCampaign as { name: string; brandName?: string } | undefined;
-        const campLabel = newCamp ? `${newCamp.name} (New campaign)` : String(pending.campaignName ?? "");
+        const campLabel = String(pending.campaignName ?? "");
         const confirmMsg = makeBotMsg(
           {
             kind: "confirmation",
@@ -1472,8 +1194,7 @@ export async function handleMobileBotTurn(
           influencerName: finalName,
           influencerHandle: handle,
         };
-        const newCamp = pending.newCampaign as { name: string } | undefined;
-        const campLabel = newCamp ? `${newCamp.name} (New campaign)` : String(pending.campaignName ?? "");
+        const campLabel = String(pending.campaignName ?? "");
         const confirmMsg = makeBotMsg(
           {
             kind: "confirmation",
@@ -1511,23 +1232,8 @@ export async function handleMobileBotTurn(
           return commit(resetToIdle(sessionWithUser, [dupMsg]), [dupMsg]);
         }
 
-        let targetCampaignId = existingTargetCampId;
-        let targetCampaignName = String(p.campaignName ?? "");
-        const newCamp = p.newCampaign as
-          | { brand_id: string; name: string; start_date: string | null; end_date: string | null }
-          | undefined;
-
-        if (!targetCampaignId && newCamp) {
-          targetCampaignId = await createCampaign(db, workspaceId, userId, {
-            brand_id: newCamp.brand_id,
-            name: newCamp.name,
-            start_date: newCamp.start_date,
-            end_date: newCamp.end_date,
-            status: "planning",
-            poc_id: userId,
-          });
-          targetCampaignName = newCamp.name;
-        }
+        const targetCampaignId = existingTargetCampId;
+        const targetCampaignName = String(p.campaignName ?? "");
 
         if (!targetCampaignId) {
           const err = makeBotMsg({ kind: "error", text: "Campaign selection was lost. Please try again." }, nowIso, "lost-camp");
@@ -1630,88 +1336,21 @@ export async function handleMobileBotTurn(
         return commit(resetToIdle(sessionWithUser, [okMsg]), [okMsg]);
       }
 
-      case "create_campaign_form": {
-        const fv = req.formValues ?? {};
-        const parsed = campaignInput.safeParse({
-          brand_id: fv.brand_id,
-          name: fv.name,
-          start_date: fv.start_date || null,
-          end_date: fv.end_date || null,
-          objective: fv.objective || null,
-          poc_id: userId,
-          status: "planning",
-        });
-        if (!parsed.success) {
-          const err = makeBotMsg({ kind: "error", text: parsed.error.issues[0].message }, nowIso, "cc-val-err");
-          return commit({ ...sessionWithUser, messages: [...sessionWithUser.messages, err].slice(-40) }, [err]);
+      default: {
+        const legacyState = sessionWithUser.currentState as string;
+        if (
+          legacyState === "create_campaign_form" ||
+          legacyState === "create_campaign_confirm" ||
+          legacyState === "add_reel_choose_campaign_mode" ||
+          legacyState === "add_reel_new_campaign_form" ||
+          legacyState === "add_reel_new_campaign_confirm" ||
+          legacyState === "workspace_select"
+        ) {
+          const welcome = buildWelcomeMessage(firstName, nowIso);
+          return commit(resetToIdle(sessionWithUser, [welcome]), [welcome]);
         }
-        const brands = (sessionWithUser.pendingData.brandsCache as Array<{ id: string; name: string }> | undefined) ?? [];
-        const brandName = brands.find((b) => b.id === parsed.data.brand_id)?.name ?? "";
-        const pending = {
-          brand_id: parsed.data.brand_id,
-          brandName,
-          name: parsed.data.name,
-          start_date: parsed.data.start_date,
-          end_date: parsed.data.end_date,
-          objective: parsed.data.objective,
-        };
-        const confirmMsg = makeBotMsg(
-          {
-            kind: "confirmation",
-            title: "Confirm New Campaign",
-            text: `Campaign: ${pending.name}\nBrand: ${brandName}${pending.start_date ? `\nStart: ${pending.start_date}` : ""}${pending.end_date ? `\nEnd: ${pending.end_date}` : ""}`,
-            actions: [
-              { id: "cc-confirm-save", label: "Confirm & Create", value: "confirm_create_campaign", variant: "primary" },
-              { id: "cc-confirm-back", label: "Back", command: "/back", variant: "secondary" },
-              { id: "cc-confirm-cancel", label: "Cancel", command: "/cancel", variant: "secondary" },
-            ],
-          },
-          nowIso,
-          "cc-confirm",
-        );
-        return commit(pushStep(sessionWithUser, "create_campaign", "create_campaign_confirm", pending, [confirmMsg]), [confirmMsg]);
-      }
-
-      case "create_campaign_confirm": {
-        if (rawText !== "confirm_create_campaign") break;
-        const p = sessionWithUser.pendingData;
-        const createdId = await createCampaign(db, workspaceId, userId, {
-          brand_id: String(p.brand_id),
-          name: String(p.name),
-          start_date: (p.start_date as string | null) ?? null,
-          end_date: (p.end_date as string | null) ?? null,
-          objective: (p.objective as string | null) ?? null,
-          poc_id: userId,
-          status: "planning",
-        });
-        const card: BotCampaignCard = {
-          id: createdId,
-          name: String(p.name),
-          brand: String(p.brandName ?? ""),
-          status: "planning",
-          influencerCount: 0,
-          startDate: (p.start_date as string | null) ?? null,
-          endDate: (p.end_date as string | null) ?? null,
-        };
-        const okMsg = makeBotMsg(
-          {
-            kind: "success",
-            title: "Campaign created",
-            text: `Created "${card.name}" in ${context.activeWorkspace.name}.`,
-            campaignCards: [card],
-            actions: [
-              { id: "cc-ok-reel", label: "Add Reel", command: "/add_reel", variant: "secondary" },
-              { id: "cc-ok-start", label: "Welcome", command: "/start", variant: "secondary" },
-            ],
-          },
-          nowIso,
-          "cc-saved",
-        );
-        return commit(resetToIdle(sessionWithUser, [okMsg]), [okMsg]);
-      }
-
-      default:
         break;
+      }
     }
 
     const fallback = makeBotMsg(
@@ -1719,7 +1358,6 @@ export async function handleMobileBotTurn(
         kind: "text",
         text: "Send an Instagram profile or reel link, or type / to browse available commands.",
         actions: [
-          { id: "fb-help", label: "Help", command: "/help", variant: "secondary" },
           { id: "fb-start", label: "Welcome", command: "/start", variant: "secondary" },
         ],
       },

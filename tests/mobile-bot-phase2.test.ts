@@ -308,7 +308,7 @@ describe("Thunder Mobile Bot Phase 2 — Server FSM & Workflows", () => {
     expect(atUsernameTurn.newMessages.at(-1)?.form?.fields.find((f) => f.name === "name")?.defaultValue).toBe("ibuu");
   });
 
-  it("runs Add Reel to Existing Campaign and blocks duplicate reel associations", async () => {
+  it("runs Add Reel directly to existing campaign selection and blocks duplicate reel associations", async () => {
     const db = makeMockDb();
     mocks.listOpenCampaigns.mockResolvedValue([{ id: CAMP_ID, name: "Diwali Launch", brand: "Tata" }]);
     mocks.getCampaign.mockResolvedValue({ id: CAMP_ID, name: "Diwali Launch" });
@@ -317,17 +317,10 @@ describe("Thunder Mobile Bot Phase 2 — Server FSM & Workflows", () => {
       kind: "text",
       text: "https://www.instagram.com/reel/DhZup0QsJvc/",
     });
-    expect(s1.session.currentState).toBe("add_reel_choose_campaign_mode");
+    expect(s1.session.currentState).toBe("add_reel_select_campaign");
+    expect(s1.newMessages.at(-1)?.selection?.options).toHaveLength(1);
 
-    const s2 = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, s1.session, {
-      kind: "action",
-      value: "existing_campaign",
-      text: "Existing Campaign",
-      expectedState: "add_reel_choose_campaign_mode",
-    });
-    expect(s2.session.currentState).toBe("add_reel_select_campaign");
-
-    const s3 = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, s2.session, {
+    const s3 = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, s1.session, {
       kind: "selection",
       value: CAMP_ID,
       text: "Diwali Launch",
@@ -375,16 +368,17 @@ describe("Thunder Mobile Bot Phase 2 — Server FSM & Workflows", () => {
       expect.objectContaining({ url: "https://www.instagram.com/reel/DhZup0QsJvc/", format: "reel" }),
     );
 
-    // Create New Campaign branch from Add Reel
-    const nc2 = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, s1.session, {
-      kind: "action",
-      value: "new_campaign",
-      text: "Create New Campaign",
-      expectedState: "add_reel_choose_campaign_mode",
+    // When no campaigns exist, Add Reel shows the website creation message
+    mocks.listOpenCampaigns.mockResolvedValueOnce([]);
+    const noCampRes = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, makeEmptySession(), {
+      kind: "text",
+      text: "https://www.instagram.com/reel/NoCampReel1/",
     });
-    expect(nc2.session.currentState).toBe("add_reel_new_campaign_form");
-    expect(nc2.session.pendingData.reelUrl).toBe("https://www.instagram.com/reel/DhZup0QsJvc/");
-    expect(nc2.newMessages.at(-1)?.form?.fields.some((f) => f.name === "brand_id")).toBe(true);
+    expect(noCampRes.session.currentState).toBe("idle");
+    expect(noCampRes.newMessages.at(-1)?.text).toBe(
+      "No campaigns available. Create a campaign on the Thunder website first.",
+    );
+
     const dupDb = makeMockDb({ existingDeal: { id: DEAL_ID }, existingPost: { id: "post-1" } });
     mocks.findWorkspaceReelByShortcode.mockResolvedValueOnce([
       {
@@ -486,42 +480,42 @@ describe("Thunder Mobile Bot Phase 2 — Server FSM & Workflows", () => {
     expect(mocks.addPost).not.toHaveBeenCalled();
   });
 
-  it("supports Create New Campaign with reel attachment and standalone Create Campaign without reels", async () => {
+  it("safely resets legacy create_campaign sessions and ignores removed /create_campaign command", async () => {
     const db = makeMockDb();
 
-    // Standalone Create Campaign (no reels required)
-    const c1 = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, makeEmptySession(), {
-      kind: "action",
+    // /create_campaign is removed and silently ignored
+    const removedCmd = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, makeEmptySession(), {
+      kind: "text",
       text: "/create_campaign",
     });
-    expect(c1.session.currentState).toBe("create_campaign_form");
+    expect(removedCmd.session.currentState).toBe("idle");
+    expect(removedCmd.newMessages.filter((m) => m.sender === "bot")).toHaveLength(0);
 
-    const c2 = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, c1.session, {
+    // Previously saved conversation in create_campaign_form resets cleanly to idle
+    const legacySession = {
+      ...makeEmptySession(),
+      activeWorkflow: "create_campaign" as never,
+      currentState: "create_campaign_form" as never,
+    };
+    const recovered = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, legacySession, {
       kind: "form",
-      formValues: { brand_id: BRAND_ID, name: "Q1 Awareness", start_date: "2026-01-01", end_date: "2026-01-31" },
+      formValues: { name: "Legacy" },
     });
-    expect(c2.session.currentState).toBe("create_campaign_confirm");
-
-    const c3 = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, c2.session, {
-      kind: "action",
-      value: "confirm_create_campaign",
-    });
-    expect(c3.session.currentState).toBe("idle");
-    expect(c3.newMessages.at(-1)?.campaignCards?.[0].name).toBe("Q1 Awareness");
-    expect(mocks.createCampaign).toHaveBeenCalledTimes(1);
-    expect(mocks.addPost).not.toHaveBeenCalled();
+    expect(recovered.session.currentState).toBe("idle");
+    expect(recovered.newMessages.at(-1)?.id).toMatch(/^bot-welcome-/);
+    expect(mocks.createCampaign).not.toHaveBeenCalled();
   });
 
   it("handles interruptions, rejects stale actions, treats removed commands as errors, and consolidates lookup into Add Influencer", async () => {
     const db = makeMockDb();
 
-    // /find_campaign and /find_influencer are removed from bot commands
+    // /find_campaign and /find_influencer are removed from bot commands and silently ignored
     for (const removedCmd of ["/find_campaign", "/find_influencer"]) {
       const removed = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, makeEmptySession(), {
         kind: "action",
         text: removedCmd,
       });
-      expect(removed.newMessages.at(-1)?.kind).toBe("error");
+      expect(removed.newMessages.filter((m) => m.sender === "bot")).toHaveLength(0);
     }
 
     const addInf1 = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, makeEmptySession(), {
@@ -547,13 +541,22 @@ describe("Thunder Mobile Bot Phase 2 — Server FSM & Workflows", () => {
     expect(stale.newMessages.length).toBeGreaterThanOrEqual(2);
     expect(stale.session.currentState).toBe("confirm_interrupt");
 
-    // All 4 welcome quick-action commands work cleanly from idle
-    for (const cmd of ["/add_influencer", "/add_reel", "/create_campaign", "/help"]) {
+    // All remaining commands work cleanly from idle
+    for (const cmd of ["/add_influencer", "/add_reel", "/start"]) {
       const res = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, makeEmptySession(), {
         kind: "action",
         text: cmd,
       });
       expect(res.newMessages.at(-1)?.kind).not.toBe("error");
+    }
+
+    // Removed commands (/clear, /clean, /help, /workspace) are silently ignored
+    for (const removedCmd of ["/clear", "/clean", "/help", "/workspace"]) {
+      const ignoredRes = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, makeEmptySession(), {
+        kind: "text",
+        text: removedCmd,
+      });
+      expect(ignoredRes.newMessages.filter((m) => m.sender === "bot")).toHaveLength(0);
     }
 
     // Resume Add Influencer and verify existing influencer lookup displays profile card
@@ -573,17 +576,21 @@ describe("Thunder Mobile Bot Phase 2 — Server FSM & Workflows", () => {
     expect(existingLookup.newMessages.at(-1)?.influencerCards).toHaveLength(1);
     expect(existingLookup.newMessages.at(-1)?.influencerCards?.[0].handle).toBe("aarav.eats");
 
-    // /clear wipes all conversation history and resets workflow state to a fresh welcome screen
-    const cleared = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, interrupted.session, {
+    // /start resets the workspace conversation and shows a single welcome message with Add Influencer and Add Reel
+    const restarted = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, interrupted.session, {
       kind: "text",
-      text: "/clear",
+      text: "/start",
     });
-    expect(cleared.session.currentState).toBe("idle");
-    expect(cleared.session.activeWorkflow).toBeNull();
-    expect(cleared.session.pendingData).toEqual({});
-    expect(cleared.session.history).toEqual([]);
-    expect(cleared.session.messages).toHaveLength(1);
-    expect(cleared.session.messages[0]?.id).toMatch(/^bot-welcome-/);
+    expect(restarted.session.currentState).toBe("idle");
+    expect(restarted.session.activeWorkflow).toBeNull();
+    expect(restarted.session.pendingData).toEqual({});
+    expect(restarted.session.history).toEqual([]);
+    expect(restarted.session.messages).toHaveLength(1);
+    expect(restarted.session.messages[0]?.id).toMatch(/^bot-welcome-/);
+    expect(restarted.session.messages[0]?.actions?.map((a) => a.label)).toEqual([
+      "Add Influencer",
+      "Add Reel",
+    ]);
   });
 
   it("starts Add Influencer directly from @username in idle chat, detects duplicates, handles Business Discovery fallback, and ignores arbitrary text", async () => {
@@ -620,6 +627,44 @@ describe("Thunder Mobile Bot Phase 2 — Server FSM & Workflows", () => {
       text: "https://instagram.com/explore/",
     });
     expect(badIg.newMessages.at(-1)?.text).toBe("Please check the Instagram link and try again.");
+
+    // Unknown slash commands (/nandha, /abc) are silently ignored without interrupting active workflows
+    const unknownIdle = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, makeEmptySession(), {
+      kind: "text",
+      text: "/nandha",
+    });
+    expect(unknownIdle.session.currentState).toBe("idle");
+    expect(unknownIdle.newMessages.filter((m) => m.sender === "bot")).toHaveLength(0);
+
+    const activeSession = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, makeEmptySession(), {
+      kind: "text",
+      text: "/add_influencer",
+    });
+    expect(activeSession.session.activeWorkflow).toBe("add_influencer");
+    const stateBeforeUnknown = activeSession.session.currentState;
+
+    const unknownDuringWorkflow = await handleMobileBotTurn(
+      db,
+      WS_ID,
+      USER_ID,
+      CONTEXT,
+      activeSession.session,
+      { kind: "text", text: "/abc" },
+    );
+    expect(unknownDuringWorkflow.session.activeWorkflow).toBe("add_influencer");
+    expect(unknownDuringWorkflow.session.currentState).toBe(stateBeforeUnknown);
+    expect(unknownDuringWorkflow.newMessages.filter((m) => m.sender === "bot")).toHaveLength(0);
+
+    const cancelled = await handleMobileBotTurn(
+      db,
+      WS_ID,
+      USER_ID,
+      CONTEXT,
+      unknownDuringWorkflow.session,
+      { kind: "text", text: "/cancel" },
+    );
+    expect(cancelled.session.currentState).toBe("idle");
+    expect(cancelled.newMessages.at(-1)?.text).toBe("Operation cancelled.");
 
     // Duplicate influencer detected directly from @wils_pat in idle
     mocks.findByHandle.mockResolvedValueOnce({ id: INF_ID, name: "Wilson", handle: "wils_pat" });
@@ -740,48 +785,20 @@ describe("Thunder Mobile Bot Phase 2 — Server FSM & Workflows", () => {
     expect(unavailTurn.newMessages.at(-1)?.text).toContain("Metrics unavailable:");
   });
 
-  it("completes workspace_select for current, other, unauthorized, and stale workspace selections", async () => {
+  it("safely resets legacy workspace_select sessions without crashing", async () => {
     const db = makeMockDb();
-    const wsPrompt = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, makeEmptySession(), {
-      kind: "action",
-      text: "/workspace",
-    });
-    expect(wsPrompt.session.currentState).toBe("workspace_select");
-
-    const sameWs = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, wsPrompt.session, {
+    const legacyWsSession = {
+      ...makeEmptySession(),
+      activeWorkflow: "workspace_select" as never,
+      currentState: "workspace_select" as never,
+    };
+    const recovered = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, legacyWsSession, {
       kind: "selection",
       value: WS_ID,
       text: "Thunder Agency",
-      expectedState: "workspace_select",
     });
-    expect(sameWs.session.currentState).toBe("idle");
-    expect(sameWs.newMessages.at(-1)?.text).toContain("Continuing in Thunder Agency");
-
-    const otherWs = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, wsPrompt.session, {
-      kind: "selection",
-      value: "88888888-8888-4888-8888-888888888888",
-      text: "Second Workspace",
-      expectedState: "workspace_select",
-    });
-    expect(otherWs.session.currentState).toBe("idle");
-    expect(otherWs.newMessages.at(-1)?.text).toContain("Switched active workspace to Second Workspace");
-
-    const unauthWs = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, wsPrompt.session, {
-      kind: "selection",
-      value: "99999999-9999-4999-8999-999999999999",
-      text: "Foreign Workspace",
-      expectedState: "workspace_select",
-    });
-    expect(unauthWs.newMessages.at(-1)?.kind).toBe("error");
-    expect(unauthWs.newMessages.at(-1)?.text).toContain("don't have access");
-
-    const staleWs = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, sameWs.session, {
-      kind: "selection",
-      value: "88888888-8888-4888-8888-888888888888",
-      text: "Second Workspace",
-      expectedState: "workspace_select",
-    });
-    expect(staleWs.newMessages[0]?.kind).toBe("warning");
+    expect(recovered.session.currentState).toBe("idle");
+    expect(recovered.session.messages.at(-1)?.id).toMatch(/^bot-welcome-/);
   });
 
   it("defers new influencer creation in Add Reel until final confirmation and prevents writes on Cancel", async () => {
@@ -794,12 +811,7 @@ describe("Thunder Mobile Bot Phase 2 — Server FSM & Workflows", () => {
       kind: "text",
       text: "https://www.instagram.com/reel/DeferredInf1/",
     });
-    const s2 = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, s1.session, {
-      kind: "action",
-      value: "existing_campaign",
-      expectedState: "add_reel_choose_campaign_mode",
-    });
-    const s3 = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, s2.session, {
+    const s3 = await handleMobileBotTurn(db, WS_ID, USER_ID, CONTEXT, s1.session, {
       kind: "selection",
       value: CAMP_ID,
       expectedState: "add_reel_select_campaign",

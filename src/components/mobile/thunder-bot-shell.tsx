@@ -8,6 +8,7 @@ import {
   buildWelcomeMessage,
   formatWelcomeFirstName,
 } from "@/lib/mobile/bot/engine";
+import { shouldShowTypingIndicatorForInput } from "@/lib/mobile/bot/intent";
 import type {
   BotAction,
   BotMessage,
@@ -80,9 +81,9 @@ export function ThunderBotShell({
   }, [messages.length, isSwitchingWs, isBotBusy]);
 
   const filteredCommands = useMemo(() => {
-    if (input.startsWith("/")) return filterBotCommands(input);
-    return commandMenuOpen ? filterBotCommands("") : [];
-  }, [input, commandMenuOpen]);
+    if (input.startsWith("/")) return filterBotCommands(input, session.currentState);
+    return commandMenuOpen ? filterBotCommands("", session.currentState) : [];
+  }, [input, commandMenuOpen, session.currentState]);
 
   const showCommandMenu = commandMenuOpen || input.startsWith("/");
 
@@ -114,7 +115,27 @@ export function ThunderBotShell({
     }
 
     setCommandMenuOpen(false);
-    setIsBotBusy(true);
+    const showTyping = shouldShowTypingIndicatorForInput(payload, session.currentState);
+
+    if (payload.kind === "text" && payload.text?.trim()) {
+      const nowIso = new Date().toISOString();
+      msgSeqRef.current += 1;
+      const optimisticMsg: BotMessage = {
+        id: `user-opt-${nowIso}-${msgSeqRef.current}`,
+        sender: "user",
+        kind: "text",
+        text: payload.text.trim(),
+        timestamp: nowIso,
+      };
+      setSession((prev) => ({
+        ...prev,
+        messages: [...prev.messages, optimisticMsg].slice(-40),
+      }));
+    }
+
+    if (showTyping) {
+      setIsBotBusy(true);
+    }
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), 20_000);
     try {
@@ -177,7 +198,9 @@ export function ThunderBotShell({
       }));
     } finally {
       window.clearTimeout(timeoutId);
-      setIsBotBusy(false);
+      if (showTyping) {
+        setIsBotBusy(false);
+      }
     }
   };
 
@@ -295,93 +318,6 @@ export function ThunderBotShell({
 
   const handleSelectOption = async (opt: BotSelectionOption, sourceMsg: BotMessage) => {
     const expectedState = sourceMsg.stepState ?? session.currentState;
-    if (expectedState === "workspace_select") {
-      if (isBotBusy || isSwitchingWs) return;
-      if (!isOnline) {
-        const nowIso = new Date().toISOString();
-        msgSeqRef.current += 1;
-        setSession((prev) => ({
-          ...prev,
-          messages: [
-            ...prev.messages,
-            {
-              id: `bot-offline-${nowIso}-${msgSeqRef.current}`,
-              sender: "bot",
-              kind: "error",
-              text: "You're offline. Check your internet connection.",
-              timestamp: nowIso,
-            },
-          ],
-        }));
-        return;
-      }
-
-      setIsBotBusy(true);
-      let validatedOk = false;
-      try {
-        const res = await fetch("/api/mobile/bot", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            kind: "selection",
-            value: opt.value,
-            text: opt.title,
-            expectedState,
-          }),
-        });
-        const data = (await res.json().catch(() => ({}))) as {
-          session?: BotPersistedSession;
-          newMessages?: BotMessage[];
-          error?: string;
-        };
-        if (!res.ok || !data.session) {
-          const nowIso = new Date().toISOString();
-          msgSeqRef.current += 1;
-          setSession((prev) => ({
-            ...prev,
-            messages: [
-              ...prev.messages,
-              {
-                id: `bot-err-${nowIso}-${msgSeqRef.current}`,
-                sender: "bot",
-                kind: "error",
-                text: data.error || "Could not switch workspace. Please try again.",
-                timestamp: nowIso,
-              },
-            ],
-          }));
-          return;
-        }
-        setSession(data.session);
-        const lastBot = [...(data.newMessages ?? [])].reverse().find((m) => m.sender === "bot");
-        validatedOk = lastBot?.kind !== "error" && lastBot?.kind !== "warning";
-      } catch {
-        const nowIso = new Date().toISOString();
-        msgSeqRef.current += 1;
-        setSession((prev) => ({
-          ...prev,
-          messages: [
-            ...prev.messages,
-            {
-              id: `bot-net-${nowIso}-${msgSeqRef.current}`,
-              sender: "bot",
-              kind: "error",
-              text: "You're offline. Check your internet connection.",
-              timestamp: nowIso,
-            },
-          ],
-        }));
-        return;
-      } finally {
-        setIsBotBusy(false);
-      }
-
-      if (validatedOk && opt.value !== currentWorkspace.id) {
-        handleSelectWorkspace(opt.value, opt.title);
-      }
-      return;
-    }
-
     void sendBotTurn({
       kind: "selection",
       value: opt.value,
@@ -542,13 +478,19 @@ export function ThunderBotShell({
       )}
 
       {/* Conversation Area */}
-      <main
-        onClick={() => {
-          if (workspaceMenuOpen) setWorkspaceMenuOpen(false);
-          if (accountMenuOpen) setAccountMenuOpen(false);
-        }}
-        className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-4"
-      >
+      <div className="relative flex-1 overflow-hidden bg-[#FFFDF9]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-cover bg-center bg-no-repeat opacity-15"
+          style={{ backgroundImage: 'url("/mobile/chat-background.webp")' }}
+        />
+        <main
+          onClick={() => {
+            if (workspaceMenuOpen) setWorkspaceMenuOpen(false);
+            if (accountMenuOpen) setAccountMenuOpen(false);
+          }}
+          className="relative z-10 h-full overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-4"
+        >
         <div className="mx-auto flex max-w-2xl flex-col gap-3">
           {isLoadingWorkspace ? (
             <BotTypingIndicator />
@@ -573,7 +515,8 @@ export function ThunderBotShell({
           {(isBotBusy || isSwitchingWs) && !isLoadingWorkspace && <BotTypingIndicator />}
           <div ref={listEndRef} />
         </div>
-      </main>
+        </main>
+      </div>
 
       {/* Command Suggestion Popover + Message Composer */}
       <footer className="relative z-20 shrink-0 border-t border-[#E5E7EB] bg-[#FFFFFF] px-3.5 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4">

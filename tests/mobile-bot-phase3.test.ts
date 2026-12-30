@@ -151,7 +151,7 @@ describe("Thunder Mobile PWA Phase 3 — API Security, Rate Limiting & Diagnosti
       await POST(
         new NextRequest("http://localhost/api/mobile/bot", {
           method: "POST",
-          body: JSON.stringify({ kind: "action", text: "/help" }),
+          body: JSON.stringify({ kind: "action", text: "/start" }),
         }),
       );
     }

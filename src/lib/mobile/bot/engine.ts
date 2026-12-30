@@ -1,4 +1,3 @@
-import { BOT_COMMANDS } from "./commands";
 import { detectBotIntent } from "./intent";
 import type {
   BotAction,
@@ -11,7 +10,6 @@ import type {
 export const WELCOME_QUICK_ACTIONS: BotAction[] = [
   { id: "qa-add-influencer", label: "Add Influencer", command: "/add_influencer", icon: "add_influencer", variant: "secondary" },
   { id: "qa-add-reel", label: "Add Reel", command: "/add_reel", icon: "add_reel", variant: "secondary" },
-  { id: "qa-create-campaign", label: "Create Campaign", command: "/create_campaign", icon: "create_campaign", span: 2, variant: "secondary" },
 ];
 
 export function createInitialBotState(): BotConversationState {
@@ -95,7 +93,6 @@ export function processBotInput(
   if (intent.type === "command") {
     switch (intent.command) {
       case "/start":
-      case "/clear":
         return {
           nextState: createInitialBotState(),
           messages: [buildWelcomeMessage(context.userName, nowIso)],
@@ -117,85 +114,17 @@ export function processBotInput(
           ],
         };
 
-      case "/back": {
-        const prev = state.historyStack.at(-1);
-        if (!prev || prev.fsmState === "idle") {
-          return {
-            nextState: createInitialBotState(),
-            messages: [buildWelcomeMessage(context.userName, nowIso)],
-          };
-        }
-        const trimmedStack = state.historyStack.slice(0, -1);
-        const nextState: BotConversationState = {
-          fsmState: prev.fsmState,
-          activeCommand: prev.activeCommand,
-          historyStack: trimmedStack,
-        };
-        if (prev.fsmState === "workspace_select") {
-          return processBotInput("/workspace", context, { ...nextState, historyStack: trimmedStack }, nowIso);
-        }
+      case "/back":
         return {
           nextState: createInitialBotState(),
           messages: [buildWelcomeMessage(context.userName, nowIso)],
         };
-      }
-
-      case "/help": {
-        const lines = BOT_COMMANDS.map((c) => `${c.command} — ${c.description}`).join("\n");
-        return {
-          nextState: pushHistory("idle", "/help"),
-          messages: [
-            makeBotMsg(
-              {
-                kind: "text",
-                text: `Available Thunder Bot commands:\n\n${lines}`,
-                actions: [
-                  { id: "help-start", label: "Welcome Screen", command: "/start", variant: "secondary" },
-                  { id: "help-ws", label: "Switch Workspace", command: "/workspace", variant: "secondary" },
-                ],
-              },
-              nowIso,
-              "help",
-            ),
-          ],
-        };
-      }
-
-      case "/workspace":
-        return {
-          nextState: pushHistory("workspace_select", "/workspace"),
-          messages: [
-            makeBotMsg(
-              {
-                kind: "selection",
-                text: `Current workspace: ${context.activeWorkspace.name}. Select a workspace to switch:`,
-                selection: {
-                  title: "Authorized workspaces",
-                  searchable: context.workspaces.length > 4,
-                  options: context.workspaces.map((w) => ({
-                    id: w.id,
-                    title: w.name,
-                    subtitle: w.role ? `Role: ${w.role}` : undefined,
-                    badge: w.id === context.activeWorkspace.id ? "Active" : undefined,
-                    value: w.id,
-                    active: w.id === context.activeWorkspace.id,
-                  })),
-                },
-                actions: [{ id: "ws-cancel", label: "Cancel", command: "/cancel", variant: "secondary" }],
-              },
-              nowIso,
-              "workspace",
-            ),
-          ],
-        };
 
       case "/add_influencer":
-      case "/add_reel":
-      case "/create_campaign": {
+      case "/add_reel": {
         const copy: Record<string, { title: string; text: string }> = {
           "/add_influencer": { title: "Add Influencer", text: "Adding influencers isn't available yet." },
           "/add_reel": { title: "Add Reel", text: "Reel addition isn't available yet." },
-          "/create_campaign": { title: "Create Campaign", text: "Campaign creation isn't available yet." },
         };
         const msg = copy[intent.command];
         return {
@@ -223,17 +152,7 @@ export function processBotInput(
   if (intent.type === "unknown_command") {
     return {
       nextState: state,
-      messages: [
-        makeBotMsg(
-          {
-            kind: "error",
-            text: `Unknown command "${intent.raw}". Type /help to see available commands.`,
-            actions: [{ id: "unk-help", label: "Show Commands", command: "/help", variant: "secondary" }],
-          },
-          nowIso,
-          "unknown-cmd",
-        ),
-      ],
+      messages: [],
     };
   }
 
@@ -248,7 +167,6 @@ export function processBotInput(
             text: "Reel addition isn't available yet.",
             actions: [
               { id: "reel-start", label: "Back to Welcome", command: "/start", variant: "secondary" },
-              { id: "reel-help", label: "Help", command: "/help", variant: "secondary" },
             ],
           },
           nowIso,
@@ -269,7 +187,6 @@ export function processBotInput(
             text: "Adding influencers isn't available yet.",
             actions: [
               { id: "prof-start", label: "Back to Welcome", command: "/start", variant: "secondary" },
-              { id: "prof-help", label: "Help", command: "/help", variant: "secondary" },
             ],
           },
           nowIso,
@@ -294,8 +211,7 @@ export function processBotInput(
           kind: "text",
           text: "Send an Instagram profile or reel link, or type / to browse available commands.",
           actions: [
-            { id: "txt-help", label: "Help", command: "/help", variant: "secondary" },
-            { id: "txt-ws", label: "Switch Workspace", command: "/workspace", variant: "secondary" },
+            { id: "txt-start", label: "Welcome", command: "/start", variant: "secondary" },
           ],
         },
         nowIso,

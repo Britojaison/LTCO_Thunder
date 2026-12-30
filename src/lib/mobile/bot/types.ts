@@ -2,36 +2,24 @@ export type BotCommandName =
   | "/start"
   | "/add_influencer"
   | "/add_reel"
-  | "/create_campaign"
-  | "/workspace"
-  | "/help"
   | "/back"
-  | "/cancel"
-  | "/clear";
+  | "/cancel";
 
 export type BotWorkflowName =
   | "add_influencer"
-  | "add_reel"
-  | "create_campaign"
-  | "workspace_select";
+  | "add_reel";
 
 export type BotWorkflowState =
   | "idle"
   | "confirm_interrupt"
-  | "workspace_select"
   | "add_influencer_awaiting_url"
   | "add_influencer_form"
   | "add_influencer_confirm"
   | "add_reel_awaiting_url"
-  | "add_reel_choose_campaign_mode"
   | "add_reel_select_campaign"
   | "add_reel_select_influencer"
   | "add_reel_new_influencer_form"
   | "add_reel_confirm"
-  | "add_reel_new_campaign_form"
-  | "add_reel_new_campaign_confirm"
-  | "create_campaign_form"
-  | "create_campaign_confirm"
   | "phase2_preview";
 
 export type BotMessageKind =
@@ -45,9 +33,7 @@ export type BotMessageKind =
 
 export type BotActionIcon =
   | "add_influencer"
-  | "add_reel"
-  | "create_campaign"
-  | "help";
+  | "add_reel";
 
 export interface BotAction {
   id: string;

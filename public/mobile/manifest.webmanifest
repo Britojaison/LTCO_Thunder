@@ -9,6 +9,16 @@
   "orientation": "portrait",
   "background_color": "#F9FBFA",
   "theme_color": "#FF7A1A",
+  "share_target": {
+    "action": "/mobile/share",
+    "method": "GET",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  },
   "icons": [
     {
       "src": "/mobile/icon-192.png",

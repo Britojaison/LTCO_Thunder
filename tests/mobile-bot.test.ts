@@ -2,7 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { BOT_COMMANDS, filterBotCommands } from "@/lib/mobile/bot/commands";
-import { detectBotIntent, parseInstagramProfileUrl, parseInstagramUsernameInput } from "@/lib/mobile/bot/intent";
+import {
+  detectBotIntent,
+  parseInstagramProfileUrl,
+  parseInstagramUsernameInput,
+  shouldShowTypingIndicatorForInput,
+} from "@/lib/mobile/bot/intent";
 import {
   buildWelcomeMessage,
   createInitialBotState,
@@ -21,25 +26,34 @@ const TEST_CONTEXT: BotRuntimeContext = {
 };
 
 describe("Thunder Mobile PWA & Thunder Bot Phase 1", () => {
-  it("registers all 9 required bot commands and filters suggestions deterministically", () => {
+  it("registers only the 5 supported bot commands and hides /back & /cancel when idle", () => {
     expect(BOT_COMMANDS.map((c) => c.command)).toEqual([
       "/start",
       "/add_influencer",
       "/add_reel",
-      "/create_campaign",
-      "/workspace",
-      "/help",
       "/back",
       "/cancel",
-      "/clear",
     ]);
 
-    expect(filterBotCommands("/")).toHaveLength(9);
+    // When idle, /back and /cancel are hidden
+    expect(filterBotCommands("/", "idle").map((c) => c.command)).toEqual([
+      "/start",
+      "/add_influencer",
+      "/add_reel",
+    ]);
+    // During an active workflow, /back and /cancel are available
+    expect(filterBotCommands("/", "add_influencer_awaiting_url").map((c) => c.command)).toEqual([
+      "/start",
+      "/add_influencer",
+      "/add_reel",
+      "/back",
+      "/cancel",
+    ]);
     expect(filterBotCommands("/add").map((c) => c.command)).toEqual([
       "/add_influencer",
       "/add_reel",
     ]);
-    expect(filterBotCommands("/work").map((c) => c.command)).toEqual(["/workspace"]);
+    expect(filterBotCommands("/work")).toEqual([]);
   });
 
   it("detects commands, Instagram profile links, and Instagram reel links", () => {
@@ -79,6 +93,16 @@ describe("Thunder Mobile PWA & Thunder Bot Phase 1", () => {
     expect(detectBotIntent("wils_pat").type).toBe("text");
     expect(detectBotIntent("@invalid user!").type).toBe("text");
     expect(detectBotIntent("hello world").type).toBe("text");
+
+    // Input classification for typing indicator:
+    expect(shouldShowTypingIndicatorForInput({ kind: "text", text: "/sasa" }, "idle")).toBe(false);
+    expect(shouldShowTypingIndicatorForInput({ kind: "text", text: "/sasa" }, "add_influencer_awaiting_url")).toBe(false);
+    expect(shouldShowTypingIndicatorForInput({ kind: "text", text: "Hello" }, "idle")).toBe(false);
+    expect(shouldShowTypingIndicatorForInput({ kind: "text", text: "Aarav" }, "add_influencer_awaiting_url")).toBe(true);
+    expect(shouldShowTypingIndicatorForInput({ kind: "text", text: "/add_influencer" }, "idle")).toBe(true);
+    expect(shouldShowTypingIndicatorForInput({ kind: "text", text: "/cancel" }, "add_reel_select_campaign")).toBe(true);
+    expect(shouldShowTypingIndicatorForInput({ kind: "text", text: "https://instagram.com/reel/ABC123/" }, "idle")).toBe(true);
+    expect(shouldShowTypingIndicatorForInput({ kind: "text", text: "https://instagram.com/explore/" }, "idle")).toBe(true);
   });
 
   it("renders dynamic welcome message, workspace selector, help, back, cancel, and Phase 2 notices", () => {
@@ -91,15 +115,15 @@ describe("Thunder Mobile PWA & Thunder Bot Phase 1", () => {
     expect(welcome.actions?.map((a) => a.label)).toEqual([
       "Add Influencer",
       "Add Reel",
-      "Create Campaign",
     ]);
-    expect(welcome.actions?.[2]?.span).toBe(2);
 
     const initial = createInitialBotState();
-    const wsRes = processBotInput("/workspace", TEST_CONTEXT, initial);
-    expect(wsRes.nextState.fsmState).toBe("workspace_select");
-    expect(wsRes.messages[0].selection?.options).toHaveLength(2);
-    expect(wsRes.messages[0].selection?.options[0].active).toBe(true);
+    const startRes = processBotInput("/start", TEST_CONTEXT, initial);
+    expect(startRes.nextState.fsmState).toBe("idle");
+    expect(startRes.messages[0].actions?.map((a) => a.label)).toEqual([
+      "Add Influencer",
+      "Add Reel",
+    ]);
 
     const p2Res = processBotInput("/add_reel", TEST_CONTEXT, initial);
     expect(p2Res.messages[0].kind).toBe("text");
@@ -115,7 +139,7 @@ describe("Thunder Mobile PWA & Thunder Bot Phase 1", () => {
     expect(backRes.nextState.fsmState).toBe("idle");
     expect(backRes.messages[0].text).toContain("Hi, Aarav!");
 
-    const cancelRes = processBotInput("/cancel", TEST_CONTEXT, wsRes.nextState);
+    const cancelRes = processBotInput("/cancel", TEST_CONTEXT, p2Res.nextState);
     expect(cancelRes.nextState.fsmState).toBe("idle");
     expect(cancelRes.messages[0].kind).toBe("confirmation");
   });

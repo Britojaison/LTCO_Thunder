@@ -1,6 +1,6 @@
 import { instagramPostLink } from "@/lib/reel-links";
 import { BOT_COMMAND_MAP } from "./commands";
-import type { BotCommandName } from "./types";
+import type { BotCommandName, BotWorkflowState } from "./types";
 
 export type BotIntent =
   | { type: "command"; command: BotCommandName; args: string }
@@ -117,4 +117,34 @@ export function detectBotIntent(rawInput: string): BotIntent {
   }
 
   return { type: "text", text: trimmed };
+}
+
+/**
+ * Classifies whether a user turn should display the left-aligned typing indicator
+ * while waiting for the server response. Unknown slash commands (e.g. `/sasa`) and
+ * unrelated plain text when idle are silently ignored and never show a typing indicator.
+ */
+export function shouldShowTypingIndicatorForInput(
+  payload: { kind: "text" | "action" | "selection" | "form"; text?: string },
+  currentState: BotWorkflowState,
+): boolean {
+  if (payload.kind !== "text") {
+    const cmdText = (payload.text ?? "").trim();
+    if (cmdText.startsWith("/") && detectBotIntent(cmdText).type === "unknown_command") {
+      return false;
+    }
+    return true;
+  }
+
+  const trimmed = (payload.text ?? "").trim();
+  if (!trimmed) return false;
+
+  const intent = detectBotIntent(trimmed);
+  if (intent.type === "unknown_command") {
+    return false;
+  }
+  if (intent.type === "text" && currentState === "idle") {
+    return false;
+  }
+  return true;
 }
