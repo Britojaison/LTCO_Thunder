@@ -4,7 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { CountryCode } from "libphonenumber-js";
 import { PendingButton } from "@/components/ui/pending-button";
 import { THUNDER_FIELDS, type ThunderFieldKey } from "@/lib/import/fields";
-import type { ColumnMappingTarget } from "@/lib/import/mapper";
+import {
+  CAMPAIGN_FINANCIAL_TARGETS,
+  isCampaignFinancialTarget,
+  isCustomFieldTarget,
+  type ColumnMappingTarget,
+} from "@/lib/import/mapper";
 import type {
   ColumnMappingRecord,
   ColumnMappingSuggestion,
@@ -84,6 +89,17 @@ const LOGICAL_FIELD_GROUPS: LogicalGroup[] = [
 
 const FIELD_BY_KEY = new Map(THUNDER_FIELDS.map((f) => [f.key, f]));
 
+const CAMPAIGN_DEAL_BY_KEY = new Map<string, (typeof CAMPAIGN_FINANCIAL_TARGETS)[number]>(
+  CAMPAIGN_FINANCIAL_TARGETS.map((t) => [t.key, t]),
+);
+
+function targetLabel(value: ColumnMappingTarget): string {
+  if (value === null) return "Ignore column";
+  if (isCustomFieldTarget(value)) return "Save as Custom Field";
+  if (isCampaignFinancialTarget(value)) return CAMPAIGN_DEAL_BY_KEY.get(value)?.label ?? value;
+  return FIELD_BY_KEY.get(value)?.label ?? value;
+}
+
 function FieldCombobox({
   header,
   value,
@@ -93,7 +109,7 @@ function FieldCombobox({
 }: {
   header: string;
   value: ColumnMappingTarget;
-  mappedTargetsColumns: Map<ThunderFieldKey, string[]>;
+  mappedTargetsColumns: Map<string, string[]>;
   isDealColumn: boolean;
   onChange: (next: ColumnMappingTarget) => void;
 }) {
@@ -122,17 +138,11 @@ function FieldCombobox({
 
   useEffect(() => {
     if (open) {
-      setQuery("");
       requestAnimationFrame(() => searchInputRef.current?.focus());
     }
   }, [open]);
 
-  const currentLabel =
-    value === null
-      ? "Ignore column"
-      : value === "__custom__"
-        ? "Save as Custom Field"
-        : FIELD_BY_KEY.get(value)?.label ?? value;
+  const currentLabel = targetLabel(value);
 
   const q = query.trim().toLowerCase();
 
@@ -143,7 +153,10 @@ function FieldCombobox({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`Destination field for ${header}`}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          setQuery("");
+          setOpen((o) => !o);
+        }}
         className={`flex h-9 w-full items-center justify-between gap-2 rounded-lg border px-3 text-left text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A1A] ${
           value === null
             ? "border-[#27272A] bg-[#0C0C0F] text-[#A1A1AA] hover:border-zinc-600"
@@ -195,17 +208,17 @@ function FieldCombobox({
               <button
                 type="button"
                 role="option"
-                aria-selected={value === "__custom__"}
+                aria-selected={isCustomFieldTarget(value)}
                 onClick={() => {
                   onChange("__custom__");
                   setOpen(false);
                 }}
                 className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left transition-colors ${
-                  value === "__custom__" ? "bg-[#1C1C21] font-medium text-[#F4F4F5]" : "text-[#A1A1AA] hover:bg-[#1C1C21]/70 hover:text-[#F4F4F5]"
+                  isCustomFieldTarget(value) ? "bg-[#1C1C21] font-medium text-[#F4F4F5]" : "text-[#A1A1AA] hover:bg-[#1C1C21]/70 hover:text-[#F4F4F5]"
                 }`}
               >
                 <span>Save as Custom Field</span>
-                {value === "__custom__" && <IconCheck className="h-3.5 w-3.5 text-[#FF7A1A]" />}
+                {isCustomFieldTarget(value) && <IconCheck className="h-3.5 w-3.5 text-[#FF7A1A]" />}
               </button>
             )}
 
@@ -214,6 +227,53 @@ function FieldCombobox({
                 Campaign deal columns (payout, client price, payment status) are captured per campaign deal automatically — avoid mapping them to permanent creator rates.
               </div>
             )}
+
+            {(() => {
+              const dealFields = CAMPAIGN_FINANCIAL_TARGETS.filter(
+                (f) => !q || f.label.toLowerCase().includes(q) || f.key.toLowerCase().includes(q),
+              );
+              if (dealFields.length === 0) return null;
+              return (
+                <div className="mt-2">
+                  <div className="flex items-center justify-between px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#38BDF8]">
+                    <span>Campaign deal information</span>
+                    <span className="font-normal normal-case text-zinc-500">Per-campaign deal</span>
+                  </div>
+                  {dealFields.map((f) => {
+                    const claimedBy = (mappedTargetsColumns.get(f.key) ?? []).filter((c) => c !== header);
+                    const taken = claimedBy.length > 0;
+                    const selected = value === f.key;
+                    return (
+                      <button
+                        key={f.key}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        disabled={taken}
+                        onClick={() => {
+                          onChange(f.key);
+                          setOpen(false);
+                        }}
+                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors ${
+                          selected
+                            ? "bg-[#38BDF8]/15 font-medium text-[#38BDF8]"
+                            : taken
+                              ? "cursor-not-allowed text-zinc-600"
+                              : "text-[#F4F4F5] hover:bg-[#1C1C21]"
+                        }`}
+                      >
+                        <span className="truncate">{f.label}</span>
+                        {taken ? (
+                          <span className="shrink-0 text-[10px] text-zinc-500">({claimedBy[0]})</span>
+                        ) : selected ? (
+                          <IconCheck className="h-3.5 w-3.5 shrink-0 text-[#38BDF8]" />
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()}
 
             {LOGICAL_FIELD_GROUPS.map((group) => {
               const fields = group.keys
@@ -325,9 +385,9 @@ export function StepMapColumns({
   const [showPreview, setShowPreview] = useState(false);
 
   const mappedTargetsColumns = useMemo(() => {
-    const used = new Map<ThunderFieldKey, string[]>();
+    const used = new Map<string, string[]>();
     for (const [col, target] of Object.entries(mapping)) {
-      if (!target || target === "__custom__") continue;
+      if (!target || isCustomFieldTarget(target)) continue;
       const list = used.get(target);
       if (list) list.push(col);
       else used.set(target, [col]);
@@ -336,7 +396,7 @@ export function StepMapColumns({
   }, [mapping]);
 
   const duplicateConflicts = useMemo(() => {
-    const conflicts: { field: ThunderFieldKey; columns: string[] }[] = [];
+    const conflicts: { field: string; columns: string[] }[] = [];
     for (const [field, cols] of mappedTargetsColumns.entries()) {
       if (cols.length > 1) conflicts.push({ field, columns: cols });
     }
@@ -568,7 +628,7 @@ export function StepMapColumns({
           <span>
             Each destination field can only be mapped once:{" "}
             {duplicateConflicts
-              .map((c) => `${FIELD_BY_KEY.get(c.field)?.label ?? c.field} (${c.columns.join(", ")})`)
+              .map((c) => `${targetLabel(c.field as ColumnMappingTarget)} (${c.columns.join(", ")})`)
               .join("; ")}
           </span>
         </div>
@@ -691,9 +751,7 @@ export function StepMapColumns({
                     <td className="px-4 py-3 align-middle">
                       <div className="flex items-center gap-2">
                         <span className="text-xs text-[#F4F4F5]">
-                          {sug?.targetField
-                            ? FIELD_BY_KEY.get(sug.targetField as ThunderFieldKey)?.label ?? sug.targetField
-                            : "—"}
+                          {sug?.targetField ? targetLabel(sug.targetField) : "—"}
                         </span>
                         {sug && sug.confidence > 0 && (
                           <span

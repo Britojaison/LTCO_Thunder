@@ -60,19 +60,22 @@ export function CampaignsBrowser({
   const trimmed = query.trim().toLowerCase();
 
   const filtered = useMemo(() => {
-    const base = trimmed
+    return trimmed
       ? campaigns.filter((c) => c.name.toLowerCase().includes(trimmed))
       : campaigns;
-    if (pinnedOrder.size === 0) return base;
-    return [...base].sort((a, b) => {
-      const ai = pinnedOrder.get(a.id);
-      const bi = pinnedOrder.get(b.id);
-      if (ai !== undefined && bi !== undefined) return ai - bi;
-      if (ai !== undefined) return -1;
-      if (bi !== undefined) return 1;
-      return 0;
-    });
-  }, [campaigns, trimmed, pinnedOrder]);
+  }, [campaigns, trimmed]);
+
+  const pinnedCampaigns = useMemo(() => {
+    if (pinnedOrder.size === 0) return [] as Row[];
+    return filtered
+      .filter((c) => pinnedSet.has(c.id))
+      .sort((a, b) => (pinnedOrder.get(a.id) ?? 0) - (pinnedOrder.get(b.id) ?? 0));
+  }, [filtered, pinnedSet, pinnedOrder]);
+
+  const unpinnedCampaigns = useMemo(() => {
+    if (pinnedSet.size === 0) return filtered;
+    return filtered.filter((c) => !pinnedSet.has(c.id));
+  }, [filtered, pinnedSet]);
 
   const sectionOf = (c: Row) =>
     isCampaignAwaitingClosure(c.status, c.end_date, today) ? "pending_closure" : c.status;
@@ -136,38 +139,88 @@ export function CampaignsBrowser({
           </div>
         </Card>
       ) : view === "table" ? (
-        <CampaignTable campaigns={filtered} today={today} pinnedIds={pinnedSet} onPinChange={handlePinChange} />
+        <div className="space-y-6">
+          {pinnedCampaigns.length > 0 && (
+            <section className="space-y-3">
+              <h2 className="text-base font-semibold text-[#18181B]">
+                Pinned campaigns <span className="font-normal text-[#64748B]">({pinnedCampaigns.length})</span>
+              </h2>
+              <CampaignTable
+                campaigns={pinnedCampaigns}
+                today={today}
+                pinnedIds={pinnedSet}
+                onPinChange={handlePinChange}
+              />
+            </section>
+          )}
+          {unpinnedCampaigns.length > 0 && (
+            <CampaignTable
+              campaigns={unpinnedCampaigns}
+              today={today}
+              pinnedIds={pinnedSet}
+              onPinChange={handlePinChange}
+            />
+          )}
+        </div>
       ) : (
         (() => {
           let cardIdx = 0;
-          return SECTIONS.map(([key, label]) => {
-            const list = filtered.filter((c) => sectionOf(c) === key);
-            if (!list.length) return null;
-            return (
-              <section key={key} className="space-y-3">
-                <h2 className="text-base font-semibold text-[#18181B]">
-                  {label} <span className="font-normal text-[#64748B]">({list.length})</span>
-                </h2>
-                <div className="grid auto-rows-fr grid-cols-1 gap-4 md:grid-cols-2">
-                  {list.map((c) => {
-                    const colorIndex = cardIdx++;
-                    return (
-                      <CampaignCard
-                        key={c.id}
-                        c={c}
-                        today={today}
-                        colorIndex={colorIndex}
-                        mix={mixMap.get(c.id) ?? { total: 0, working: 0, confirmed: 0, done: 0, dropped: 0 }}
-                        influencers={infMap.get(c.id)}
-                        pinned={pinnedSet.has(c.id)}
-                        onPinChange={(next) => handlePinChange(c.id, next)}
-                      />
-                    );
-                  })}
-                </div>
-              </section>
-            );
-          });
+          return (
+            <>
+              {pinnedCampaigns.length > 0 && (
+                <section className="space-y-3">
+                  <h2 className="text-base font-semibold text-[#18181B]">
+                    Pinned campaigns <span className="font-normal text-[#64748B]">({pinnedCampaigns.length})</span>
+                  </h2>
+                  <div className="grid auto-rows-fr grid-cols-1 gap-4 md:grid-cols-2">
+                    {pinnedCampaigns.map((c) => {
+                      const colorIndex = cardIdx++;
+                      return (
+                        <CampaignCard
+                          key={c.id}
+                          c={c}
+                          today={today}
+                          colorIndex={colorIndex}
+                          mix={mixMap.get(c.id) ?? { total: 0, working: 0, confirmed: 0, done: 0, dropped: 0 }}
+                          influencers={infMap.get(c.id)}
+                          pinned={true}
+                          onPinChange={(next) => handlePinChange(c.id, next)}
+                        />
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+              {SECTIONS.map(([key, label]) => {
+                const list = unpinnedCampaigns.filter((c) => sectionOf(c) === key);
+                if (!list.length) return null;
+                return (
+                  <section key={key} className="space-y-3">
+                    <h2 className="text-base font-semibold text-[#18181B]">
+                      {label} <span className="font-normal text-[#64748B]">({list.length})</span>
+                    </h2>
+                    <div className="grid auto-rows-fr grid-cols-1 gap-4 md:grid-cols-2">
+                      {list.map((c) => {
+                        const colorIndex = cardIdx++;
+                        return (
+                          <CampaignCard
+                            key={c.id}
+                            c={c}
+                            today={today}
+                            colorIndex={colorIndex}
+                            mix={mixMap.get(c.id) ?? { total: 0, working: 0, confirmed: 0, done: 0, dropped: 0 }}
+                            influencers={infMap.get(c.id)}
+                            pinned={false}
+                            onPinChange={(next) => handlePinChange(c.id, next)}
+                          />
+                        );
+                      })}
+                    </div>
+                  </section>
+                );
+              })}
+            </>
+          );
         })()
       )}
     </div>

@@ -8,7 +8,7 @@ import type { CountryCode } from "libphonenumber-js";
 import { extractInstagramMediaUrl } from "@/lib/import/cleaner";
 import { buildCsvDocument } from "@/lib/import/parser";
 import { parseBulkSocialUrls } from "@/lib/import/url-importer";
-import type { ColumnMappingTarget } from "@/lib/import/mapper";
+import { isCustomFieldTarget, type ColumnMappingTarget } from "@/lib/import/mapper";
 import { ImportHistory } from "./import-history";
 import { IconAlertTriangle, IconDownload, IconShield } from "./components/import-icons";
 import { ImportStepper, type WizardStep } from "./components/import-stepper";
@@ -29,7 +29,6 @@ import type {
   ImportSourceType,
   MappingTemplateItem,
   ParseApiResponse,
-  ThunderFieldKey,
 } from "./types";
 
 export function ImportWizard({
@@ -37,6 +36,7 @@ export function ImportWizard({
   initialJobs,
   brands = [],
   campaigns = [],
+  preselectedCampaignId,
   members = [],
   currentUserId,
   userRole,
@@ -48,6 +48,7 @@ export function ImportWizard({
   initialJobs: ImportJobItem[];
   brands?: { id: string; name: string }[];
   campaigns?: ImportCampaignOption[];
+  preselectedCampaignId?: string;
   members?: { user_id: string; name: string }[];
   currentUserId: string;
   userRole: string;
@@ -96,8 +97,12 @@ export function ImportWizard({
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() => crypto.randomUUID());
   const [execResult, setExecResult] = useState<ExecuteApiResponse | null>(null);
   const [jobs, setJobs] = useState<ImportJobItem[]>(initialJobs);
-  const [destinationMode, setDestinationMode] = useState<ImportDestinationMode>("new");
-  const [selectedCampaignId, setSelectedCampaignId] = useState<string>(campaigns[0]?.id ?? "");
+  const [destinationMode, setDestinationMode] = useState<ImportDestinationMode>(
+    preselectedCampaignId ? "existing" : "new",
+  );
+  const [selectedCampaignId, setSelectedCampaignId] = useState<string>(
+    preselectedCampaignId ?? campaigns[0]?.id ?? "",
+  );
   const [campaignName, setCampaignName] = useState("");
   const [campaignBrandId, setCampaignBrandId] = useState(brands[0]?.id ?? "");
   const [campaignStartDate, setCampaignStartDate] = useState("");
@@ -169,8 +174,8 @@ export function ImportWizard({
     setError(null);
     setUploadProgress(0);
     setEnrichmentRequired(false);
-    setDestinationMode("new");
-    setSelectedCampaignId(campaigns[0]?.id ?? "");
+    setDestinationMode(preselectedCampaignId ? "existing" : "new");
+    setSelectedCampaignId(preselectedCampaignId ?? campaigns[0]?.id ?? "");
     setCampaignName("");
     setCampaignBrandId(brands[0]?.id ?? "");
     setCampaignStartDate("");
@@ -526,14 +531,14 @@ export function ImportWizard({
     const tpl = templates.find((t) => t.id === templateId);
     if (!tpl || !parseData) return;
     const next: ColumnMappingRecord = {};
-    const used = new Set<ThunderFieldKey>();
+    const used = new Set<string>();
     for (const h of parseData.parsed.headers) {
       const candidate = tpl.mapping[h] ?? null;
-      if (candidate && candidate !== "__custom__" && !used.has(candidate)) {
+      if (candidate && isCustomFieldTarget(candidate)) {
+        next[h] = candidate;
+      } else if (candidate && !used.has(candidate)) {
         next[h] = candidate;
         used.add(candidate);
-      } else if (candidate === "__custom__") {
-        next[h] = "__custom__";
       } else {
         next[h] = null;
       }
