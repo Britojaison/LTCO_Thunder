@@ -59,6 +59,12 @@ export async function togglePinCampaign(
     .eq("user_id", userId)
     .eq("campaign_id", campaignId)
     .maybeSingle();
+  if (isMissingProductivityTable(selErr)) {
+    throw new ServiceError(
+      "Campaign pinning requires applying database migration 20261230000041_phase2_1_productivity.sql.",
+      "db",
+    );
+  }
   fromDb(selErr, "Checking pinned campaign");
 
   if (existing?.id) {

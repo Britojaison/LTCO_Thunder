@@ -6,8 +6,22 @@ import type { BeforeInstallPromptEvent } from "@/components/mobile/pwa-register"
 export const THUNDER_MANIFEST_HREF = "/manifest.webmanifest";
 export const BOT_MANIFEST_HREF = "/mobile/manifest.webmanifest";
 
+export function getActiveManifestPath(): string | null {
+  if (typeof window === "undefined") return null;
+  const raw = document
+    .querySelector<HTMLLinkElement>('link[rel="manifest"]')
+    ?.getAttribute("href");
+  if (!raw) return null;
+  try {
+    return new URL(raw, window.location.origin).pathname;
+  } catch {
+    return null;
+  }
+}
+
 declare global {
   interface Window {
+    __thunderBipCaptureBound?: boolean;
     __thunderInstallPrompt?: BeforeInstallPromptEvent | null;
     __thunderBotInstallPrompt?: BeforeInstallPromptEvent | null;
   }
@@ -24,14 +38,12 @@ export function PwaRegister() {
     window.addEventListener("offline", syncStatus);
 
     const onBeforeInstall = (e: Event) => {
-      const href = document
-        .querySelector<HTMLLinkElement>('link[rel="manifest"]')
-        ?.getAttribute("href");
-      if (href === BOT_MANIFEST_HREF) {
+      const path = getActiveManifestPath();
+      if (path === BOT_MANIFEST_HREF) {
         e.preventDefault();
         window.__thunderBotInstallPrompt = e as BeforeInstallPromptEvent;
         window.dispatchEvent(new CustomEvent("thunder:bot-install-ready"));
-      } else if (href === THUNDER_MANIFEST_HREF) {
+      } else if (path === THUNDER_MANIFEST_HREF) {
         e.preventDefault();
         window.__thunderInstallPrompt = e as BeforeInstallPromptEvent;
         window.dispatchEvent(new CustomEvent("thunder:install-ready"));
@@ -39,18 +51,20 @@ export function PwaRegister() {
     };
 
     const onInstalled = () => {
-      const href = document
-        .querySelector<HTMLLinkElement>('link[rel="manifest"]')
-        ?.getAttribute("href");
-      if (href === BOT_MANIFEST_HREF) {
+      const path = getActiveManifestPath();
+      if (path === BOT_MANIFEST_HREF) {
         window.__thunderBotInstallPrompt = null;
-      } else if (href === THUNDER_MANIFEST_HREF) {
+      } else if (path === THUNDER_MANIFEST_HREF) {
         window.__thunderInstallPrompt = null;
       }
     };
 
-    window.addEventListener("beforeinstallprompt", onBeforeInstall);
-    window.addEventListener("appinstalled", onInstalled);
+    const shouldBindPromptListeners = !window.__thunderBipCaptureBound;
+    if (shouldBindPromptListeners) {
+      window.__thunderBipCaptureBound = true;
+      window.addEventListener("beforeinstallprompt", onBeforeInstall);
+      window.addEventListener("appinstalled", onInstalled);
+    }
 
     if (
       "serviceWorker" in navigator &&
@@ -63,8 +77,11 @@ export function PwaRegister() {
     return () => {
       window.removeEventListener("online", syncStatus);
       window.removeEventListener("offline", syncStatus);
-      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
-      window.removeEventListener("appinstalled", onInstalled);
+      if (shouldBindPromptListeners) {
+        window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+        window.removeEventListener("appinstalled", onInstalled);
+        window.__thunderBipCaptureBound = false;
+      }
     };
   }, []);
 

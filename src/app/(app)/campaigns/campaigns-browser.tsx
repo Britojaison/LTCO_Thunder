@@ -33,15 +33,24 @@ export function CampaignsBrowser({
   today: string;
 }) {
   const [query, setQuery] = useState("");
+  const [prevPinnedIds, setPrevPinnedIds] = useState<string[]>(pinnedIds);
   const [localPinned, setLocalPinned] = useState<string[]>(pinnedIds);
+
+  if (prevPinnedIds !== pinnedIds) {
+    setPrevPinnedIds(pinnedIds);
+    setLocalPinned(pinnedIds);
+  }
+
   const pinnedSet = useMemo(() => new Set(localPinned), [localPinned]);
+  const pinnedOrder = useMemo(
+    () => new Map(localPinned.map((id, idx) => [id, idx])),
+    [localPinned],
+  );
 
   const handlePinChange = (campaignId: string, nextPinned: boolean) => {
     setLocalPinned((prev) => {
-      const next = new Set(prev);
-      if (nextPinned) next.add(campaignId);
-      else next.delete(campaignId);
-      return [...next];
+      const rest = prev.filter((id) => id !== campaignId);
+      return nextPinned ? [campaignId, ...rest] : rest;
     });
   };
 
@@ -54,13 +63,16 @@ export function CampaignsBrowser({
     const base = trimmed
       ? campaigns.filter((c) => c.name.toLowerCase().includes(trimmed))
       : campaigns;
-    if (pinnedSet.size === 0) return base;
+    if (pinnedOrder.size === 0) return base;
     return [...base].sort((a, b) => {
-      const ap = pinnedSet.has(a.id) ? 1 : 0;
-      const bp = pinnedSet.has(b.id) ? 1 : 0;
-      return bp - ap;
+      const ai = pinnedOrder.get(a.id);
+      const bi = pinnedOrder.get(b.id);
+      if (ai !== undefined && bi !== undefined) return ai - bi;
+      if (ai !== undefined) return -1;
+      if (bi !== undefined) return 1;
+      return 0;
     });
-  }, [campaigns, trimmed, pinnedSet]);
+  }, [campaigns, trimmed, pinnedOrder]);
 
   const sectionOf = (c: Row) =>
     isCampaignAwaitingClosure(c.status, c.end_date, today) ? "pending_closure" : c.status;

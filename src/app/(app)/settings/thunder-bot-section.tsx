@@ -2,7 +2,11 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { BeforeInstallPromptEvent } from "@/components/mobile/pwa-register";
-import { BOT_MANIFEST_HREF, THUNDER_MANIFEST_HREF } from "@/components/pwa-register";
+import {
+  BOT_MANIFEST_HREF,
+  THUNDER_MANIFEST_HREF,
+  getActiveManifestPath,
+} from "@/components/pwa-register";
 
 type PwaAppConfig = {
   key: "thunder" | "bot";
@@ -40,6 +44,8 @@ const THUNDER_BOT_APP: PwaAppConfig = {
   swPath: "/mobile/sw.js",
 };
 
+type BrowserFamily = "ios-safari" | "android-chromium" | "desktop-chromium" | "firefox" | "safari-macos" | "other";
+
 type NavigatorWithInstall = Navigator & {
   install?: (installUrl?: string, manifestId?: string) => Promise<{ manifestId?: string } | void>;
   getInstalledRelatedApps?: () => Promise<Array<{ id?: string; url?: string }>>;
@@ -56,10 +62,27 @@ function getStandaloneSnapshot() {
   );
 }
 
-function getIosSnapshot() {
-  if (typeof window === "undefined") return false;
+function getBrowserFamilySnapshot(): BrowserFamily {
+  if (typeof window === "undefined") return "other";
   const ua = window.navigator.userAgent || "";
-  return /iPad|iPhone|iPod/.test(ua) && !(window as Window & { MSStream?: unknown }).MSStream;
+  const isIos = /iPad|iPhone|iPod/.test(ua) && !(window as Window & { MSStream?: unknown }).MSStream;
+  if (isIos) return "ios-safari";
+  if (/Firefox\//i.test(ua)) return "firefox";
+  if (/Android/i.test(ua) && /(Chrome|Edg|Brave|OPR|SamsungBrowser)\//i.test(ua)) {
+    return "android-chromium";
+  }
+  if (/(Chrome|Edg|Brave|OPR)\//i.test(ua) && !/Android/i.test(ua)) {
+    return "desktop-chromium";
+  }
+  if (/Safari\//i.test(ua) && !/(Chrome|Edg|Brave|OPR|Android)\//i.test(ua)) {
+    return "safari-macos";
+  }
+  return "other";
+}
+
+function getSecureContextSnapshot() {
+  if (typeof window === "undefined") return true;
+  return window.isSecureContext;
 }
 
 function subscribeStandalone(cb: () => void) {
@@ -71,11 +94,22 @@ function subscribeStandalone(cb: () => void) {
 
 async function ensureServiceWorker(app: PwaAppConfig): Promise<boolean> {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return false;
-  const existing = await navigator.serviceWorker.getRegistration(app.scope);
-  if (existing) return true;
+  const expectedScopeUrl = new URL(app.scope, window.location.origin).href;
+  const expectedSwUrl = new URL(app.swPath, window.location.origin).href;
+
   try {
+    // Use getRegistrations() for exact scope matching; getRegistration("/mobile/") can return "/" SW.
+    const registrations = await navigator.serviceWorker.getRegistrations();
+    const exactMatch = registrations.find((reg) => {
+      const worker = reg.active ?? reg.waiting ?? reg.installing;
+      const scopeMatches = reg.scope === expectedScopeUrl;
+      const scriptMatches = !worker?.scriptURL || worker.scriptURL === expectedSwUrl;
+      return scopeMatches && scriptMatches;
+    });
+    if (exactMatch) return true;
+
     const registered = await navigator.serviceWorker.register(app.swPath, { scope: app.scope });
-    return Boolean(registered);
+    return Boolean(registered) && registered.scope === expectedScopeUrl;
   } catch {
     return false;
   }
@@ -107,16 +141,98 @@ async function verifyAppManifestEligibility(app: PwaAppConfig): Promise<boolean>
   }
 }
 
+function getFallbackGuidance(app: PwaAppConfig, browser: BrowserFamily, isBotActiveMismatch: boolean) {
+  if (isBotActiveMismatch && (browser === "desktop-chromium" || browser === "android-chromium")) {
+    return {
+      heading: `Install ${app.title} from ${app.startPath}`,
+      steps: [
+        `Click "Open ${app.title}" below to load ${app.startPath} with its dedicated manifest.`,
+        browser === "android-chromium"
+          ? `Once on ${app.startPath}, tap the browser menu (⋮) → Install app or Add to Home screen.`
+          : `Once on ${app.startPath}, click the install icon in the address bar or open the browser menu (⋮) → Install ${app.title}.`,
+      ],
+    };
+  }
+
+  switch (browser) {
+    case "ios-safari":
+      return {
+        heading: "Install on iOS (Safari)",
+        steps: [
+          app.key === "bot"
+            ? `Open ${app.startPath} in Safari on your iPhone or iPad.`
+            : "Stay on this page or open /dashboard in Safari on your iPhone or iPad.",
+          "Tap the Share icon in Safari's toolbar.",
+          "Scroll down, tap Add to Home Screen, then tap Add.",
+        ],
+      };
+    case "android-chromium":
+      return {
+        heading: "Install on Android (Chrome / Edge)",
+        steps: [
+          `Open ${app.startPath} in Chrome or Edge.`,
+          "Tap the browser menu (⋮) in the top-right corner.",
+          `Choose Install app or Add to Home screen, then confirm ${app.title}.`,
+        ],
+      };
+    case "desktop-chromium":
+      return {
+        heading: "Install in Chrome / Edge",
+        steps: [
+          app.key === "bot"
+            ? `Open ${app.startPath} so the browser loads the Thunder Bot manifest.`
+            : "Look for the install icon in the right side of the address bar.",
+          `Or open the browser menu (⋮) → Save and share / Apps → Install ${app.title}.`,
+          "If the option is missing, verify the app is not already installed in your browser's Apps list.",
+        ],
+      };
+    case "safari-macos":
+      return {
+        heading: "Install in Safari (macOS)",
+        steps: [
+          app.key === "bot"
+            ? `Open ${app.startPath} in Safari.`
+            : "Open /dashboard in Safari.",
+          "In the menu bar, choose File → Add to Dock…",
+          `Confirm the name "${app.title}" and click Add.`,
+        ],
+      };
+    case "firefox":
+      return {
+        heading: "Firefox does not support desktop PWA installation",
+        steps: [
+          `For native app installation, open ${app.startPath} in Chrome, Edge, or Safari (macOS/iOS).`,
+          "On Firefox for Android, open the menu (⋮) → Install or Add to Home screen.",
+        ],
+      };
+    default:
+      return {
+        heading: `Install ${app.title}`,
+        steps: [
+          `Open ${app.startPath} in a supported browser (Chrome, Edge, or Safari).`,
+          "Use the browser's Install app or Add to Home Screen option.",
+        ],
+      };
+  }
+}
+
 function PwaInstallCard({ app }: { app: PwaAppConfig }) {
   const isStandalone = useSyncExternalStore(subscribeStandalone, getStandaloneSnapshot, () => false);
-  const isIos = useSyncExternalStore(emptySubscribe, getIosSnapshot, () => false);
+  const browser = useSyncExternalStore<BrowserFamily>(
+    emptySubscribe,
+    getBrowserFamilySnapshot,
+    () => "other",
+  );
+  const isSecureContext = useSyncExternalStore(emptySubscribe, getSecureContextSnapshot, () => true);
 
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [hasWebInstallApi, setHasWebInstallApi] = useState(false);
   const [manifestEligible, setManifestEligible] = useState(false);
+  const [eligibilityChecked, setEligibilityChecked] = useState(false);
   const [appInstalledEvent, setAppInstalledEvent] = useState(false);
   const [relatedInstalled, setRelatedInstalled] = useState(false);
   const [installing, setInstalling] = useState(false);
+  const [showInstructions, setShowInstructions] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
 
   useEffect(() => {
@@ -144,14 +260,15 @@ function PwaInstallCard({ app }: { app: PwaAppConfig }) {
 
     let cancelled = false;
     void verifyAppManifestEligibility(app).then((ok) => {
-      if (!cancelled) setManifestEligible(ok);
+      if (!cancelled) {
+        setManifestEligible(ok);
+        setEligibilityChecked(true);
+      }
     });
 
     const onBeforeInstall = (e: Event) => {
-      const currentHref = document
-        .querySelector<HTMLLinkElement>('link[rel="manifest"]')
-        ?.getAttribute("href");
-      if (currentHref !== app.manifestHref) return;
+      const activePath = getActiveManifestPath();
+      if (activePath !== app.manifestHref) return;
       e.preventDefault();
       const bip = e as BeforeInstallPromptEvent;
       if (app.key === "bot") {
@@ -172,14 +289,13 @@ function PwaInstallCard({ app }: { app: PwaAppConfig }) {
     };
 
     const onInstalled = () => {
-      const currentHref = document
-        .querySelector<HTMLLinkElement>('link[rel="manifest"]')
-        ?.getAttribute("href");
-      if (currentHref === app.manifestHref) {
+      const activePath = getActiveManifestPath();
+      if (activePath === app.manifestHref) {
         setAppInstalledEvent(true);
         clearGlobalPrompt();
         setDeferredPrompt(null);
         setStatusNote(null);
+        setShowInstructions(false);
       }
     };
 
@@ -227,8 +343,11 @@ function PwaInstallCard({ app }: { app: PwaAppConfig }) {
       : !window.location.pathname.startsWith("/mobile"));
 
   const isInstalled = inAppStandalone || appInstalledEvent || relatedInstalled;
+  const activeManifestMatches =
+    typeof window !== "undefined" && getActiveManifestPath() === app.manifestHref;
+  const isBotActiveMismatch = app.key === "bot" && !activeManifestMatches;
   const canInstallDirectly =
-    !isInstalled && manifestEligible && (hasWebInstallApi || Boolean(deferredPrompt));
+    !isInstalled && manifestEligible && (hasWebInstallApi || (Boolean(deferredPrompt) && activeManifestMatches));
 
   const handleInstallClick = async () => {
     setStatusNote(null);
@@ -271,14 +390,12 @@ function PwaInstallCard({ app }: { app: PwaAppConfig }) {
       }
 
       // Only use beforeinstallprompt if the active page manifest matches this exact app.
-      const activeHref = document
-        .querySelector<HTMLLinkElement>('link[rel="manifest"]')
-        ?.getAttribute("href");
+      const activePath = getActiveManifestPath();
       const promptEvent =
         deferredPrompt ??
         (app.key === "bot" ? window.__thunderBotInstallPrompt : window.__thunderInstallPrompt);
 
-      if (promptEvent && activeHref === app.manifestHref) {
+      if (promptEvent && activePath === app.manifestHref) {
         await promptEvent.prompt();
         const choice = await promptEvent.userChoice;
         if (choice.outcome === "accepted") {
@@ -296,18 +413,27 @@ function PwaInstallCard({ app }: { app: PwaAppConfig }) {
       }
 
       setStatusNote("Direct installation is unavailable in this browser.");
+      setShowInstructions(true);
     } finally {
       setInstalling(false);
     }
   };
 
-  const unavailableMessage = isIos
-    ? app.key === "bot"
-      ? "Open /mobile/bot in Safari and tap Share → Add to Home Screen."
-      : "Use Share → Add to Home Screen in Safari to install."
-    : app.key === "bot"
-      ? "Open /mobile/bot in this browser to install Thunder Bot."
-      : "Direct installation is unavailable in this browser.";
+  const guidance = getFallbackGuidance(app, browser, isBotActiveMismatch);
+
+  const unavailableMessage = !isSecureContext
+    ? "Installation requires HTTPS or localhost."
+    : eligibilityChecked && !manifestEligible
+      ? `Service worker or manifest check failed for ${app.title}.`
+      : browser === "ios-safari"
+        ? app.key === "bot"
+          ? "Open /mobile/bot in Safari and tap Share → Add to Home Screen."
+          : "Use Share → Add to Home Screen in Safari to install."
+        : isBotActiveMismatch
+          ? "Thunder Bot uses its own manifest at /mobile/bot. Open it there to install."
+          : browser === "firefox"
+            ? "Desktop Firefox does not provide a native PWA install prompt."
+            : "Native install prompt is unavailable right now. Use your browser menu or follow the guide.";
 
   return (
     <section className="rounded-[16px] border border-[#E5E7EB] bg-[#FFFFFF] p-6 shadow-none">
@@ -332,39 +458,80 @@ function PwaInstallCard({ app }: { app: PwaAppConfig }) {
             {!isInstalled && !canInstallDirectly && (
               <p className="mt-1 text-xs text-[#78716C]">{unavailableMessage}</p>
             )}
-            {statusNote && canInstallDirectly && (
+            {statusNote && (
               <p className="mt-1 text-xs text-[#78716C]">{statusNote}</p>
             )}
           </div>
         </div>
 
-        {canInstallDirectly && (
+        {!isInstalled && (
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={installing}
-              onClick={handleInstallClick}
-              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[#FB923C] px-4 text-sm font-medium text-white transition hover:bg-[#F97316] active:scale-[0.99] disabled:opacity-60"
-            >
-              <svg
-                className="h-4 w-4 shrink-0"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
+            {canInstallDirectly ? (
+              <button
+                type="button"
+                disabled={installing}
+                onClick={handleInstallClick}
+                className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[#FB923C] px-4 text-sm font-medium text-white transition hover:bg-[#F97316] active:scale-[0.99] disabled:opacity-60"
               >
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="7 10 12 15 17 10" />
-                <line x1="12" y1="15" x2="12" y2="3" />
-              </svg>
-              <span>{installing ? "Installing..." : app.buttonLabel}</span>
-            </button>
+                <svg
+                  className="h-4 w-4 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                <span>{installing ? "Installing..." : app.buttonLabel}</span>
+              </button>
+            ) : (
+              <>
+                {app.key === "bot" && (
+                  <a
+                    href={app.startPath}
+                    className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[#FB923C] px-4 text-sm font-medium text-white transition hover:bg-[#F97316] active:scale-[0.99]"
+                  >
+                    <span>Open {app.title}</span>
+                  </a>
+                )}
+                <button
+                  type="button"
+                  aria-expanded={showInstructions}
+                  onClick={() => setShowInstructions((prev) => !prev)}
+                  className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[12px] border border-[#E5E7EB] bg-white px-4 text-sm font-medium text-[#1C1917] transition hover:bg-[#F9FAFB] active:scale-[0.99]"
+                >
+                  <span>{showInstructions ? "Hide guide" : "How to install"}</span>
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>
+
+      {!isInstalled && !canInstallDirectly && showInstructions && (
+        <div className="mt-4 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-4 text-xs text-[#475569]">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="font-semibold text-[#1C1917]">{guidance.heading}</span>
+            <button
+              type="button"
+              onClick={() => setShowInstructions(false)}
+              className="cursor-pointer text-[11px] font-medium text-[#64748B] hover:text-[#1C1917]"
+            >
+              Dismiss
+            </button>
+          </div>
+          <ol className="list-decimal space-y-1.5 pl-4">
+            {guidance.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        </div>
+      )}
     </section>
   );
 }

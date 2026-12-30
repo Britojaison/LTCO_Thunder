@@ -4,8 +4,15 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { PendingButton } from "@/components/ui/pending-button";
-import { btnDanger, Card } from "@/components/ui";
 import { dateTimeIN } from "@/lib/format";
+import {
+  IconAlertTriangle,
+  IconCheck,
+  IconCsv,
+  IconExcel,
+  IconSearch,
+  IconXCircle,
+} from "./components/import-icons";
 import type { ImportJobItem, ImportRowResultItem } from "./types";
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -25,33 +32,33 @@ function emailInitials(email: string | null | undefined): string {
   return local.slice(0, 2).toUpperCase();
 }
 
-function statusPillConfig(status: string): { label: string; badgeCls: string; dotCls: string } {
+function statusPillConfig(status: string) {
   const label = status.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
   if (status === "completed") {
     return {
       label,
-      badgeCls: "border-emerald-500/30 bg-emerald-500/10 text-[#15803D]",
-      dotCls: "bg-emerald-400",
+      badgeCls: "border-[#22C55E]/30 bg-[#22C55E]/15 text-[#22C55E]",
+      Icon: IconCheck,
     };
   }
   if (status === "processing" || status === "partially_completed") {
     return {
       label,
-      badgeCls: "border-amber-500/30 bg-amber-500/10 text-[#B45309]",
-      dotCls: "bg-amber-400",
+      badgeCls: "border-[#F59E0B]/30 bg-[#F59E0B]/15 text-[#F59E0B]",
+      Icon: IconAlertTriangle,
     };
   }
   if (status === "failed") {
     return {
       label,
-      badgeCls: "border-rose-500/30 bg-rose-500/10 text-[#DC2626]",
-      dotCls: "bg-rose-400",
+      badgeCls: "border-[#EF4444]/30 bg-[#EF4444]/15 text-[#EF4444]",
+      Icon: IconXCircle,
     };
   }
   return {
     label,
-    badgeCls: "border-[#E4E4E7] bg-[#F4F4F5] text-[#3F3F46]",
-    dotCls: "bg-zinc-400",
+    badgeCls: "border-[#27272A] bg-[#1C1C21] text-[#A1A1AA]",
+    Icon: IconAlertTriangle,
   };
 }
 
@@ -60,13 +67,11 @@ export function ImportHistory({
   currentUserId,
   userRole,
   onRefresh,
-  onRetrySkippedRows,
 }: {
   jobs: ImportJobItem[];
   currentUserId: string;
   userRole: string;
   onRefresh: () => Promise<void>;
-  onRetrySkippedRows?: (job: ImportJobItem, rows: ImportRowResultItem[]) => void;
 }) {
   const [selectedJob, setSelectedJob] = useState<{ job: ImportJobItem; rows: ImportRowResultItem[] } | null>(null);
   const [loadingJobId, setLoadingJobId] = useState<string | null>(null);
@@ -77,6 +82,7 @@ export function ImportHistory({
   const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
   const [openMenuJobId, setOpenMenuJobId] = useState<string | null>(null);
+  const [confirmRollbackJob, setConfirmRollbackJob] = useState<ImportJobItem | null>(null);
   const [feedback, setFeedback] = useState<{ ok?: string; error?: string }>({});
 
   const filteredJobs = useMemo(() => {
@@ -111,18 +117,21 @@ export function ImportHistory({
   }, [openMenuJobId]);
 
   useEffect(() => {
-    if (!selectedJob) return;
+    if (!selectedJob && !confirmRollbackJob) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSelectedJob(null);
+      if (e.key === "Escape") {
+        setSelectedJob(null);
+        setConfirmRollbackJob(null);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [selectedJob]);
+  }, [selectedJob, confirmRollbackJob]);
 
   const canRollback = (job: ImportJobItem) => {
     if (job.rolled_back_at || job.status === "rolled_back" || job.status === "cancelled" || job.status === "failed") {
@@ -147,10 +156,8 @@ export function ImportHistory({
     }
   }
 
-  async function handleRollback(jobId: string) {
-    if (!window.confirm("Roll back this import? Unmodified newly created influencers will be removed and unmodified fields will be restored. Subsequent edits made by your team will be preserved.")) {
-      return;
-    }
+  async function executeRollback(jobId: string) {
+    setConfirmRollbackJob(null);
     setBusyJobId(jobId);
     setFeedback({});
     try {
@@ -171,29 +178,18 @@ export function ImportHistory({
   }
 
   return (
-    <Card className="border-[#E4E4E7] bg-[#FFFFFF]">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <section className="rounded-xl border border-[#27272A] bg-[#141418]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#27272A] px-5 py-4">
         <div className="flex items-center gap-2.5">
-          <h2 className="text-base font-semibold text-[#18181B]">Import History</h2>
-          <span className="rounded-full border border-[#E4E4E7] bg-[#F8F9FB] px-2.5 py-0.5 text-xs font-medium text-[#3F3F46] tabular-nums">
-            {filteredJobs.length} {filteredJobs.length === 1 ? "file" : "files"}
+          <h2 className="text-base font-semibold text-[#F4F4F5]">Import History</h2>
+          <span className="rounded-md bg-[#1C1C21] px-2 py-0.5 text-xs font-medium text-[#A1A1AA] tabular-nums">
+            {filteredJobs.length} {filteredJobs.length === 1 ? "import" : "imports"}
           </span>
         </div>
+
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
-            <svg
-              aria-hidden="true"
-              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#71717A]"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <circle cx="11" cy="11" r="8" />
-              <path d="m21 21-4.3-4.3" />
-            </svg>
+            <IconSearch className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A1A1AA]" />
             <input
               type="search"
               value={searchQuery}
@@ -202,7 +198,7 @@ export function ImportHistory({
                 setPage(1);
               }}
               placeholder="Search file, campaign, user…"
-              className="h-9 w-52 rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] pl-8 pr-3 text-xs text-[#18181B] placeholder:text-[#71717A] focus:border-[#FA7929] focus:outline-none sm:w-60"
+              className="h-9 w-52 rounded-lg border border-[#27272A] bg-[#0C0C0F] pl-8 pr-3 text-xs text-[#F4F4F5] placeholder:text-zinc-500 focus:border-[#FF7A1A] focus:outline-none sm:w-60"
             />
           </div>
           <select
@@ -214,7 +210,7 @@ export function ImportHistory({
               setDateCutoff(next === "all" ? null : Date.now() - Number(next) * 24 * 60 * 60 * 1000);
               setPage(1);
             }}
-            className="h-9 rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3 text-xs font-medium text-[#18181B] focus:border-[#FA7929] focus:outline-none"
+            className="h-9 rounded-lg border border-[#27272A] bg-[#0C0C0F] px-3 text-xs font-medium text-[#F4F4F5] focus:border-[#FF7A1A] focus:outline-none"
           >
             <option value="all">All dates</option>
             <option value="7">Last 7 days</option>
@@ -225,7 +221,7 @@ export function ImportHistory({
             type="button"
             pending={refreshing}
             onClick={() => startRefresh(onRefresh)}
-            className="inline-flex h-9 items-center rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3 text-xs font-medium text-[#18181B] transition-colors hover:border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#18181B]"
+            className="inline-flex h-9 items-center rounded-lg border border-[#27272A] bg-[#1C1C21] px-3 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-zinc-600"
           >
             Refresh
           </PendingButton>
@@ -233,206 +229,171 @@ export function ImportHistory({
       </div>
 
       {feedback.ok && (
-        <p className="mb-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-[#15803D]">{feedback.ok}</p>
+        <div className="mx-5 mt-4 rounded-lg border border-[#22C55E]/30 bg-[#22C55E]/10 px-3.5 py-2.5 text-xs text-[#22C55E]">
+          {feedback.ok}
+        </div>
       )}
       {feedback.error && (
-        <p className="mb-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-[#DC2626]">{feedback.error}</p>
+        <div className="mx-5 mt-4 rounded-lg border border-[#EF4444]/30 bg-[#EF4444]/10 px-3.5 py-2.5 text-xs text-[#EF4444]">
+          {feedback.error}
+        </div>
       )}
 
       {filteredJobs.length === 0 ? (
-        <p className="py-8 text-center text-sm text-[#71717A]">
-          {jobs.length === 0 ? "No imports have been executed in this workspace yet." : "No imports match the selected date range."}
+        <p className="py-12 text-center text-sm text-[#A1A1AA]">
+          {jobs.length === 0
+            ? "No imports have been executed in this workspace yet."
+            : "No imports match your search or date filter."}
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full table-fixed text-xs xl:text-sm">
-            <colgroup>
-              <col className="w-[25%]" />
-              <col className="w-[11%]" />
-              <col className="w-[16%]" />
-              <col className="w-[4.6%]" />
-              <col className="w-[4.6%]" />
-              <col className="w-[4.6%]" />
-              <col className="w-[4.6%]" />
-              <col className="w-[4.6%]" />
-              <col className="w-[12%]" />
-              <col className="w-[13%] min-w-[176px]" />
-            </colgroup>
-            <thead className="border-b border-[#E4E4E7] text-left text-[11px] font-semibold uppercase tracking-wider text-[#71717A]">
+          <table className="w-full text-left text-xs sm:text-[13px]">
+            <thead className="border-b border-[#27272A] bg-[#0C0C0F]/50 text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
               <tr>
-                <th rowSpan={2} className="px-2.5 py-2.5 align-middle">File / Source</th>
-                <th rowSpan={2} className="px-2.5 py-2.5 align-middle">Campaign</th>
-                <th rowSpan={2} className="px-2.5 py-2.5 align-middle">Imported By</th>
-                <th colSpan={5} className="border-b border-[#E4E4E7] px-2 py-1.5 text-center align-middle text-[10px] tracking-widest text-[#71717A]">
-                  Metrics
-                </th>
-                <th rowSpan={2} className="min-w-[144px] px-2.5 py-2.5 pr-4 align-middle">Status</th>
-                <th rowSpan={2} className="w-[176px] min-w-[176px] px-2.5 py-2.5 text-right align-middle">Actions</th>
-              </tr>
-              <tr>
-                <th className="min-w-[58px] px-2 py-2 text-center align-middle whitespace-nowrap text-[11px] font-medium tracking-wider text-[#71717A]">Total</th>
-                <th className="min-w-[68px] px-2 py-2 text-center align-middle whitespace-nowrap text-[11px] font-medium tracking-wider text-[#71717A]">Created</th>
-                <th className="min-w-[68px] px-2 py-2 text-center align-middle whitespace-nowrap text-[11px] font-medium tracking-wider text-[#71717A]">Updated</th>
-                <th className="min-w-[68px] px-2 py-2 text-center align-middle whitespace-nowrap text-[11px] font-medium tracking-wider text-[#71717A]">Skipped</th>
-                <th className="min-w-[60px] px-2 py-2 text-center align-middle whitespace-nowrap text-[11px] font-medium tracking-wider text-[#71717A]">Failed</th>
+                <th className="px-4 py-3">File / Source</th>
+                <th className="px-3 py-3">Campaign</th>
+                <th className="px-3 py-3">Imported By</th>
+                <th className="px-3 py-3 text-center">Total</th>
+                <th className="px-3 py-3 text-center">Success</th>
+                <th className="px-3 py-3 text-center">Failed</th>
+                <th className="px-3 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E4E4E7]">
+            <tbody className="divide-y divide-[#27272A]">
               {paginatedJobs.map((job) => {
                 const fileName = job.file_name || "Untitled import";
                 const isExcel = job.source_type === "excel" || /\.xlsx?$/i.test(fileName);
-                const updatedTotal = job.updated_count + job.merged_count;
+                const successfulCount = job.created_count + job.updated_count + job.merged_count;
                 const statusCfg = statusPillConfig(job.status);
+                const StatusIcon = statusCfg.Icon;
 
-                const camp = job.campaign ?? (
-                  job.campaign_name
+                const camp =
+                  job.campaign ??
+                  (job.campaign_name
                     ? {
                         id: job.campaign_id ?? null,
                         name: job.campaign_name,
-                        status: (job.campaign_deleted || !job.campaign_id ? "deleted" : "active") as "active" | "deleted",
+                        status: (job.campaign_deleted || !job.campaign_id ? "deleted" : "active") as
+                          | "active"
+                          | "deleted",
                       }
-                    : { id: null, name: null, status: "none" as const }
-                );
+                    : { id: null, name: null, status: "none" as const });
 
                 return (
-                  <tr key={job.id} className="transition-colors hover:bg-[#F8F9FB]">
-                    <td className="px-2 py-3 align-middle xl:px-2.5">
-                      <div className="flex min-w-0 items-center gap-2">
+                  <tr key={job.id} className="transition-colors hover:bg-[#1C1C21]/40">
+                    <td className="px-4 py-3 align-middle">
+                      <div className="flex items-center gap-2.5">
                         <span
                           aria-hidden="true"
-                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
                             isExcel
-                              ? "border-emerald-500/25 bg-emerald-500/10 text-[#15803D]"
-                              : "border-cyan-500/25 bg-cyan-500/10 text-cyan-400"
+                              ? "border-[#22C55E]/25 bg-[#22C55E]/10 text-[#22C55E]"
+                              : "border-[#38BDF8]/25 bg-[#38BDF8]/10 text-[#38BDF8]"
                           }`}
                         >
-                          <svg
-                            className="h-3.5 w-3.5"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          >
-                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                            <polyline points="14 2 14 8 20 8" />
-                            <path d="M8 13h8" />
-                            <path d="M8 17h8" />
-                          </svg>
+                          {isExcel ? <IconExcel className="h-4 w-4" /> : <IconCsv className="h-4 w-4" />}
                         </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-xs font-medium text-[#18181B] xl:text-sm" title={fileName}>
+                        <div className="min-w-0">
+                          <div className="max-w-[220px] truncate font-medium text-[#F4F4F5]" title={fileName}>
                             {fileName}
                           </div>
-                          <div className="truncate text-[11px] text-[#71717A]">
+                          <div className="text-[11px] text-[#A1A1AA]">
                             {SOURCE_LABEL[job.source_type] ?? job.source_type}
                             {job.sheet_name && job.sheet_name !== "CSV" ? ` · ${job.sheet_name}` : ""}
                           </div>
                         </div>
                       </div>
                     </td>
-                    <td className="px-2 py-3 align-middle xl:px-2.5">
+
+                    <td className="px-3 py-3 align-middle">
                       {camp.status === "active" && camp.name ? (
                         camp.id ? (
                           <Link
                             href={`/campaigns/${camp.id}`}
                             title={camp.name}
-                            className="inline-block max-w-[130px] truncate whitespace-nowrap rounded-md border border-[#E4E4E7] bg-[#F4F4F5] px-2 py-0.5 text-xs font-medium text-[#18181B] transition-colors hover:border-zinc-600 hover:text-[#18181B]"
+                            className="inline-block max-w-[150px] truncate rounded-md border border-[#27272A] bg-[#1C1C21] px-2 py-0.5 text-xs font-medium text-[#F4F4F5] hover:border-zinc-600"
                           >
                             {camp.name}
                           </Link>
                         ) : (
-                          <span
-                            title={camp.name}
-                            className="inline-block max-w-[130px] truncate whitespace-nowrap rounded-md border border-[#E4E4E7] bg-[#F4F4F5] px-2 py-0.5 text-xs font-medium text-[#18181B]"
-                          >
+                          <span className="inline-block max-w-[150px] truncate rounded-md border border-[#27272A] bg-[#1C1C21] px-2 py-0.5 text-xs text-[#F4F4F5]">
                             {camp.name}
                           </span>
                         )
-                      ) : camp.status === "deleted" && camp.name && camp.name !== "Campaign Deleted" ? (
-                        <span
-                          title={camp.name}
-                          className="inline-block max-w-[130px] truncate whitespace-nowrap rounded-md border border-[#E4E4E7] bg-[#F8F9FB] px-2 py-0.5 text-xs text-[#71717A]"
-                        >
-                          {camp.name}
-                        </span>
+                      ) : camp.status === "deleted" && camp.name ? (
+                        <span className="text-xs text-[#A1A1AA]">{camp.name}</span>
                       ) : (
-                        <span className="text-xs text-[#71717A]">—</span>
+                        <span className="text-xs text-zinc-500">Directory only</span>
                       )}
                     </td>
-                    <td className="px-2 py-3 align-middle xl:px-2.5">
-                      <div className="flex min-w-0 items-center gap-2">
+
+                    <td className="px-3 py-3 align-middle">
+                      <div className="flex items-center gap-2">
                         <span
                           aria-hidden="true"
-                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#E4E4E7] bg-[#F4F4F5] text-[10px] font-semibold text-[#18181B]"
+                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#27272A] bg-[#1C1C21] text-[10px] font-semibold text-[#F4F4F5]"
                         >
                           {emailInitials(job.created_by_email)}
                         </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-xs text-[#18181B]" title={job.created_by_email || "Workspace member"}>
+                        <div className="min-w-0">
+                          <div className="max-w-[160px] truncate text-xs text-[#F4F4F5]">
                             {job.created_by_email || "Workspace member"}
                           </div>
-                          <div className="truncate text-[11px] text-[#71717A] whitespace-nowrap">
+                          <div className="whitespace-nowrap text-[11px] text-[#A1A1AA]">
                             {dateTimeIN(job.created_at)}
                           </div>
                         </div>
                       </div>
                     </td>
-                    <td className="px-2 py-3 text-center align-middle text-xs font-semibold tabular-nums text-[#18181B]">
+
+                    <td className="px-3 py-3 text-center align-middle font-medium tabular-nums text-[#F4F4F5]">
                       {job.total_rows}
                     </td>
-                    <td className="px-2 py-3 text-center align-middle tabular-nums">
-                      <span className="inline-flex min-w-[1.75rem] justify-center rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium text-[#15803D]">
-                        {job.created_count}
+
+                    <td className="px-3 py-3 text-center align-middle tabular-nums">
+                      <span className="rounded-md bg-[#22C55E]/15 px-2 py-0.5 text-xs font-medium text-[#22C55E]">
+                        {successfulCount}
                       </span>
                     </td>
-                    <td className="px-2 py-3 text-center align-middle tabular-nums">
-                      <span className="inline-flex min-w-[1.75rem] justify-center rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-medium text-[#B45309]">
-                        {updatedTotal}
-                      </span>
-                    </td>
-                    <td className="px-2 py-3 text-center align-middle tabular-nums">
-                      <span className="inline-flex min-w-[1.75rem] justify-center rounded-full bg-[#F4F4F5] px-1.5 py-0.5 text-[11px] font-medium text-[#71717A]">
-                        {job.skipped_count}
-                      </span>
-                    </td>
-                    <td className="px-2 py-3 text-center align-middle tabular-nums">
+
+                    <td className="px-3 py-3 text-center align-middle tabular-nums">
                       {job.failed_count > 0 ? (
-                        <span className="inline-flex min-w-[1.75rem] justify-center rounded-full bg-rose-500/10 px-1.5 py-0.5 text-[11px] font-medium text-[#DC2626]">
+                        <span className="rounded-md bg-[#EF4444]/15 px-2 py-0.5 text-xs font-medium text-[#EF4444]">
                           {job.failed_count}
                         </span>
                       ) : (
-                        <span className="text-[11px] text-[#71717A]">0</span>
+                        <span className="text-xs text-zinc-500">0</span>
                       )}
                     </td>
-                    <td className="min-w-[144px] px-2.5 py-3 pr-4 align-middle">
+
+                    <td className="px-3 py-3 align-middle whitespace-nowrap">
                       <span
-                        title={statusCfg.label}
-                        className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium ${statusCfg.badgeCls}`}
+                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium ${statusCfg.badgeCls}`}
                       >
-                        <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusCfg.dotCls}`} />
+                        <StatusIcon className="h-3 w-3 shrink-0" />
                         <span>{statusCfg.label}</span>
                       </span>
                     </td>
-                    <td className="w-[176px] min-w-[176px] px-2.5 py-3 text-right align-middle whitespace-nowrap">
-                      <div className="flex shrink-0 items-center justify-end gap-1.5 whitespace-nowrap">
+
+                    <td className="px-4 py-3 text-right align-middle whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
                         <PendingButton
                           type="button"
                           pending={loadingJobId === job.id}
                           disabled={loadingJobId !== null}
                           onClick={() => viewDetails(job.id)}
-                          className="shrink-0 rounded-md border border-[#E4E4E7] bg-[#F8F9FB] px-2.5 py-1 text-xs font-medium text-[#18181B] transition-colors hover:border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#18181B]"
+                          className="rounded-md border border-[#27272A] bg-[#1C1C21] px-2.5 py-1 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-zinc-600"
                         >
                           Details
                         </PendingButton>
                         <a
                           href={`/api/imports/jobs/${job.id}?download=all`}
-                          className="shrink-0 rounded-md border border-[#E4E4E7] bg-[#F8F9FB] px-2.5 py-1 text-xs font-medium text-[#18181B] transition-colors hover:border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#18181B]"
+                          className="rounded-md border border-[#27272A] bg-[#1C1C21] px-2.5 py-1 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-zinc-600"
                         >
                           Report
                         </a>
-                        <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
+                        <div className="relative" onClick={(e) => e.stopPropagation()}>
                           <button
                             type="button"
                             aria-label="More actions"
@@ -440,23 +401,23 @@ export function ImportHistory({
                             onClick={() => setOpenMenuJobId((cur) => (cur === job.id ? null : job.id))}
                             className={`inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors ${
                               canRollback(job)
-                                ? "border-[#E4E4E7] bg-[#F8F9FB] text-[#3F3F46] hover:border-[#E4E4E7] hover:text-[#18181B]"
-                                : "cursor-not-allowed border-[#E4E4E7] bg-[#F8F9FB] text-zinc-600"
+                                ? "border-[#27272A] bg-[#1C1C21] text-[#F4F4F5] hover:border-zinc-600"
+                                : "cursor-not-allowed border-[#27272A]/60 bg-[#0C0C0F] text-zinc-600"
                             }`}
                             title={canRollback(job) ? "More actions" : "Rollback unavailable"}
                           >
                             ⋯
                           </button>
                           {openMenuJobId === job.id && canRollback(job) && (
-                            <div className="absolute right-0 top-full z-30 mt-1 w-40 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] p-1 shadow-xl">
+                            <div className="absolute right-0 top-full z-30 mt-1 w-40 rounded-lg border border-[#27272A] bg-[#141418] p-1 shadow-2xl">
                               <PendingButton
                                 type="button"
                                 pending={busyJobId === job.id}
                                 onClick={() => {
                                   setOpenMenuJobId(null);
-                                  void handleRollback(job.id);
+                                  setConfirmRollbackJob(job);
                                 }}
-                                className="flex w-full items-center rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-[#DC2626] transition-colors hover:bg-rose-500/15"
+                                className="flex w-full items-center rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-[#EF4444] transition-colors hover:bg-[#EF4444]/15"
                               >
                                 Rollback Import
                               </PendingButton>
@@ -474,27 +435,28 @@ export function ImportHistory({
       )}
 
       {filteredJobs.length > HISTORY_PAGE_SIZE && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#E4E4E7] pt-3 text-xs text-[#71717A]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#27272A] px-5 py-3 text-xs text-[#A1A1AA]">
           <span className="tabular-nums">
-            Showing {(safePage - 1) * HISTORY_PAGE_SIZE + 1}–{Math.min(safePage * HISTORY_PAGE_SIZE, filteredJobs.length)} of {filteredJobs.length}
+            Showing {(safePage - 1) * HISTORY_PAGE_SIZE + 1}–
+            {Math.min(safePage * HISTORY_PAGE_SIZE, filteredJobs.length)} of {filteredJobs.length}
           </span>
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               disabled={safePage <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-2.5 py-1 text-xs font-medium text-[#3F3F46] transition-colors hover:border-[#E4E4E7] disabled:opacity-40"
+              className="rounded-lg border border-[#27272A] bg-[#1C1C21] px-2.5 py-1 text-xs font-medium text-[#F4F4F5] disabled:opacity-40"
             >
               Prev
             </button>
-            <span className="px-2 tabular-nums text-[#3F3F46]">
+            <span className="px-2 tabular-nums">
               Page {safePage} of {totalPages}
             </span>
             <button
               type="button"
               disabled={safePage >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-2.5 py-1 text-xs font-medium text-[#3F3F46] transition-colors hover:border-[#E4E4E7] disabled:opacity-40"
+              className="rounded-lg border border-[#27272A] bg-[#1C1C21] px-2.5 py-1 text-xs font-medium text-[#F4F4F5] disabled:opacity-40"
             >
               Next
             </button>
@@ -502,139 +464,185 @@ export function ImportHistory({
         </div>
       )}
 
-      {selectedJob && typeof document !== "undefined" && createPortal(
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4 backdrop-blur-md transition-opacity duration-200 sm:p-6"
-          onClick={() => setSelectedJob(null)}
-        >
+      {/* Details Modal */}
+      {selectedJob &&
+        typeof document !== "undefined" &&
+        createPortal(
           <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="import-details-title"
-            onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[86vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] shadow-2xl"
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm sm:p-6"
+            onClick={() => setSelectedJob(null)}
           >
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#E4E4E7] px-5 py-4">
-              <div>
-                <h3 id="import-details-title" className="text-base font-semibold text-[#18181B]">
-                  Import Details · <span className="font-mono text-sm text-[#71717A]">{selectedJob.job.id.slice(0, 8)}</span>
-                </h3>
-                <p className="mt-0.5 text-xs text-[#71717A]">
-                  {selectedJob.job.file_name || "Import"} · {dateTimeIN(selectedJob.job.created_at)}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {(() => {
-                  const retryable = selectedJob.rows.filter(
-                    (r) =>
-                      r.action === "failed" ||
-                      r.action === "excluded" ||
-                      r.status === "invalid" ||
-                      r.status === "excluded",
-                  );
-                  if (!onRetrySkippedRows || retryable.length === 0) return null;
-                  return (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="import-details-title"
+              onClick={(e) => e.stopPropagation()}
+              className="flex max-h-[86vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-[#27272A] bg-[#141418] shadow-2xl"
+            >
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#27272A] px-5 py-4">
+                <div>
+                  <h3 id="import-details-title" className="text-base font-semibold text-[#F4F4F5]">
+                    Import Details ·{" "}
+                    <span className="font-mono text-sm text-[#A1A1AA]">
+                      {selectedJob.job.id.slice(0, 8)}
+                    </span>
+                  </h3>
+                  <p className="mt-0.5 text-xs text-[#A1A1AA]">
+                    {selectedJob.job.file_name || "Import"} · {dateTimeIN(selectedJob.job.created_at)}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={`/api/imports/jobs/${selectedJob.job.id}?download=all`}
+                    className="rounded-lg border border-[#27272A] bg-[#1C1C21] px-3 py-1.5 text-xs font-medium text-[#F4F4F5] hover:border-zinc-600"
+                  >
+                    Download CSV Report
+                  </a>
+                  {canRollback(selectedJob.job) && (
                     <button
                       type="button"
                       onClick={() => {
-                        onRetrySkippedRows(selectedJob.job, retryable);
+                        const target = selectedJob.job;
                         setSelectedJob(null);
+                        setConfirmRollbackJob(target);
                       }}
-                      className="select-none rounded-lg bg-[#FB923C] px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#F97316]"
+                      className="rounded-lg border border-[#EF4444]/35 bg-[#EF4444]/10 px-3 py-1.5 text-xs font-medium text-[#EF4444] hover:bg-[#EF4444]/20"
                     >
-                      Review &amp; Retry Skipped ({retryable.length})
+                      Rollback Import
                     </button>
-                  );
-                })()}
-                <a
-                  href={`/api/imports/jobs/${selectedJob.job.id}?download=all`}
-                  className="select-none rounded-lg border border-[#E4E4E7] bg-[#F8F9FB] px-3.5 py-2 text-sm font-medium text-[#18181B] transition-colors hover:bg-[#F4F4F5]"
-                >
-                  Download CSV Report
-                </a>
-                {canRollback(selectedJob.job) && (
-                  <PendingButton
+                  )}
+                  <button
                     type="button"
-                    pending={busyJobId === selectedJob.job.id}
-                    onClick={async () => {
-                      await handleRollback(selectedJob.job.id);
-                      setSelectedJob(null);
-                    }}
-                    className={`${btnDanger} select-none`}
+                    onClick={() => setSelectedJob(null)}
+                    className="rounded-lg border border-[#27272A] bg-[#1C1C21] px-3 py-1.5 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5]"
                   >
-                    Rollback Import
-                  </PendingButton>
+                    Close
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-x-auto overflow-y-auto px-5 pb-5 [color-scheme:dark]">
+                <table className="w-full text-sm">
+                  <thead className="sticky top-0 z-10 border-b border-[#27272A] bg-[#141418] text-left text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                    <tr>
+                      <th className="px-3 py-3">Row</th>
+                      <th className="px-3 py-3">Influencer</th>
+                      <th className="px-3 py-3">Action</th>
+                      <th className="px-3 py-3">Details</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#27272A]">
+                    {selectedJob.rows.slice(0, 250).map((r) => {
+                      const action = (r.action || "").toLowerCase();
+                      const actionBadgeCls =
+                        action === "created" || action === "imported" || action === "updated" || action === "merged"
+                          ? "border-[#22C55E]/30 bg-[#22C55E]/15 text-[#22C55E]"
+                          : action === "linked"
+                            ? "border-[#38BDF8]/30 bg-[#38BDF8]/15 text-[#38BDF8]"
+                            : action === "failed" || action === "error"
+                              ? "border-[#EF4444]/30 bg-[#EF4444]/15 text-[#EF4444]"
+                              : "border-[#27272A] bg-[#1C1C21] text-[#A1A1AA]";
+
+                      return (
+                        <tr key={r.id} className="hover:bg-[#1C1C21]/40">
+                          <td className="px-3 py-3 align-top tabular-nums text-xs text-[#A1A1AA]">
+                            #{r.row_number}
+                          </td>
+                          <td className="px-3 py-3 align-top">
+                            {r.influencer_id ? (
+                              <Link
+                                href={`/influencers/${r.influencer_id}`}
+                                className="font-medium text-[#F4F4F5] hover:underline"
+                              >
+                                {r.influencer_name || "Unnamed"}
+                              </Link>
+                            ) : (
+                              <span className="font-medium text-[#F4F4F5]">
+                                {r.influencer_name || "–"}
+                              </span>
+                            )}
+                            {r.handle && (
+                              <div className="mt-0.5 text-xs text-[#A1A1AA]">@{r.handle}</div>
+                            )}
+                          </td>
+                          <td className="px-3 py-3 align-top">
+                            <span
+                              className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium ${actionBadgeCls}`}
+                            >
+                              {r.action}
+                            </span>
+                          </td>
+                          <td className="px-3 py-3 align-top text-xs text-[#A1A1AA]">
+                            {r.reason || r.status}
+                            {r.warnings?.length > 0 && (
+                              <div className="mt-1 text-[#F59E0B]">
+                                Warnings: {r.warnings.join("; ")}
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                {selectedJob.rows.length > 250 && (
+                  <p className="mt-3 text-xs text-[#A1A1AA]">
+                    Showing first 250 of {selectedJob.rows.length} rows. Download the CSV report for the complete log.
+                  </p>
                 )}
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {/* Accessible Rollback Confirmation Dialog */}
+      {confirmRollbackJob &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+            onClick={() => setConfirmRollbackJob(null)}
+          >
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="rollback-confirm-title"
+              aria-describedby="rollback-confirm-desc"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-xl border border-[#27272A] bg-[#141418] p-5 shadow-2xl"
+            >
+              <h3 id="rollback-confirm-title" className="text-base font-semibold text-[#F4F4F5]">
+                Roll back this import?
+              </h3>
+              <p id="rollback-confirm-desc" className="mt-2 text-xs leading-relaxed text-[#A1A1AA]">
+                Unmodified newly created influencers from{" "}
+                <strong className="text-[#F4F4F5]">
+                  {confirmRollbackJob.file_name || "this import"}
+                </strong>{" "}
+                will be removed and unmodified fields will be restored. Subsequent edits made by your
+                team will be preserved.
+              </p>
+              <div className="mt-5 flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setSelectedJob(null)}
-                  className="select-none rounded-lg border border-[#E4E4E7] bg-[#F4F4F5] px-3.5 py-2 text-sm font-medium text-[#3F3F46] transition-colors hover:bg-[#E4E4E7] hover:text-[#18181B]"
+                  onClick={() => setConfirmRollbackJob(null)}
+                  className="inline-flex h-9 items-center rounded-lg border border-[#27272A] bg-[#1C1C21] px-3.5 text-xs font-medium text-[#F4F4F5] hover:border-zinc-600"
                 >
-                  Close
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void executeRollback(confirmRollbackJob.id)}
+                  className="inline-flex h-9 items-center rounded-lg bg-[#EF4444] px-3.5 text-xs font-semibold text-white hover:brightness-110"
+                >
+                  Confirm Rollback
                 </button>
               </div>
             </div>
-            <div className="flex-1 overflow-x-auto overflow-y-auto overscroll-contain px-5 pb-5 [color-scheme:light] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-[#FFFFFF] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-zinc-700/80 hover:[&::-webkit-scrollbar-thumb]:bg-zinc-600">
-              <table className="w-full text-sm">
-                <thead className="sticky top-0 z-10 border-b border-[#E4E4E7] bg-[#F8F9FB] text-left text-xs font-medium uppercase tracking-wider text-[#71717A]">
-                  <tr>
-                    <th className="px-3 py-3">Row</th>
-                    <th className="px-3 py-3">Influencer</th>
-                    <th className="px-3 py-3">Action</th>
-                    <th className="px-3 py-3">Details</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {selectedJob.rows.slice(0, 250).map((r) => {
-                    const action = (r.action || "").toLowerCase();
-                    const actionBadgeCls =
-                      action === "created" || action === "imported" || action === "updated" || action === "merged"
-                        ? "border-emerald-500/30 bg-emerald-500/15 text-[#15803D]"
-                        : action === "linked"
-                          ? "border-sky-500/30 bg-sky-500/15 text-sky-700"
-                          : action === "failed" || action === "error"
-                            ? "border-rose-500/30 bg-rose-500/15 text-[#DC2626]"
-                            : "border-[#E4E4E7] bg-[#F4F4F5] text-[#3F3F46]";
-
-                    return (
-                      <tr key={r.id} className="border-b border-[#E4E4E7] transition-colors hover:bg-[#F8F9FB] last:border-0">
-                        <td className="px-3 py-3 align-top tabular-nums text-xs text-[#71717A]">#{r.row_number}</td>
-                        <td className="px-3 py-3 align-top">
-                          {r.influencer_id ? (
-                            <Link href={`/influencers/${r.influencer_id}`} className="font-medium text-[#18181B] hover:underline">
-                              {r.influencer_name || "Unnamed"}
-                            </Link>
-                          ) : (
-                            <span className="font-medium text-[#18181B]">{r.influencer_name || "–"}</span>
-                          )}
-                          {r.handle && <div className="mt-0.5 text-xs text-[#71717A]">@{r.handle}</div>}
-                        </td>
-                        <td className="px-3 py-3 align-top">
-                          <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${actionBadgeCls}`}>
-                            {r.action}
-                          </span>
-                        </td>
-                        <td className="px-3 py-3 align-top text-xs text-[#3F3F46]">
-                          {r.reason || r.status}
-                          {r.warnings?.length > 0 && (
-                            <div className="mt-1 text-[#B45309]">Warnings: {r.warnings.join("; ")}</div>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              {selectedJob.rows.length > 250 && (
-                <p className="mt-3 text-xs text-[#71717A]">
-                  Showing first 250 of {selectedJob.rows.length} rows. Download the CSV report for the complete log.
-                </p>
-              )}
-            </div>
-          </div>
-        </div>,
-        document.body,
-      )}
-    </Card>
+          </div>,
+          document.body,
+        )}
+    </section>
   );
 }

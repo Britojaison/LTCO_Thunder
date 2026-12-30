@@ -224,21 +224,25 @@ export function CampaignCardMenu({
   pinned: boolean;
   onPinChange?: (nextPinned: boolean) => void;
 }) {
-  const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [dupOpen, setDupOpen] = useState(false);
+  const [pinError, setPinError] = useState<string | null>(null);
   const [pinPending, startPinTransition] = useTransition();
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen && !pinError) return;
     const onPointerDown = (e: PointerEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setMenuOpen(false);
+        setPinError(null);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenuOpen(false);
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+        setPinError(null);
+      }
     };
     window.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("keydown", onKeyDown);
@@ -246,24 +250,26 @@ export function CampaignCardMenu({
       window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [menuOpen]);
+  }, [menuOpen, pinError]);
 
   const handleTogglePin = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     setMenuOpen(false);
-    const optimistic = !pinned;
+    setPinError(null);
+    const prevPinned = pinned;
+    const optimistic = !prevPinned;
     onPinChange?.(optimistic);
     startPinTransition(async () => {
       const res = await togglePinCampaignAction(campaignId);
       if (res.error) {
-        onPinChange?.(pinned);
+        onPinChange?.(prevPinned);
+        setPinError(res.error);
         return;
       }
       if (typeof res.pinned === "boolean") {
         onPinChange?.(res.pinned);
       }
-      router.refresh();
     });
   };
 
@@ -329,6 +335,16 @@ export function CampaignCardMenu({
             </svg>
             <span>Duplicate campaign</span>
           </button>
+        </div>
+      )}
+
+      {pinError && (
+        <div
+          role="alert"
+          onClick={(e) => e.stopPropagation()}
+          className="absolute right-0 top-8 z-30 w-56 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-700 shadow-sm"
+        >
+          {pinError}
         </div>
       )}
 

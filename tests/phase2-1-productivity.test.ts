@@ -82,6 +82,44 @@ describe("Phase 2.1 Quick Productivity Features", () => {
       expect(await togglePinCampaign(db as never, WS_ID, USER_ID, CAMP_ID)).toEqual({ pinned: false });
       expect(await listPinnedCampaignIds(db as never, WS_ID, USER_ID)).toEqual([]);
     });
+
+    it("orders multiple pinned campaigns by most recently pinned first and surfaces missing-table errors", async () => {
+      const dbMulti = {
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                order: async () => ({
+                  data: [{ campaign_id: NEW_CAMP_ID }, { campaign_id: CAMP_ID }],
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        }),
+      };
+      expect(await listPinnedCampaignIds(dbMulti as never, WS_ID, USER_ID)).toEqual([NEW_CAMP_ID, CAMP_ID]);
+
+      const dbMissingTable = {
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                eq: () => ({
+                  maybeSingle: async () => ({
+                    data: null,
+                    error: { code: "PGRST205", message: "Could not find the table 'thunder.user_pinned_campaigns_thunder'" },
+                  }),
+                }),
+              }),
+            }),
+          }),
+        }),
+      };
+      await expect(togglePinCampaign(dbMissingTable as never, WS_ID, USER_ID, CAMP_ID)).rejects.toMatchObject({
+        code: "db",
+      });
+    });
   });
 
   describe("2. Duplicate Campaign", () => {
