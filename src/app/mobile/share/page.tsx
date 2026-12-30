@@ -66,6 +66,6 @@ async function MobileShareHandler({
     await saveMobileBotSession(db, workspace.id, user.id, result.session);
   }
 
-  redirect("/bot");
+  redirect("/mobile/bot");
   return null;
 }

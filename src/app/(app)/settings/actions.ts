@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh, updateTag } from "next/cache";
-import { requireWorkspace } from "@/lib/auth";
+import { requireWorkspace, requireWorkspaceRole, WORKSPACE_ADMIN_ROLES } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { ServiceError } from "@/lib/services/errors";
 import { createInvite, revokeInvite, removeMember, updateMyName, updateBranding } from "@/lib/services/team";
@@ -10,8 +10,10 @@ export type State = { error?: string; ok?: string; link?: string; email?: string
 const message = (e: unknown) => (e instanceof ServiceError ? e.message : "Something went wrong. Please try again.");
 
 export async function inviteAction(_: State, form: FormData): Promise<State> {
-  const { db, workspace, user } = await requireWorkspace();
+  const ctx = await requireWorkspace();
+  const { db, workspace, user } = ctx;
   try {
+    await requireWorkspaceRole(ctx, WORKSPACE_ADMIN_ROLES);
     const token = await createInvite(db, workspace.id, user.id, form.get("email"));
     refresh();
     const email = String(form.get("email")).trim().toLowerCase();
@@ -22,15 +24,17 @@ export async function inviteAction(_: State, form: FormData): Promise<State> {
 }
 
 export async function revokeInviteAction(form: FormData) {
-  const { db, workspace } = await requireWorkspace();
-  await revokeInvite(db, workspace.id, String(form.get("id")));
+  const ctx = await requireWorkspace();
+  await requireWorkspaceRole(ctx, WORKSPACE_ADMIN_ROLES);
+  await revokeInvite(ctx.db, ctx.workspace.id, String(form.get("id")));
   refresh();
 }
 
 export async function removeMemberAction(userId: string): Promise<{ error?: string }> {
-  const { db, workspace, user } = await requireWorkspace();
+  const ctx = await requireWorkspace();
   try {
-    await removeMember(db, workspace.id, userId, user.id);
+    await requireWorkspaceRole(ctx, WORKSPACE_ADMIN_ROLES);
+    await removeMember(ctx.db, ctx.workspace.id, userId, ctx.user.id);
   } catch (e) {
     return { error: message(e) };
   }
@@ -50,10 +54,11 @@ export async function myNameAction(_: State, form: FormData): Promise<State> {
 }
 
 export async function brandingAction(_: State, form: FormData): Promise<State> {
-  const { db, workspace } = await requireWorkspace();
+  const ctx = await requireWorkspace();
   const logo = form.get("logo");
   try {
-    await updateBranding(db, workspace.id,
+    await requireWorkspaceRole(ctx, WORKSPACE_ADMIN_ROLES);
+    await updateBranding(ctx.db, ctx.workspace.id,
       { name: form.get("name"), color: form.get("color"), removeLogo: form.get("remove_logo") === "on" },
       logo instanceof File && logo.size > 0 ? logo : null);
   } catch (e) {

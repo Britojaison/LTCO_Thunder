@@ -208,6 +208,31 @@ export async function createCampaign(db: Db, workspaceId: string, userId: string
   return campaignId;
 }
 
+async function syncCampaignLifecycleTransition(
+  db: Db,
+  workspaceId: string,
+  id: string,
+  prevStatus: CampaignStatus | null,
+  nextStatus: CampaignStatus,
+) {
+  const wasActive = prevStatus === "planning" || prevStatus === "live";
+  const isNowClosed = nextStatus === "completed" || nextStatus === "archived";
+  const wasClosed = prevStatus === "completed" || prevStatus === "archived";
+  const isNowActive = nextStatus === "planning" || nextStatus === "live";
+
+  if (wasActive && isNowClosed) {
+    const { handleCampaignClosureSync } = await import("./reels-sync");
+    await handleCampaignClosureSync(db, workspaceId, id).catch((err) => {
+      console.error("[campaigns:closure-sync] Non-blocking final sync error:", err);
+    });
+  } else if (wasClosed && isNowActive) {
+    const { handleCampaignReopenSync } = await import("./reels-sync");
+    await handleCampaignReopenSync(db, workspaceId, id).catch((err) => {
+      console.error("[campaigns:reopen-sync] Non-blocking reopen sync error:", err);
+    });
+  }
+}
+
 export async function updateCampaign(db: Db, workspaceId: string, id: string, input: unknown) {
   const values = parse(input);
   const { data: before } = await db
@@ -228,23 +253,7 @@ export async function updateCampaign(db: Db, workspaceId: string, id: string, in
   fromDb(error, "Updating campaign");
 
   const prevStatus = (before?.status as CampaignStatus | undefined) ?? null;
-  const nextStatus = values.status;
-  const wasActive = prevStatus === "planning" || prevStatus === "live";
-  const isNowClosed = nextStatus === "completed" || nextStatus === "archived";
-  const wasClosed = prevStatus === "completed" || prevStatus === "archived";
-  const isNowActive = nextStatus === "planning" || nextStatus === "live";
-
-  if (wasActive && isNowClosed) {
-    const { handleCampaignClosureSync } = await import("./reels-sync");
-    await handleCampaignClosureSync(db, workspaceId, id).catch((err) => {
-      console.error("[campaigns:closure-sync] Non-blocking final sync error:", err);
-    });
-  } else if (wasClosed && isNowActive) {
-    const { handleCampaignReopenSync } = await import("./reels-sync");
-    await handleCampaignReopenSync(db, workspaceId, id).catch((err) => {
-      console.error("[campaigns:reopen-sync] Non-blocking reopen sync error:", err);
-    });
-  }
+  await syncCampaignLifecycleTransition(db, workspaceId, id, prevStatus, values.status);
 }
 
 export async function setCampaignPoc(db: Db, workspaceId: string, id: string, pocId: string) {
@@ -326,13 +335,79 @@ export async function campaignActivity(db: Db, workspaceId: string, id: string, 
 
 export async function setCampaignStatus(db: Db, workspaceId: string, id: string, status: string) {
   if (!(CAMPAIGN_STATUSES as readonly string[]).includes(status)) throw new ServiceError("Unknown status", "validation");
+  const { data: before } = await db
+    .from("campaigns_thunder")
+    .select("status")
+    .eq("workspace_id", workspaceId)
+    .eq("id", id)
+    .maybeSingle();
+
   const { error } = await db.from("campaigns_thunder").update({ status }).eq("workspace_id", workspaceId).eq("id", id);
   fromDb(error, "Updating status");
+
+  const prevStatus = (before?.status as CampaignStatus | undefined) ?? null;
+  await syncCampaignLifecycleTransition(db, workspaceId, id, prevStatus, status as CampaignStatus);
 }
 
 export async function deleteCampaign(db: Db, workspaceId: string, id: string) {
   const { error } = await db.from("campaigns_thunder").update({ deleted_at: new Date().toISOString() }).eq("workspace_id", workspaceId).eq("id", id);
   fromDb(error, "Deleting campaign");
+}
+
+export async function duplicateCampaign(
+  db: Db,
+  workspaceId: string,
+  userId: string,
+  sourceCampaignId: string,
+  input: {
+    name: string;
+    start_date?: string | null;
+    end_date?: string | null;
+    copyInfluencers?: boolean;
+  },
+): Promise<{ id: string }> {
+  if (!z.uuid().safeParse(sourceCampaignId).success) {
+    throw new ServiceError("Invalid campaign ID.", "validation");
+  }
+  const { data: source, error } = await db
+    .from("campaigns_thunder")
+    .select("brand_id, objective, brief, deliverables, target_profile, card_color, poc_id")
+    .eq("workspace_id", workspaceId)
+    .eq("id", sourceCampaignId)
+    .is("deleted_at", null)
+    .maybeSingle();
+  fromDb(error, "Loading campaign to duplicate");
+  if (!source) throw new ServiceError("Campaign not found.", "not_found");
+
+  const newCampaignId = await createCampaign(db, workspaceId, userId, {
+    name: input.name,
+    brand_id: source.brand_id,
+    objective: source.objective ?? undefined,
+    brief: source.brief ?? undefined,
+    deliverables: Array.isArray(source.deliverables) ? source.deliverables : [],
+    target_profile: source.target_profile ?? {},
+    card_color: source.card_color ?? undefined,
+    poc_id: source.poc_id ?? undefined,
+    start_date: input.start_date || undefined,
+    end_date: input.end_date || undefined,
+    status: "planning",
+  });
+
+  if (input.copyInfluencers) {
+    const { data: deals, error: dealsErr } = await db
+      .from("deals_thunder")
+      .select("influencer_id")
+      .eq("workspace_id", workspaceId)
+      .eq("campaign_id", sourceCampaignId)
+      .is("deleted_at", null);
+    fromDb(dealsErr, "Loading campaign influencers");
+    const influencerIds = [...new Set((deals ?? []).map((d) => d.influencer_id as string).filter(Boolean))];
+    if (influencerIds.length > 0) {
+      await addInfluencersToCampaign(db, workspaceId, userId, newCampaignId, influencerIds);
+    }
+  }
+
+  return { id: newCampaignId };
 }
 
 async function shortlistedStageId(db: Db, workspaceId: string): Promise<string | undefined> {

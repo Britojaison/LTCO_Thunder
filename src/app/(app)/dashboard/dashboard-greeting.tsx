@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type { GlobalSearchResultItem } from "@/app/api/dashboard/search/route";
 import { getTimeOfDayGreeting } from "@/lib/greeting";
+import type { RecentViewItem } from "@/lib/services/productivity";
 import type {
   DashboardScheduleItem,
   FinancialPerformancePeriod,
@@ -84,8 +85,28 @@ export function DashboardGreeting({
 
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<GlobalSearchResultItem[]>([]);
+  const [recentViews, setRecentViews] = useState<RecentViewItem[]>([]);
+  const [loadingRecent, setLoadingRecent] = useState(false);
   const [searching, setSearching] = useState(false);
   const [open, setOpen] = useState(false);
+
+  const fetchRecentViews = async () => {
+    setLoadingRecent(true);
+    try {
+      const res = await fetch("/api/recent-views");
+      const body = (await res.json().catch(() => ({}))) as { items?: RecentViewItem[] };
+      if (res.ok && Array.isArray(body.items)) {
+        setRecentViews(body.items);
+      }
+    } finally {
+      setLoadingRecent(false);
+    }
+  };
+
+  const handleClearRecent = async () => {
+    setRecentViews([]);
+    await fetch("/api/recent-views", { method: "DELETE" }).catch(() => undefined);
+  };
 
   const snapshot = useSyncExternalStore(
     emptySubscribe,
@@ -171,7 +192,8 @@ export function DashboardGreeting({
     return [...map.entries()];
   }, [results]);
 
-  const showDropdown = open && query.trim().length >= 2;
+  const showSearchDropdown = open && query.trim().length >= 2;
+  const showRecentDropdown = open && query.trim().length < 2;
 
   const prefersReducedMotion = useReducedMotion();
   const scheduleItems = upcomingSchedule.slice(0, 3);
@@ -218,10 +240,14 @@ export function DashboardGreeting({
               <path d="m21 21-4.3-4.3" />
             </svg>
             <input
+              id="global-search-input"
               ref={inputRef}
               type="search"
               value={query}
-              onFocus={() => setOpen(true)}
+              onFocus={() => {
+                setOpen(true);
+                if (query.trim().length < 2) void fetchRecentViews();
+              }}
               onChange={(e) => {
                 const nextVal = e.target.value;
                 setQuery(nextVal);
@@ -237,7 +263,49 @@ export function DashboardGreeting({
             />
           </div>
 
-          {showDropdown && (
+          {showRecentDropdown && (loadingRecent || recentViews.length > 0) && (
+            <div className="absolute inset-x-0 top-full z-50 mt-2 max-h-80 overflow-y-auto rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-2 shadow-none">
+              <div className="flex items-center justify-between px-2.5 py-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
+                  Recently viewed
+                </span>
+                {recentViews.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearRecent}
+                    className="text-[11px] font-medium text-[#FB923C] hover:underline"
+                  >
+                    Clear history
+                  </button>
+                )}
+              </div>
+              {loadingRecent && recentViews.length === 0 ? (
+                <p className="px-3 py-3 text-center text-xs text-[#78716C]">Loading recent records...</p>
+              ) : (
+                <ul className="space-y-0.5">
+                  {recentViews.map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpen(false);
+                          router.push(item.href);
+                        }}
+                        className="flex w-full items-center justify-between gap-3 rounded-xl px-2.5 py-2 text-left text-xs transition-colors hover:bg-[#FFF7ED]"
+                      >
+                        <span className="truncate font-medium text-[#1C1917]">{item.title}</span>
+                        {item.subtitle && (
+                          <span className="shrink-0 text-[11px] text-[#78716C]">{item.subtitle}</span>
+                        )}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          {showSearchDropdown && (
             <div className="absolute inset-x-0 top-full z-50 mt-2 max-h-80 overflow-y-auto rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-2 shadow-none">
               {searching && results.length === 0 ? (
                 <p className="px-3 py-4 text-center text-xs text-[#78716C]">Searching workspace...</p>

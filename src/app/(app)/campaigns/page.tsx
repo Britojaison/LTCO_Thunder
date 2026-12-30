@@ -6,6 +6,7 @@ import plusIcon from "../../../../public/plus icon.png";
 import importIcon from "../../../../public/import icon.png";
 import { requireWorkspace } from "@/lib/auth";
 import { listCampaigns, pipelineMix, campaignInfluencersMap, campaignReelCountMap, memberName } from "@/lib/services/campaigns";
+import { listPinnedCampaignIds } from "@/lib/services/productivity";
 import { listMembers } from "@/lib/services/team";
 import { getMemberRole } from "@/lib/services/imports";
 import { btnPrimary } from "@/components/ui";
@@ -105,10 +106,11 @@ async function List({
   const sectionOf = (c: (typeof records)[number]) => isCampaignAwaitingClosure(c.status, c.end_date, today) ? "pending_closure" : c.status;
   const campaigns = status === "live" || status === "pending_closure" ? records.filter((c) => sectionOf(c) === status) : records;
   const campaignIds = campaigns.map((c) => c.id);
-  const [mix, influencersByCampaign, reelCounts] = await Promise.all([
+  const [mix, influencersByCampaign, reelCounts, pinnedIds] = await Promise.all([
     pipelineMix(db, workspace.id, campaignIds).catch(() => new Map()),
     campaignInfluencersMap(db, workspace.id, campaignIds).catch(() => new Map()),
     campaignReelCountMap(db, workspace.id, campaignIds).catch(() => new Map()),
+    listPinnedCampaignIds(db, workspace.id, user.id).catch(() => [] as string[]),
   ]);
 
   const statusCounts = {
@@ -183,6 +185,7 @@ async function List({
           campaigns={campaigns}
           mixEntries={[...mix.entries()]}
           influencerEntries={[...influencersByCampaign.entries()]}
+          pinnedIds={pinnedIds}
           view={view}
           today={today}
         />

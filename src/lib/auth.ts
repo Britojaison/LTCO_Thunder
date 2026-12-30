@@ -9,6 +9,43 @@ import { listMyWorkspaces, type WorkspaceSummary } from "@/lib/services/workspac
 
 export const ACTIVE_WS_COOKIE = "thunder_ws";
 
+export type WorkspaceRole = "owner" | "admin" | "member" | "viewer";
+export const WORKSPACE_WRITE_ROLES: readonly WorkspaceRole[] = ["owner", "admin", "member"];
+export const WORKSPACE_ADMIN_ROLES: readonly WorkspaceRole[] = ["owner", "admin"];
+
+const VALID_WORKSPACE_ROLES = new Set<string>(["owner", "admin", "member", "viewer"]);
+
+/** Fail-closed role lookup for the signed-in user in a workspace. */
+export async function getWorkspaceMemberRole(
+  db: Db,
+  workspaceId: string,
+  userId: string,
+): Promise<WorkspaceRole> {
+  const { data, error } = await db
+    .from("workspace_members_thunder")
+    .select("role")
+    .eq("workspace_id", workspaceId)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error || !data || typeof data.role !== "string" || !VALID_WORKSPACE_ROLES.has(data.role)) {
+    throw new ServiceError("You don't have permission to access this workspace.", "forbidden");
+  }
+  return data.role as WorkspaceRole;
+}
+
+/** Fail-closed RBAC guard for Server Actions and API routes. */
+export async function requireWorkspaceRole(
+  ctx: Pick<WorkspaceContext, "db" | "user" | "workspace">,
+  allowed: readonly WorkspaceRole[],
+): Promise<WorkspaceRole> {
+  const role = await getWorkspaceMemberRole(ctx.db, ctx.workspace.id, ctx.user.id);
+  if (!allowed.includes(role)) {
+    throw new ServiceError("You don't have permission to perform this action.", "forbidden");
+  }
+  return role;
+}
+
 export type AuthUser = {
   id: string;
   email: string;

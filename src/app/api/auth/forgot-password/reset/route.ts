@@ -3,10 +3,12 @@ import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/server";
 import {
   OTP_MAX_ATTEMPTS,
+  checkOtpIpRateLimit,
   devFindLatestOtp,
   devFindOtpById,
   devInvalidateOtps,
   devUpdateOtp,
+  extractClientIp,
   findAuthUserByEmail,
   isMissingOtpTable,
   normalizeResetEmail,
@@ -27,6 +29,14 @@ const otpBodySchema = z.object({
 
 export async function POST(request: NextRequest) {
   try {
+    const ipRate = checkOtpIpRateLimit(extractClientIp(request.headers), "reset");
+    if (!ipRate.allowed) {
+      return NextResponse.json(
+        { error: "Too many reset attempts. Please wait a few minutes and try again." },
+        { status: 429, headers: { "Retry-After": String(ipRate.retryAfterSeconds) } },
+      );
+    }
+
     const raw = await request.json().catch(() => ({}));
     const tokenParsed = tokenBodySchema.safeParse(raw);
     const otpParsed = otpBodySchema.safeParse(raw);
@@ -125,20 +135,90 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      if (
-        !effectiveRecord ||
-        Date.parse(effectiveRecord.expires_at) <= Date.now() ||
-        (typeof effectiveRecord.attempts === "number" && effectiveRecord.attempts >= OTP_MAX_ATTEMPTS) ||
-        !verifyOtpHash(email, otpParsed.data.otp, effectiveRecord.otp_hash)
-      ) {
+      if (!effectiveRecord || Date.parse(effectiveRecord.expires_at) <= Date.now()) {
+        if (effectiveRecord && !effectiveRecord.used) {
+          if (useDevFallback) devUpdateOtp(effectiveRecord.id, { used: true });
+          else await admin.from("password_reset_otps").update({ used: true }).eq("id", effectiveRecord.id);
+        }
         return NextResponse.json(
           { error: "Verification code is invalid or expired. Please request a new code." },
+          { status: 400 },
+        );
+      }
+
+      const currentAttempts = typeof effectiveRecord.attempts === "number" ? effectiveRecord.attempts : 0;
+      if (currentAttempts >= OTP_MAX_ATTEMPTS) {
+        if (useDevFallback) devUpdateOtp(effectiveRecord.id, { used: true });
+        else await admin.from("password_reset_otps").update({ used: true }).eq("id", effectiveRecord.id);
+        return NextResponse.json(
+          { error: "Too many failed attempts. Please request a new verification code." },
+          { status: 400 },
+        );
+      }
+
+      if (!verifyOtpHash(email, otpParsed.data.otp, effectiveRecord.otp_hash)) {
+        const nextAttempts = currentAttempts + 1;
+        const patch = {
+          attempts: nextAttempts,
+          ...(nextAttempts >= OTP_MAX_ATTEMPTS ? { used: true } : {}),
+        };
+        if (useDevFallback) {
+          devUpdateOtp(effectiveRecord.id, patch);
+        } else {
+          await admin
+            .from("password_reset_otps")
+            .update(patch)
+            .eq("id", effectiveRecord.id)
+            .eq("used", false)
+            .eq("attempts", currentAttempts);
+        }
+        return NextResponse.json(
+          {
+            error:
+              nextAttempts >= OTP_MAX_ATTEMPTS
+                ? "Too many failed attempts. Please request a new verification code."
+                : "Verification code is invalid or expired. Please request a new code.",
+          },
           { status: 400 },
         );
       }
       otpId = effectiveRecord.id;
     } else {
       return NextResponse.json({ error: "Invalid reset request." }, { status: 400 });
+    }
+
+    // Atomically claim the OTP before updating the user's password to prevent replay/race abuse.
+    if (useDevFallback) {
+      const current = devFindOtpById(otpId, email);
+      if (!current || current.used) {
+        return NextResponse.json(
+          { error: "Verification session has expired. Please request a new code." },
+          { status: 400 },
+        );
+      }
+      devUpdateOtp(otpId, { used: true });
+      devInvalidateOtps(email);
+    } else {
+      const { data: claimed, error: claimErr } = await admin
+        .from("password_reset_otps")
+        .update({ used: true })
+        .eq("id", otpId)
+        .eq("email", email)
+        .eq("used", false)
+        .select("id")
+        .maybeSingle();
+
+      if (claimErr || !claimed) {
+        return NextResponse.json(
+          { error: "Verification session has expired. Please request a new code." },
+          { status: 400 },
+        );
+      }
+      await admin
+        .from("password_reset_otps")
+        .update({ used: true })
+        .eq("email", email)
+        .eq("used", false);
     }
 
     const user = await findAuthUserByEmail(admin, email);
@@ -158,22 +238,6 @@ export async function POST(request: NextRequest) {
         { error: updateErr.message || "Could not update password." },
         { status: 400 },
       );
-    }
-
-    if (useDevFallback) {
-      devInvalidateOtps(email);
-      devUpdateOtp(otpId, { used: true });
-    } else {
-      await admin
-        .from("password_reset_otps")
-        .update({ used: true })
-        .eq("email", email)
-        .eq("used", false);
-
-      await admin
-        .from("password_reset_otps")
-        .update({ used: true })
-        .eq("id", otpId);
     }
 
     return NextResponse.json({ ok: true, message: "Password updated successfully" });

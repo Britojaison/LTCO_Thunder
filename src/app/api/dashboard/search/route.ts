@@ -50,7 +50,7 @@ export async function GET(request: Request) {
         .limit(4),
       db
         .from("brands_thunder")
-        .select("id, name, industry")
+        .select("id, name, category")
         .eq("workspace_id", workspace.id)
         .is("deleted_at", null)
         .ilike("name", pattern)
@@ -63,9 +63,10 @@ export async function GET(request: Request) {
         .or(`url.ilike.${pattern},caption.ilike.${pattern}`)
         .limit(3),
       db
-        .from("campaign_reports_thunder")
+        .from("reports_thunder")
         .select("id, title, campaign_id")
         .eq("workspace_id", workspace.id)
+        .is("deleted_at", null)
         .ilike("title", pattern)
         .limit(3),
       db
@@ -103,7 +104,7 @@ export async function GET(request: Request) {
       id: `brand-${b.id}`,
       module: "brands",
       title: b.name,
-      subtitle: b.industry || "Brand",
+      subtitle: b.category || "Brand",
       href: `/brands/${b.id}`,
     });
   }

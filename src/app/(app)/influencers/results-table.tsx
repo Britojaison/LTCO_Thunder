@@ -8,7 +8,9 @@ import { addToCampaignAction } from "./actions";
 import { useInfluencersDirectory } from "./bulk-instagram-refresh";
 import { Badge, FitScore } from "@/components/ui";
 import { cap, compact, inr, pct } from "@/lib/format";
+import { CopyButton } from "@/components/ui/copy-button";
 import { CreatorCard, creatorInitials } from "./creator-card";
+import { FavouriteButton } from "./favourite-button";
 
 type Campaign = { id: string; name: string; brand: string };
 const fitCell = "px-2 py-3 text-center tabular-nums";
@@ -20,13 +22,16 @@ export function ResultsTable({
   rateFormat,
   view,
   images,
+  favouriteIds = [],
 }: {
   rows: SearchRow[];
   campaigns: Campaign[];
   rateFormat: string;
   view: "grid" | "list";
   images: Record<string, CreatorCardImages>;
+  favouriteIds?: string[];
 }) {
+  const favouriteSet = new Set(favouriteIds);
   const {
     selected,
     setSelected,
@@ -141,6 +146,7 @@ export function ResultsTable({
               images={images[row.id]}
               rate={rateOf(row)}
               rateFormat={rateFormat}
+              favourited={favouriteSet.has(row.id)}
             />
           ))}
         </div>
@@ -197,11 +203,15 @@ export function ResultsTable({
                         {creatorInitials(r.name)}
                       </span>
                       <div className="min-w-0">
-                        <Link href={`/influencers/${r.id}`} className="font-semibold text-slate-900 hover:underline">
-                          {r.name}
-                        </Link>
+                        <div className="flex items-center gap-1.5">
+                          <Link href={`/influencers/${r.id}`} className="font-semibold text-slate-900 hover:underline">
+                            {r.name}
+                          </Link>
+                          <FavouriteButton influencerId={r.id} initialFavourited={favouriteSet.has(r.id)} className="h-6 w-6" />
+                        </div>
                         <div className="flex flex-wrap items-center gap-1 text-xs text-slate-500">
                           <span>{r.handle ? `@${r.handle}` : "Handle pending"}</span>
+                          {r.handle && <CopyButton value={`@${r.handle}`} label="Copy username" />}
                           {r.worked_before && (
                             <Badge tone="green">
                               <svg className="mr-1 h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

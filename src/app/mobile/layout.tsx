@@ -2,13 +2,13 @@ import type { Metadata, Viewport } from "next";
 import { MobilePwaRegister } from "@/components/mobile/pwa-register";
 
 export const metadata: Metadata = {
-  title: { default: "Thunder", template: "%s · Thunder" },
-  description: "Thunder Mobile Workspace & Thunder Bot",
+  title: { default: "Thunder Bot", template: "%s · Thunder Bot" },
+  description: "Quick influencer and reel management through chat.",
   manifest: "/mobile/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Thunder",
+    title: "Thunder Bot",
   },
   icons: {
     icon: [

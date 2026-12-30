@@ -9,11 +9,45 @@ export const OTP_RATE_LIMIT_SECONDS = 60;
 export const OTP_MAX_ATTEMPTS = 5;
 
 function resetSecret(): string {
-  return (
+  const configured =
     process.env.PASSWORD_RESET_SECRET?.trim() ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    "thunder-dev-password-reset-secret"
-  );
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (configured) return configured;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("PASSWORD_RESET_SECRET or SUPABASE_SERVICE_ROLE_KEY must be configured in production.");
+  }
+  return "thunder-dev-password-reset-secret";
+}
+
+const ipBuckets = new Map<string, { count: number; resetAt: number }>();
+
+export function extractClientIp(headers: Headers): string {
+  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  const realIp = headers.get("x-real-ip")?.trim();
+  return forwarded || realIp || "unknown";
+}
+
+export function checkOtpIpRateLimit(
+  ip: string,
+  action: "send" | "verify" | "reset",
+  limit = action === "send" ? 10 : 20,
+  windowMs = 10 * 60 * 1000,
+): { allowed: boolean; retryAfterSeconds: number } {
+  const key = `${action}:${ip}`;
+  const now = Date.now();
+  const existing = ipBuckets.get(key);
+  if (!existing || existing.resetAt <= now) {
+    ipBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
+  if (existing.count >= limit) {
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
+    };
+  }
+  existing.count += 1;
+  return { allowed: true, retryAfterSeconds: 0 };
 }
 
 export function normalizeResetEmail(email: string): string {

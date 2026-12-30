@@ -144,9 +144,29 @@ describe("Thunder Mobile PWA & Thunder Bot Phase 1", () => {
     expect(cancelRes.messages[0].kind).toBe("confirmation");
   });
 
-  it("provides a valid scoped mobile PWA manifest without affecting desktop routes", () => {
-    const manifestPath = path.resolve(process.cwd(), "public", "mobile", "manifest.webmanifest");
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
+  it("provides two independent, valid PWA manifests for Thunder and Thunder Bot", () => {
+    const thunderManifestPath = path.resolve(process.cwd(), "public", "manifest.webmanifest");
+    const thunderManifest = JSON.parse(fs.readFileSync(thunderManifestPath, "utf8")) as {
+      id: string;
+      name: string;
+      short_name: string;
+      start_url: string;
+      scope: string;
+      display: string;
+      icons: Array<{ src: string; purpose?: string }>;
+    };
+
+    expect(thunderManifest.id).toBe("/");
+    expect(thunderManifest.name).toBe("Thunder");
+    expect(thunderManifest.short_name).toBe("Thunder");
+    expect(thunderManifest.start_url).toBe("/dashboard");
+    expect(thunderManifest.scope).toBe("/");
+    expect(thunderManifest.display).toBe("standalone");
+    expect(thunderManifest.icons.some((i) => i.purpose === "maskable")).toBe(true);
+
+    const botManifestPath = path.resolve(process.cwd(), "public", "mobile", "manifest.webmanifest");
+    const botManifest = JSON.parse(fs.readFileSync(botManifestPath, "utf8")) as {
+      id: string;
       name: string;
       short_name: string;
       start_url: string;
@@ -157,13 +177,16 @@ describe("Thunder Mobile PWA & Thunder Bot Phase 1", () => {
       icons: Array<{ src: string; purpose?: string }>;
     };
 
-    expect(manifest.name).toBe("Thunder Bot");
-    expect(manifest.short_name).toBe("Thunder Bot");
-    expect(manifest.start_url).toBe("/bot");
-    expect(manifest.scope).toBe("/");
-    expect(manifest.display).toBe("standalone");
-    expect(manifest.theme_color).toBe("#FF7A1A");
-    expect(manifest.background_color).toBe("#F9FBFA");
-    expect(manifest.icons.some((i) => i.purpose === "maskable")).toBe(true);
+    expect(botManifest.id).toBe("/mobile/bot");
+    expect(botManifest.name).toBe("Thunder Bot");
+    expect(botManifest.short_name).toBe("Thunder Bot");
+    expect(botManifest.start_url).toBe("/mobile/bot");
+    expect(botManifest.scope).toBe("/mobile/");
+    expect(botManifest.display).toBe("standalone");
+    expect(botManifest.theme_color).toBe("#FF7A1A");
+    expect(botManifest.background_color).toBe("#F9FBFA");
+    expect(botManifest.icons.some((i) => i.purpose === "maskable")).toBe(true);
+    expect(botManifest.id).not.toBe(thunderManifest.id);
+    expect(botManifest.scope).not.toBe(thunderManifest.scope);
   });
 });

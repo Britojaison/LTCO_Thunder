@@ -1,12 +1,13 @@
 import Link from "next/link";
 import type { listCampaigns } from "@/lib/services/campaigns";
+import { CampaignCardMenu, PinBadgeIcon } from "./campaign-card-menu";
 import { isCampaignAwaitingClosure, StatusBadge } from "./status-badge";
 import { dateIN, inr } from "@/lib/format";
 
 type Row = Awaited<ReturnType<typeof listCampaigns>>[number];
 
-export function CampaignTable({ campaigns, showBrand = true, today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) }: {
-  campaigns: Row[]; showBrand?: boolean; today?: string;
+export function CampaignTable({ campaigns, showBrand = true, today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }), pinnedIds, onPinChange }: {
+  campaigns: Row[]; showBrand?: boolean; today?: string; pinnedIds?: ReadonlySet<string>; onPinChange?: (campaignId: string, nextPinned: boolean) => void;
 }) {
   const total = campaigns.reduce(
     (t, c) => ({ client: t.client + c.fin.cost_to_client, agency: t.agency + c.fin.cost_to_agency, profit: t.profit + c.fin.profit, n: t.n + c.fin.influencer_count, missing: t.missing + c.fin.missing_payout }),
@@ -32,9 +33,16 @@ export function CampaignTable({ campaigns, showBrand = true, today = new Date().
           </tr>
         </thead>
         <tbody>
-          {campaigns.map((c) => (
+          {campaigns.map((c) => {
+            const isPinned = pinnedIds?.has(c.id) ?? false;
+            return (
             <tr key={c.id} className="border-b border-[#E4E4E7] hover:bg-[#F8F9FB]">
-              <td className="p-2"><Link href={`/campaigns/${c.id}`} className="font-medium text-[#18181B] hover:text-[#FA7929]">{c.name}</Link></td>
+              <td className="p-2">
+                <div className="flex items-center gap-1.5">
+                  {isPinned && <PinBadgeIcon className="h-3.5 w-3.5 shrink-0" />}
+                  <Link href={`/campaigns/${c.id}`} className="font-medium text-[#18181B] hover:text-[#FA7929]">{c.name}</Link>
+                </div>
+              </td>
               {showBrand && <td className="p-2 text-[#475569]"><Link href={`/brands/${c.brand_id}`} className="hover:text-[#FA7929]">{c.brand}</Link></td>}
               <td className="whitespace-nowrap p-2 text-[#475569]">{c.poc ?? <span className="text-[#D97706]">Not set</span>}</td>
               <td className="p-2"><StatusBadge status={c.status} ended={isCampaignAwaitingClosure(c.status, c.end_date, today)} /></td>
@@ -56,12 +64,21 @@ export function CampaignTable({ campaigns, showBrand = true, today = new Date().
                 </>
               )}
               <td className="whitespace-nowrap p-2 text-right">
-                <Link href={`/campaigns/${c.id}/report`} className="rounded-full border border-[#FA7929] px-3 py-1 text-xs font-medium text-[#FA7929] transition hover:bg-[#FA7929] hover:text-[#18181B]">
-                  Client report
-                </Link>
+                <div className="inline-flex items-center gap-2">
+                  <Link href={`/campaigns/${c.id}/report`} className="rounded-full border border-[#FA7929] px-3 py-1 text-xs font-medium text-[#FA7929] transition hover:bg-[#FA7929] hover:text-[#18181B]">
+                    Client report
+                  </Link>
+                  <CampaignCardMenu
+                    campaignId={c.id}
+                    campaignName={c.name}
+                    pinned={isPinned}
+                    onPinChange={(next) => onPinChange?.(c.id, next)}
+                  />
+                </div>
               </td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
         {campaigns.length > 1 && (
           <tfoot className="bg-[#F8F9FB] font-medium text-[#18181B]">

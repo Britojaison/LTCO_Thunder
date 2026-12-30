@@ -13,6 +13,7 @@ import { btnPrimary, btnSecondary, Card, Checkbox, Field, filterSelectCls, input
 import { CampaignPicker } from "./picker";
 import { PreviousPicker } from "./previous-picker";
 import { brandProducts } from "@/lib/services/deals";
+import { listFavouriteInfluencerIds } from "@/lib/services/productivity";
 import { dateIN } from "@/lib/format";
 import { AddHeader } from "./add-header";
 import { SelectChevron } from "../auto-submit-select";
@@ -33,7 +34,7 @@ export default function AddInfluencersPage({ params, searchParams }: PageProps<"
  *  filter bar to list who worked on it (with how they did). Quick add for new people. */
 async function Picker({ params, searchParams }: { params: PageProps<"/campaigns/[id]/add">["params"]; searchParams: PageProps<"/campaigns/[id]/add">["searchParams"] }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
-  const { db, workspace } = await requireWorkspace();
+  const { db, workspace, user } = await requireWorkspace();
   const campaign = await getCampaign(db, workspace.id, id).catch((e) => {
     if (e instanceof ServiceError && e.code === "not_found") notFound();
     throw e;
@@ -42,31 +43,37 @@ async function Picker({ params, searchParams }: { params: PageProps<"/campaigns/
 
   // Competitor rule for this campaign's brand is on unless the user turns it off.
   const hideCompetitors = sp.competitors !== "show";
+  const favouritesOnly = sp.favourites === "1";
   const base = filtersFromParams(sp);
   const filters: Filters = {
     ...base,
     ...(hideCompetitors ? { competitor_brand_id: campaign.brand_id, competitor_days: base.competitor_days ?? 90 } : { competitor_brand_id: undefined }),
   };
   const page = Math.max(1, Number(sp.page) || 1);
-  const [inCampaign, vocab, products, options] = await Promise.all([
+  const [inCampaign, vocab, products, options, favouriteIds] = await Promise.all([
     campaignInfluencerIds(db, workspace.id, id),
     workspaceVocab(db, workspace.id),
     brandProducts(db, workspace.id, campaign.brand_id),
     previousCampaigns(db, workspace.id, id, campaign.brand_id),
+    listFavouriteInfluencerIds(db, workspace.id, user.id).catch(() => [] as string[]),
   ]);
+  const favouriteSet = new Set(favouriteIds);
 
   // Previous-campaign mode: ?from=<campaign id> (older links with ?tab=previous pick the latest one).
   const fromParam = typeof sp.from === "string" ? sp.from : sp.tab === "previous" ? options[0]?.id ?? "" : "";
   const source = options.find((o) => o.id === fromParam);
   const q = base.q ? normalizeHandle(base.q) : "";
-  const prevRows = source
+  const prevRowsAll = source
     ? (await previousCampaignInfluencers(db, workspace.id, source.id)).filter((r) => !q || (r.influencer.handle ?? "").includes(q) || r.influencer.name.toLowerCase().includes(base.q!.toLowerCase()))
     : [];
-  const { rows, total } = source ? { rows: [], total: 0 } : await searchInfluencers(db, workspace.id, filters, "fit", page);
+  const prevRows = favouritesOnly ? prevRowsAll.filter((r) => favouriteSet.has(r.influencer.id)) : prevRowsAll;
+  const searchRes = source ? { rows: [], total: 0 } : await searchInfluencers(db, workspace.id, filters, "fit", page);
+  const rows = favouritesOnly ? searchRes.rows.filter((r) => favouriteSet.has(r.id)) : searchRes.rows;
+  const total = favouritesOnly ? rows.length : searchRes.total;
 
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const keep = (extra: Record<string, string | undefined>) =>
-    `${here}${filtersToQuery({ ...base, competitor_brand_id: undefined }, { competitors: hideCompetitors ? undefined : "show", ...extra })}`;
+    `${here}${filtersToQuery({ ...base, competitor_brand_id: undefined }, { competitors: hideCompetitors ? undefined : "show", favourites: favouritesOnly ? "1" : undefined, ...extra })}`;
   const join = (a?: string[]) => (a ?? []).join(", ");
   const label = (o: (typeof options)[number]) => `${o.name}${o.start_date ? ` (${dateIN(o.start_date)})` : ""} · ${o.count}`;
   const same = options.filter((o) => o.sameBrand), other = options.filter((o) => !o.sameBrand);
@@ -115,6 +122,10 @@ async function Picker({ params, searchParams }: { params: PageProps<"/campaigns/
             <label className="flex cursor-pointer items-center gap-2 pb-2 text-xs text-[#475569]">
               <Checkbox name="competitors" value="show" defaultChecked={!hideCompetitors} />
               Include influencers who promoted {campaign.brand?.name}’s competitors in the last 90 days
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 pb-2 text-xs text-[#475569]">
+              <Checkbox name="favourites" value="1" defaultChecked={favouritesOnly} />
+              Favourites only
             </label>
           </div>
           <div className="flex items-center gap-2.5">

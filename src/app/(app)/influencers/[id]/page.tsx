@@ -8,7 +8,10 @@ import { getInfluencerAudienceView } from "@/lib/services/audience-insights";
 import { listWorkspaceReels } from "@/lib/services/reels";
 import { ServiceError } from "@/lib/services/errors";
 import { Badge, btnSecondary, Card, FitScore } from "@/components/ui";
+import { CopyButton } from "@/components/ui/copy-button";
 import { cap, compact, dateIN, inr, pct } from "@/lib/format";
+import { listFavouriteInfluencerIds, recordRecentView } from "@/lib/services/productivity";
+import { FavouriteButton } from "../favourite-button";
 import { removePromoAction } from "../actions";
 import { AddPromoForm, BlacklistControl, DeleteControl, DirectoryImageCardBody } from "./profile-actions";
 import { AudienceInsightsTab } from "./audience-insights-tab";
@@ -49,19 +52,24 @@ async function Profile({
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const activeTab =
     sp.tab === "reels" ? "reels" : sp.tab === "audience" ? "audience" : "profile";
-  const { db, workspace } = await requireWorkspace();
+  const { db, workspace, user } = await requireWorkspace();
   const inf = await getInfluencer(db, workspace.id, id).catch((e) => {
     if (e instanceof ServiceError && e.code === "not_found") notFound();
     throw e;
   });
+  if (!inf.deleted_at) {
+    void recordRecentView(db, workspace.id, user.id, "influencer", id).catch(() => undefined);
+  }
   const deleted = Boolean(inf.deleted_at);
   const hasImageFields = !deleted && "portrait_path" in inf;
-  const [history, images, reelsData, audienceView] = await Promise.all([
+  const [history, images, reelsData, audienceView, favouriteIds] = await Promise.all([
     influencerHistory(db, workspace.id, id),
     hasImageFields ? loadCreatorCardImages(db, workspace.id, [id]).then((result) => result[id], () => undefined) : undefined,
     listWorkspaceReels(db, workspace.id, { influencerId: id }).catch(() => ({ reels: [], brands: [], campaigns: [], influencers: [] })),
     getInfluencerAudienceView(db, workspace.id, id),
+    listFavouriteInfluencerIds(db, workspace.id, user.id).catch(() => [] as string[]),
   ]);
+  const isFavourited = favouriteIds.includes(id);
   const ratings = [inf.rating_reliability, inf.rating_quality, inf.rating_ease];
   const samplePosts = uniqueMediaUrls((inf.sample_posts as string[] | null) ?? []);
 
@@ -76,9 +84,16 @@ async function Profile({
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">{inf.name}</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-semibold">{inf.name}</h1>
+            {!deleted && <FavouriteButton influencerId={id} initialFavourited={isFavourited} />}
+          </div>
           {inf.handle ? (
-            <a href={inf.profile_url} target="_blank" rel="noreferrer" className="text-sm text-zinc-600 hover:underline">@{inf.handle} ↗</a>
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+              <a href={inf.profile_url} target="_blank" rel="noreferrer" className="text-sm text-zinc-600 hover:underline">@{inf.handle} ↗</a>
+              <CopyButton value={`@${inf.handle}`} label="Copy username" />
+              <CopyButton value={inf.profile_url} label="Copy profile URL" />
+            </div>
           ) : (
             <span className="text-sm text-[#71717A]">Instagram handle pending</span>
           )}

@@ -1,6 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { BeforeInstallPromptEvent } from "@/components/mobile/pwa-register";
+
+export const THUNDER_MANIFEST_HREF = "/manifest.webmanifest";
+export const BOT_MANIFEST_HREF = "/mobile/manifest.webmanifest";
+
+declare global {
+  interface Window {
+    __thunderInstallPrompt?: BeforeInstallPromptEvent | null;
+    __thunderBotInstallPrompt?: BeforeInstallPromptEvent | null;
+  }
+}
 
 export function PwaRegister() {
   const [offline, setOffline] = useState(false);
@@ -12,16 +23,48 @@ export function PwaRegister() {
     window.addEventListener("online", syncStatus);
     window.addEventListener("offline", syncStatus);
 
+    const onBeforeInstall = (e: Event) => {
+      const href = document
+        .querySelector<HTMLLinkElement>('link[rel="manifest"]')
+        ?.getAttribute("href");
+      if (href === BOT_MANIFEST_HREF) {
+        e.preventDefault();
+        window.__thunderBotInstallPrompt = e as BeforeInstallPromptEvent;
+        window.dispatchEvent(new CustomEvent("thunder:bot-install-ready"));
+      } else if (href === THUNDER_MANIFEST_HREF) {
+        e.preventDefault();
+        window.__thunderInstallPrompt = e as BeforeInstallPromptEvent;
+        window.dispatchEvent(new CustomEvent("thunder:install-ready"));
+      }
+    };
+
+    const onInstalled = () => {
+      const href = document
+        .querySelector<HTMLLinkElement>('link[rel="manifest"]')
+        ?.getAttribute("href");
+      if (href === BOT_MANIFEST_HREF) {
+        window.__thunderBotInstallPrompt = null;
+      } else if (href === THUNDER_MANIFEST_HREF) {
+        window.__thunderInstallPrompt = null;
+      }
+    };
+
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onInstalled);
+
     if (
       "serviceWorker" in navigator &&
       !window.location.pathname.startsWith("/mobile")
     ) {
       navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => undefined);
+      navigator.serviceWorker.register("/mobile/sw.js", { scope: "/mobile/" }).catch(() => undefined);
     }
 
     return () => {
       window.removeEventListener("online", syncStatus);
       window.removeEventListener("offline", syncStatus);
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onInstalled);
     };
   }, []);
 

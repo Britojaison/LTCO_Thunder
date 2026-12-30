@@ -21,16 +21,29 @@ export function CampaignsBrowser({
   campaigns,
   mixEntries,
   influencerEntries,
+  pinnedIds = [],
   view,
   today,
 }: {
   campaigns: Row[];
   mixEntries: Array<[string, PipelineMix]>;
   influencerEntries: Array<[string, CampaignInfluencerItem[]]>;
+  pinnedIds?: string[];
   view: "cards" | "table";
   today: string;
 }) {
   const [query, setQuery] = useState("");
+  const [localPinned, setLocalPinned] = useState<string[]>(pinnedIds);
+  const pinnedSet = useMemo(() => new Set(localPinned), [localPinned]);
+
+  const handlePinChange = (campaignId: string, nextPinned: boolean) => {
+    setLocalPinned((prev) => {
+      const next = new Set(prev);
+      if (nextPinned) next.add(campaignId);
+      else next.delete(campaignId);
+      return [...next];
+    });
+  };
 
   const mixMap = useMemo(() => new Map(mixEntries), [mixEntries]);
   const infMap = useMemo(() => new Map(influencerEntries), [influencerEntries]);
@@ -38,9 +51,16 @@ export function CampaignsBrowser({
   const trimmed = query.trim().toLowerCase();
 
   const filtered = useMemo(() => {
-    if (!trimmed) return campaigns;
-    return campaigns.filter((c) => c.name.toLowerCase().includes(trimmed));
-  }, [campaigns, trimmed]);
+    const base = trimmed
+      ? campaigns.filter((c) => c.name.toLowerCase().includes(trimmed))
+      : campaigns;
+    if (pinnedSet.size === 0) return base;
+    return [...base].sort((a, b) => {
+      const ap = pinnedSet.has(a.id) ? 1 : 0;
+      const bp = pinnedSet.has(b.id) ? 1 : 0;
+      return bp - ap;
+    });
+  }, [campaigns, trimmed, pinnedSet]);
 
   const sectionOf = (c: Row) =>
     isCampaignAwaitingClosure(c.status, c.end_date, today) ? "pending_closure" : c.status;
@@ -104,7 +124,7 @@ export function CampaignsBrowser({
           </div>
         </Card>
       ) : view === "table" ? (
-        <CampaignTable campaigns={filtered} today={today} />
+        <CampaignTable campaigns={filtered} today={today} pinnedIds={pinnedSet} onPinChange={handlePinChange} />
       ) : (
         (() => {
           let cardIdx = 0;
@@ -127,6 +147,8 @@ export function CampaignsBrowser({
                         colorIndex={colorIndex}
                         mix={mixMap.get(c.id) ?? { total: 0, working: 0, confirmed: 0, done: 0, dropped: 0 }}
                         influencers={infMap.get(c.id)}
+                        pinned={pinnedSet.has(c.id)}
+                        onPinChange={(next) => handlePinChange(c.id, next)}
                       />
                     );
                   })}

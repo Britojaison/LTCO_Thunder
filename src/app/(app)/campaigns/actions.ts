@@ -2,11 +2,12 @@
 
 import { redirect } from "next/navigation";
 import { refresh, revalidatePath } from "next/cache";
-import { requireWorkspace } from "@/lib/auth";
+import { requireWorkspace, requireWorkspaceRole, WORKSPACE_WRITE_ROLES } from "@/lib/auth";
 import { formToDefaults, formToObject } from "@/lib/form";
 import { ServiceError } from "@/lib/services/errors";
 import { z } from "zod";
-import { createCampaign, updateCampaign, deleteCampaign, setCampaignStatus, setCampaignPoc, addInfluencersToCampaign, quickAddToCampaign } from "@/lib/services/campaigns";
+import { createCampaign, updateCampaign, deleteCampaign, duplicateCampaign, setCampaignStatus, setCampaignPoc, addInfluencersToCampaign, quickAddToCampaign } from "@/lib/services/campaigns";
+import { togglePinCampaign } from "@/lib/services/productivity";
 import { updateCampaignDealCosts, type CampaignDealCostEntry } from "@/lib/services/deals";
 
 export type FormState = { error?: string; values?: Record<string, string | string[]> };
@@ -79,6 +80,46 @@ export async function setStatusAction(id: string, form: FormData) {
   const { db, workspace } = await requireWorkspace();
   await setCampaignStatus(db, workspace.id, id, String(form.get("status")));
   refresh();
+}
+
+export async function togglePinCampaignAction(
+  campaignId: string,
+): Promise<{ pinned?: boolean; error?: string }> {
+  const { db, workspace, user } = await requireWorkspace();
+  try {
+    const res = await togglePinCampaign(db, workspace.id, user.id, campaignId);
+    revalidatePath("/campaigns");
+    return res;
+  } catch (e) {
+    return { error: message(e) };
+  }
+}
+
+export async function duplicateCampaignAction(
+  sourceCampaignId: string,
+  input: {
+    name: string;
+    start_date?: string;
+    end_date?: string;
+    copyInfluencers?: boolean;
+  },
+): Promise<{ id?: string; error?: string }> {
+  const ctx = await requireWorkspace();
+  try {
+    await requireWorkspaceRole(ctx, WORKSPACE_WRITE_ROLES);
+    const res = await duplicateCampaign(
+      ctx.db,
+      ctx.workspace.id,
+      ctx.user.id,
+      sourceCampaignId,
+      input,
+    );
+    revalidatePath("/campaigns");
+    revalidatePath("/dashboard");
+    return { id: res.id };
+  } catch (e) {
+    return { error: message(e) };
+  }
 }
 
 export async function setPocAction(id: string, form: FormData) {

@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
 import { getCampaign, campaignOverview, campaignActivity, memberName } from "@/lib/services/campaigns";
+import { recordRecentView } from "@/lib/services/productivity";
+import { DuplicateCampaignButton } from "../campaign-card-menu";
 import { campaignPerformance } from "@/lib/services/posts";
 import { sumMetrics, type Metrics } from "@/lib/services/metrics";
 import { listMembers } from "@/lib/services/team";
@@ -50,11 +52,12 @@ export default function CampaignPage({ params }: PageProps<"/campaigns/[id]">) {
 
 async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["params"] }) {
   const { id } = await params;
-  const { db, workspace } = await requireWorkspace();
+  const { db, workspace, user } = await requireWorkspace();
   const campaign = await getCampaign(db, workspace.id, id).catch((e) => {
     if (e instanceof ServiceError && e.code === "not_found") notFound();
     throw e;
   });
+  void recordRecentView(db, workspace.id, user.id, "campaign", id).catch(() => undefined);
   const [ov, urls, team, activity] = await Promise.all([
     campaignOverview(db, workspace.id, id),
     signedUrls(db, [campaign.brand?.logo_path]),
@@ -135,6 +138,11 @@ async function Overview({ params }: { params: PageProps<"/campaigns/[id]">["para
               <Link href={`/campaigns/${id}/report`} className={`${btnSecondary} h-9 px-4 text-xs sm:text-sm`}>
                 Client report
               </Link>
+              <DuplicateCampaignButton
+                campaignId={id}
+                campaignName={campaign.name}
+                className={`${btnSecondary} h-9 px-4 text-xs sm:text-sm`}
+              />
               <SetReminderButton
                 prefill={{
                   campaignId: id,

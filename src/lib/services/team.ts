@@ -7,10 +7,10 @@ import { uploadImage } from "./storage";
 /** Team (members, invites) and agency branding. Plain functions, no Next.js imports. */
 
 export async function listMembers(db: Db, workspaceId: string) {
-  const { data, error } = await db.from("workspace_members_thunder").select("user_id, full_name, email, joined_at")
+  const { data, error } = await db.from("workspace_members_thunder").select("user_id, full_name, email, role, joined_at")
     .eq("workspace_id", workspaceId).order("joined_at");
   fromDb(error, "Loading team");
-  return (data ?? []) as { user_id: string; full_name: string | null; email: string; joined_at: string }[];
+  return (data ?? []) as { user_id: string; full_name: string | null; email: string; role: string; joined_at: string }[];
 }
 
 export async function listOpenInvites(db: Db, workspaceId: string) {
@@ -57,6 +57,21 @@ export async function removeMember(db: Db, workspaceId: string, userId: string, 
   if (userId === actingUserId) throw new ServiceError("You can't remove yourself. Ask a teammate to remove you.", "validation");
   const members = await listMembers(db, workspaceId);
   if (members.length <= 1) throw new ServiceError("A workspace needs at least one member.", "validation");
+  const acting = members.find((m) => m.user_id === actingUserId);
+  const target = members.find((m) => m.user_id === userId);
+  if (!acting || (acting.role !== "owner" && acting.role !== "admin")) {
+    throw new ServiceError("Only workspace owners or admins can remove members.", "forbidden");
+  }
+  if (!target) throw new ServiceError("Member not found in this workspace.", "not_found");
+  if (target.role === "owner") {
+    if (acting.role !== "owner") {
+      throw new ServiceError("Only a workspace owner can remove another owner.", "forbidden");
+    }
+    const ownerCount = members.filter((m) => m.role === "owner").length;
+    if (ownerCount <= 1) {
+      throw new ServiceError("Cannot remove the last workspace owner.", "validation");
+    }
+  }
   const { error } = await db.from("workspace_members_thunder").delete().eq("workspace_id", workspaceId).eq("user_id", userId);
   fromDb(error, "Removing member");
 }

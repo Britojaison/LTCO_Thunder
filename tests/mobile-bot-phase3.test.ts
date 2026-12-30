@@ -22,6 +22,8 @@ vi.mock("next/cache", () => ({
 
 vi.mock("@/lib/auth", () => ({
   requireWorkspaceForApi: mocks.requireWorkspaceForApi,
+  requireWorkspaceRole: vi.fn().mockResolvedValue("admin"),
+  WORKSPACE_WRITE_ROLES: ["owner", "admin", "member"],
 }));
 
 vi.mock("@/lib/services/mobile-bot", () => ({

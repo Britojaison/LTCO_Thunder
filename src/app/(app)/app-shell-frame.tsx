@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { KeyboardShortcuts } from "@/components/keyboard-shortcuts";
 import { MobileBottomNav } from "./mobile-bottom-nav";
 
 const contentWidth = "mx-auto w-full max-w-[1664px] px-4 md:px-[34px]";
@@ -86,6 +87,7 @@ export function AppShellFrame({
         {children}
       </main>
       <MobileBottomNav />
+      <KeyboardShortcuts />
     </>
   );
 }

@@ -87,9 +87,9 @@ describe("Android Web Share Target — Direct Instagram Sharing", () => {
       };
     };
 
-    expect(manifest.id).toBe("/bot");
+    expect(manifest.id).toBe("/mobile/bot");
     expect(manifest.name).toBe("Thunder Bot");
-    expect(manifest.start_url).toBe("/bot");
+    expect(manifest.start_url).toBe("/mobile/bot");
     expect(manifest.display).toBe("standalone");
     expect(manifest.share_target).toEqual({
       action: "/mobile/share",

@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useState } from "react";
 import type { CreatorCardImages, SearchRow } from "@/lib/services/influencers";
 import { cap, compact, inr, pct } from "@/lib/format";
+import { CopyButton } from "@/components/ui/copy-button";
+import { FavouriteButton } from "./favourite-button";
 
 export function creatorInitials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0] ?? "").join("").toUpperCase();
@@ -37,10 +39,10 @@ export function CreatorImage({
 }
 
 export function CreatorCard({
-  row, images, index, checked, selectionMode = false, onToggle, rate, rateFormat,
+  row, images, index, checked, selectionMode = false, onToggle, rate, rateFormat, favourited = false,
 }: {
   row: SearchRow; images?: CreatorCardImages; index: number; checked: boolean; selectionMode?: boolean;
-  onToggle: () => void; rate: number | null; rateFormat: string;
+  onToggle: () => void; rate: number | null; rateFormat: string; favourited?: boolean;
 }) {
   const location = [row.city, row.state].filter(Boolean).map(cap).join(", ");
   const metrics = [
@@ -90,10 +92,25 @@ export function CreatorCard({
         )}
       </button>
 
+      <FavouriteButton
+        influencerId={row.id}
+        initialFavourited={favourited}
+        className={`pointer-events-auto absolute top-2.5 right-2.5 z-30 backdrop-blur-sm transition-opacity duration-150 ${
+          favourited ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+        }`}
+      />
+
       <div className="creator-cover" data-tone={index % 4}>
         <CreatorImage id={row.id} handle={row.handle} images={images} name={row.name} />
-        <span className="creator-handle-pill">
-          {row.handle ? `@${row.handle}` : "Handle pending"}
+        <span className="creator-handle-pill z-20 inline-flex items-center gap-1">
+          <span>{row.handle ? `@${row.handle}` : "Handle pending"}</span>
+          {row.handle && (
+            <CopyButton
+              value={`@${row.handle}`}
+              label="Copy username"
+              className="pointer-events-auto"
+            />
+          )}
         </span>
       </div>
 

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
 import { getBrand } from "@/lib/services/brands";
 import { listCampaigns } from "@/lib/services/campaigns";
+import { recordRecentView } from "@/lib/services/productivity";
 import { signedUrls } from "@/lib/services/storage";
 import { ServiceError } from "@/lib/services/errors";
 import { Badge, btnPrimary, btnSecondary, Card } from "@/components/ui";
@@ -19,11 +20,12 @@ export default function BrandPage({ params }: PageProps<"/brands/[id]">) {
 
 async function Brand({ params }: { params: PageProps<"/brands/[id]">["params"] }) {
   const { id } = await params;
-  const { db, workspace } = await requireWorkspace();
+  const { db, workspace, user } = await requireWorkspace();
   const brand = await getBrand(db, workspace.id, id).catch((e) => {
     if (e instanceof ServiceError && e.code === "not_found") notFound();
     throw e;
   });
+  void recordRecentView(db, workspace.id, user.id, "brand", id).catch(() => undefined);
   const [campaigns, urls] = await Promise.all([
     listCampaigns(db, workspace.id, { brandId: id, status: "all" }),
     signedUrls(db, [brand.logo_path]),

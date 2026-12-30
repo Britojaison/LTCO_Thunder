@@ -1,7 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { requireWorkspaceForApi } from "@/lib/auth";
+import { requireWorkspaceForApi, requireWorkspaceRole, WORKSPACE_WRITE_ROLES } from "@/lib/auth";
 import { apiErrorResponse } from "@/lib/import/api-response";
 import { formatWelcomeFirstName } from "@/lib/mobile/bot/engine";
 import { checkMobileBotRateLimit, logMobileBotDiagnostic } from "@/lib/mobile/bot/rate-limit";
@@ -19,6 +19,7 @@ const botTurnSchema = z.object({
   value: z.string().max(500).optional(),
   formValues: z.record(z.string().max(80), z.string().max(500)).optional(),
   expectedState: z.string().max(80).optional(),
+  workspaceId: z.uuid().optional(),
 });
 
 export async function GET(request: NextRequest) {
@@ -100,11 +101,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = parsedBody.data as BotTurnRequest;
+    const body = parsedBody.data as BotTurnRequest & { workspaceId?: string };
+    const targetWorkspace = body.workspaceId
+      ? workspaces.find((w) => w.id === body.workspaceId)
+      : workspace;
+
+    if (!targetWorkspace) {
+      return NextResponse.json(
+        { error: "You don't have access to that workspace.", code: "forbidden" },
+        { status: 403, headers: NO_STORE },
+      );
+    }
+
+    await requireWorkspaceRole({ db, user, workspace: targetWorkspace }, WORKSPACE_WRITE_ROLES);
 
     const { session: current } = await loadMobileBotSession(
       db,
-      workspace.id,
+      targetWorkspace.id,
       user.id,
       user.name ?? "",
       user.email,
@@ -112,20 +125,20 @@ export async function POST(request: NextRequest) {
 
     const context: BotRuntimeContext = {
       userName: formatWelcomeFirstName(user.name, user.email),
-      activeWorkspace: { id: workspace.id, name: workspace.name },
+      activeWorkspace: { id: targetWorkspace.id, name: targetWorkspace.name },
       workspaces: workspaces.map((w) => ({ id: w.id, name: w.name })),
     };
 
     const { session: updated, newMessages } = await handleMobileBotTurn(
       db,
-      workspace.id,
+      targetWorkspace.id,
       user.id,
       context,
       current,
       body,
     );
 
-    await saveMobileBotSession(db, workspace.id, user.id, updated);
+    await saveMobileBotSession(db, targetWorkspace.id, user.id, updated);
 
     if (newMessages.some((m) => m.kind === "success")) {
       revalidatePath("/campaigns", "layout");
@@ -139,7 +152,7 @@ export async function POST(request: NextRequest) {
       logMobileBotDiagnostic({
         level: "warn",
         action: `post_${body.kind}_slow`,
-        workspaceId: workspace.id,
+        workspaceId: targetWorkspace.id,
         userId: user.id,
         durationMs,
       });

@@ -3,8 +3,10 @@ import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/server";
 import {
   OTP_MAX_ATTEMPTS,
+  checkOtpIpRateLimit,
   devFindLatestOtp,
   devUpdateOtp,
+  extractClientIp,
   isMissingOtpTable,
   normalizeResetEmail,
   signResetSessionToken,
@@ -18,6 +20,14 @@ const bodySchema = z.object({
 
 export async function POST(request: NextRequest) {
   try {
+    const ipRate = checkOtpIpRateLimit(extractClientIp(request.headers), "verify");
+    if (!ipRate.allowed) {
+      return NextResponse.json(
+        { error: "Too many verification attempts. Please wait a few minutes and try again." },
+        { status: 429, headers: { "Retry-After": String(ipRate.retryAfterSeconds) } },
+      );
+    }
+
     const raw = await request.json().catch(() => ({}));
     const parsed = bodySchema.safeParse(raw);
     if (!parsed.success) {
@@ -111,7 +121,12 @@ export async function POST(request: NextRequest) {
       if (useDevFallback) {
         devUpdateOtp(record.id, patch);
       } else {
-        await admin!.from("password_reset_otps").update(patch).eq("id", record.id);
+        await admin!
+          .from("password_reset_otps")
+          .update(patch)
+          .eq("id", record.id)
+          .eq("used", false)
+          .eq("attempts", currentAttempts);
       }
 
       return NextResponse.json(

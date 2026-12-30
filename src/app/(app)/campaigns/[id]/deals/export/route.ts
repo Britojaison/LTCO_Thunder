@@ -1,12 +1,18 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { requireWorkspace } from "@/lib/auth";
+import { requireWorkspace, requireWorkspaceRole, WORKSPACE_WRITE_ROLES } from "@/lib/auth";
 import { getCampaign } from "@/lib/services/campaigns";
 import { dealsToCsv, listDeals, listStages } from "@/lib/services/deals";
 
 /** Internal CSV export of a campaign's deals (includes payouts and profit). */
 export async function GET(request: NextRequest, { params }: RouteContext<"/campaigns/[id]/deals/export">) {
   const { id } = await params;
-  const { db, workspace } = await requireWorkspace();
+  const ctx = await requireWorkspace();
+  try {
+    await requireWorkspaceRole(ctx, WORKSPACE_WRITE_ROLES);
+  } catch {
+    return new NextResponse("Forbidden", { status: 403 });
+  }
+  const { db, workspace } = ctx;
   const campaign = await getCampaign(db, workspace.id, id).catch(() => null);
   if (!campaign) return new NextResponse("Not found", { status: 404 });
   const sp = request.nextUrl.searchParams;

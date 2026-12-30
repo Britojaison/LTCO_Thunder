@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { refresh } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { requireWorkspace } from "@/lib/auth";
 import { formToDefaults, formToObject } from "@/lib/form";
 import { ServiceError, isMissingColumn } from "@/lib/services/errors";
@@ -284,6 +284,21 @@ export async function refreshInfluencerIgAction(
       unavailable: "Instagram returned no usable photo. You can upload one in Directory image.",
     }[p.imageStatus];
     return { ok: `Updated: ${p.followers?.toLocaleString("en-IN") ?? "–"} followers${p.engagement_rate !== null ? `, ${p.engagement_rate}% engagement` : ""}. ${imageMessage}` };
+  } catch (e) {
+    return { error: message(e) };
+  }
+}
+
+export async function toggleFavouriteInfluencerAction(
+  influencerId: string,
+): Promise<{ favourited?: boolean; error?: string }> {
+  const { db, workspace, user } = await requireWorkspace();
+  try {
+    const { toggleFavouriteInfluencer } = await import("@/lib/services/productivity");
+    const res = await toggleFavouriteInfluencer(db, workspace.id, user.id, influencerId);
+    revalidatePath("/influencers");
+    revalidatePath(`/influencers/${influencerId}`);
+    return res;
   } catch (e) {
     return { error: message(e) };
   }

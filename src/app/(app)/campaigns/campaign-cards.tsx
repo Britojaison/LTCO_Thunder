@@ -3,6 +3,7 @@ import { resolveCampaignPalette } from "@/lib/campaign-colors";
 import { getCampaignStatusStyle } from "@/lib/campaign-status-colors";
 import type { CampaignInfluencerItem, listCampaigns, PipelineMix } from "@/lib/services/campaigns";
 import { CampaignInfluencersPreview } from "./campaign-influencers-preview";
+import { CampaignCardMenu, PinBadgeIcon } from "./campaign-card-menu";
 import { isCampaignAwaitingClosure } from "./status-badge";
 import { dateIN, inr } from "@/lib/format";
 
@@ -55,8 +56,9 @@ function MixBar({ m, mainColor, secondaryColor }: { m: PipelineMix; mainColor: s
   );
 }
 
-export function CampaignCard({ c, mix, today, colorIndex = 0, influencers }: {
+export function CampaignCard({ c, mix, today, colorIndex = 0, influencers, pinned = false, onPinChange }: {
   c: Row; mix: PipelineMix; today: string; colorIndex?: number; influencers?: CampaignInfluencerItem[];
+  pinned?: boolean; onPinChange?: (nextPinned: boolean) => void;
 }) {
   const palette = resolveCampaignPalette(c.card_color, colorIndex);
   const tl = c.status === "live" || c.status === "planning" ? timeline(c.start_date, c.end_date, today) : null;
@@ -86,27 +88,38 @@ export function CampaignCard({ c, mix, today, colorIndex = 0, influencers }: {
       <div className="relative z-10 space-y-2">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h3 className="min-w-0 truncate text-base font-bold transition-opacity group-hover:opacity-85" style={{ color: primaryText }}>
-              <Link href={`/campaigns/${c.id}`} className="after:absolute after:inset-0">
-                {c.name}
-              </Link>
-            </h3>
+            <div className="flex items-center gap-1.5">
+              {pinned && <PinBadgeIcon className="h-3.5 w-3.5 shrink-0" />}
+              <h3 className="min-w-0 truncate text-base font-bold transition-opacity group-hover:opacity-85" style={{ color: primaryText }}>
+                <Link href={`/campaigns/${c.id}`} className="after:absolute after:inset-0">
+                  {c.name}
+                </Link>
+              </h3>
+            </div>
             <p className="mt-0.5 truncate text-xs" style={{ color: secondaryText }}>
               {c.start_date ? `${dateIN(c.start_date)} – ${dateIN(c.end_date)}` : c.end_date ? `End date ${dateIN(c.end_date)}` : "No dates set"}
             </p>
           </div>
-          <div className="flex shrink-0 flex-col items-end gap-1">
-            <p className="max-w-36 truncate text-sm font-medium" style={{ color: secondaryText }}>{c.brand}</p>
-            <span
-              style={{
-                backgroundColor: statusTheme.bg,
-                color: statusTheme.color,
-                borderColor: statusTheme.bg,
-              }}
-              className="inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none"
-            >
-              {statusText}
-            </span>
+          <div className="flex shrink-0 items-start gap-2">
+            <div className="flex flex-col items-end gap-1">
+              <p className="max-w-36 truncate text-sm font-medium" style={{ color: secondaryText }}>{c.brand}</p>
+              <span
+                style={{
+                  backgroundColor: statusTheme.bg,
+                  color: statusTheme.color,
+                  borderColor: statusTheme.bg,
+                }}
+                className="inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none"
+              >
+                {statusText}
+              </span>
+            </div>
+            <CampaignCardMenu
+              campaignId={c.id}
+              campaignName={c.name}
+              pinned={pinned}
+              onPinChange={onPinChange}
+            />
           </div>
         </div>
 

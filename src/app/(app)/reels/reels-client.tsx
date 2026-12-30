@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { CopyButton } from "@/components/ui/copy-button";
 import { compact, pct } from "@/lib/format";
 import {
   classifyAndRankReels,
@@ -1063,12 +1064,18 @@ export function ReelCard({
       {/* Information & Metrics Area */}
       <div className="flex flex-1 flex-col p-3.5">
         <div className="min-w-0">
-          <Link
-            href={`/influencers/${reel.influencerId}`}
-            className="block truncate text-sm font-semibold text-[#1C2430] transition-colors hover:text-[#FF7A1A]"
-          >
-            {reel.handle ? `@${reel.handle}` : reel.influencerName}
-          </Link>
+          <div className="flex items-center justify-between gap-1.5 min-w-0">
+            <Link
+              href={`/influencers/${reel.influencerId}`}
+              className="min-w-0 flex-1 truncate text-sm font-semibold text-[#1C2430] transition-colors hover:text-[#FF7A1A]"
+            >
+              {reel.handle ? `@${reel.handle}` : reel.influencerName}
+            </Link>
+            <div className="flex shrink-0 items-center gap-0.5">
+              {reel.handle && <CopyButton value={`@${reel.handle}`} label="Copy username" />}
+              <CopyButton value={reel.url} label="Copy Reel link" />
+            </div>
+          </div>
 
           {!hideBrandCampaign && (
             <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-[#526174]">
@@ -1203,6 +1210,7 @@ export function ReelsRankedTable({
                         >
                           {r.handle ? `@${r.handle}` : r.influencerName}
                         </Link>
+                        {r.handle && <CopyButton value={`@${r.handle}`} label="Copy username" />}
                       </div>
                       <div className="mt-0.5 flex items-center gap-2">
                         <a
@@ -1215,6 +1223,7 @@ export function ReelsRankedTable({
                           <span>Open Reel</span>
                           <span aria-hidden="true">↗</span>
                         </a>
+                        <CopyButton value={r.url} label="Copy Reel link" />
                         {r.caption && (
                           <span className="truncate text-xs text-[#64748B]" title={r.caption}>
                             · {r.caption}

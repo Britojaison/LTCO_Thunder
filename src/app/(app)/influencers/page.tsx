@@ -21,6 +21,7 @@ import { workspaceVocab } from "@/lib/services/lists";
 import { listSavedSearches } from "@/lib/services/saved-searches";
 import { listOpenCampaigns } from "@/lib/services/campaigns";
 import { briefSearchEnabled } from "@/lib/services/brief-search";
+import { listFavouriteInfluencerIds } from "@/lib/services/productivity";
 import { BriefSearchForm } from "./brief-search-form";
 import {
   BulkDeleteIconButton,
@@ -79,6 +80,7 @@ async function SearchPrimary({
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 && (requestedPage - 1) * PAGE_SIZE <= 2_147_483_647
     ? requestedPage : 1;
   const view: View = sp.view === "list" ? "list" : "grid";
+  const favouritesOnly = sp.favourites === "1";
   const brief = typeof sp.brief === "string" ? sp.brief.slice(0, 300) : undefined;
   const vocab = await workspaceVocab(db, workspace.id);
   const boxFollowers = parseFollowerRange(filters.followers);
@@ -145,7 +147,7 @@ async function SearchPrimary({
 
   return (
     <Suspense fallback={<StagePending value={80} label="Loading directory..." />}>
-      <SearchView auth={auth} filters={filters} effectiveFilters={baseLocalFilters} sort={sort} page={page} view={view} brief={brief} results={results} vocab={vocab} discovery={discovery} />
+      <SearchView auth={auth} filters={filters} effectiveFilters={baseLocalFilters} sort={sort} page={page} view={view} favouritesOnly={favouritesOnly} brief={brief} results={results} vocab={vocab} discovery={discovery} />
     </Suspense>
   );
 }
@@ -160,7 +162,7 @@ function ToolPanel({ label, children }: { label: ReactNode; children: ReactNode 
 }
 
 async function SearchView({
-  auth, filters, effectiveFilters, sort, page, view, brief, results: { rows, total }, vocab, discovery,
+  auth, filters, effectiveFilters, sort, page, view, favouritesOnly, brief, results: { rows, total }, vocab, discovery,
 }: {
   auth: Awaited<ReturnType<typeof requireWorkspace>>;
   filters: ReturnType<typeof filtersFromParams>;
@@ -168,20 +170,22 @@ async function SearchView({
   sort: Sort;
   page: number;
   view: View;
+  favouritesOnly: boolean;
   brief: string | undefined;
   results: Awaited<ReturnType<typeof searchInfluencers>>;
   vocab: Awaited<ReturnType<typeof workspaceVocab>>;
   discovery: { niche: string; region?: string; minFollowers?: number; maxFollowers?: number } | null;
 }) {
-  const { db, workspace } = auth;
+  const { db, workspace, user } = auth;
   const igEnabled = instagramEnabled();
   const igQuery = igEnabled ? extractInstagramSearchHandle(filters.q) : null;
   const shouldLookupIg = Boolean(igQuery && (igQuery.explicit || rows.length === 0) && !rows.some((r) => r.handle === igQuery.handle));
 
-  const [saved, campaigns, pending, images, igMatch] = await Promise.all([
+  const [saved, campaigns, pending, favouriteIds, images, igMatch] = await Promise.all([
     listSavedSearches(db, workspace.id).catch(() => []),
     listOpenCampaigns(db, workspace.id).catch(() => []),
     countPending(db, workspace.id).catch(() => 0),
+    listFavouriteInfluencerIds(db, workspace.id, user.id).catch(() => [] as string[]),
     view === "grid" ? loadCreatorCardImages(db, workspace.id, rows.map((row) => row.id)).catch(() => ({})) : {},
     shouldLookupIg && igQuery
       ? findByHandle(db, workspace.id, igQuery.handle)
@@ -189,15 +193,18 @@ async function SearchView({
         .catch(() => null)
       : null,
   ]);
+  const favouriteSet = new Set(favouriteIds);
+  const displayRows = favouritesOnly ? rows.filter((r) => favouriteSet.has(r.id)) : rows;
 
   const viewParam = view === "list" ? view : undefined;
+  const favParam = favouritesOnly ? "1" : undefined;
   const brandName = vocab.brands.find((b) => b.id === filters.competitor_brand_id)?.name;
   const chips = filterChips(filters, brandName);
   const query = filtersToQuery(filters);
   const link = (extra: Record<string, string | undefined> = {}) =>
-    `/influencers${filtersToQuery(filters, { sort, view: viewParam, brief, ...extra })}`;
+    `/influencers${filtersToQuery(filters, { sort, view: viewParam, favourites: favParam, brief, ...extra })}`;
   const clearLink = `/influencers${filtersToQuery({}, { view: viewParam })}`;
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil((favouritesOnly ? displayRows.length : total) / PAGE_SIZE));
 
   return (
     <InfluencersDirectoryProvider>
@@ -228,6 +235,27 @@ async function SearchView({
         <div className="flex flex-wrap items-center gap-2.5">
           <ClearSelectionButton />
           <BulkDeleteIconButton />
+          <Link
+            href={link({ favourites: favouritesOnly ? undefined : "1", page: undefined })}
+            aria-pressed={favouritesOnly}
+            className={`creator-control inline-flex items-center gap-1.5 ${
+              favouritesOnly ? "!border-[#FB923C] !bg-[#FFF0E3] !text-[#C2410C]" : ""
+            }`}
+          >
+            <svg
+              className="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill={favouritesOnly ? "currentColor" : "none"}
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+            </svg>
+            <span>Favourites</span>
+          </Link>
           <MobileFilterSheet activeCount={chips.filter((chip) => chip.key !== "q").length}>
             <FilterPanel filters={filters} vocab={vocab} sort={sort} view={viewParam} />
           </MobileFilterSheet>
@@ -283,9 +311,9 @@ async function SearchView({
 
       <BulkInstagramRefreshBanner />
 
-      {rows.length === 0 ? (
+      {displayRows.length === 0 ? (
         <div className="creator-empty">
-          <h2>{chips.length ? "No influencers match these filters" : "No influencers yet"}</h2>
+          <h2>{favouritesOnly ? "No favourite influencers match" : chips.length ? "No influencers match these filters" : "No influencers yet"}</h2>
           {filters.niches?.length ? (
             <p className="text-xs text-[#64748B]">
               No influencers are tagged with {filters.niches.map(cap).join(", ")} yet. Open an influencer profile → Edit to add niche tags{igEnabled ? ", or search an exact @handle to add from Instagram." : "."}
@@ -302,8 +330,8 @@ async function SearchView({
           </Link>
         </div>
       ) : (
-        <ResultsTable key={filtersToQuery(filters, { sort, page: String(page) })} rows={rows} campaigns={campaigns}
-          rateFormat={filters.rate_format ?? "reel"} view={view} images={images} />
+        <ResultsTable key={filtersToQuery(filters, { sort, page: String(page), favourites: favParam })} rows={displayRows} campaigns={campaigns}
+          rateFormat={filters.rate_format ?? "reel"} view={view} images={images} favouriteIds={favouriteIds} />
       )}
 
       {discovery && (

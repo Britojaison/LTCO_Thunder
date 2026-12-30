@@ -3,9 +3,11 @@ import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/server";
 import {
   OTP_RATE_LIMIT_SECONDS,
+  checkOtpIpRateLimit,
   devFindLatestOtp,
   devInvalidateOtps,
   devSaveOtp,
+  extractClientIp,
   findAuthUserByEmail,
   generateSixDigitOtp,
   hashOtp,
@@ -25,6 +27,14 @@ const GENERIC_SUCCESS =
 
 export async function POST(request: NextRequest) {
   try {
+    const ipRate = checkOtpIpRateLimit(extractClientIp(request.headers), "send");
+    if (!ipRate.allowed) {
+      return NextResponse.json(
+        { error: "Too many requests. Please wait a few minutes and try again." },
+        { status: 429, headers: { "Retry-After": String(ipRate.retryAfterSeconds) } },
+      );
+    }
+
     const raw = await request.json().catch(() => ({}));
     const parsed = bodySchema.safeParse(raw);
     if (!parsed.success) {
