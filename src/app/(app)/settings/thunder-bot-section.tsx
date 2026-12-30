@@ -4,6 +4,13 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import type { BeforeInstallPromptEvent } from "@/components/mobile/pwa-register";
 
 const BOT_MANIFEST_HREF = "/mobile/manifest.webmanifest";
+const BOT_START_PATH = "/bot";
+
+type NavigatorWithInstall = Navigator & {
+  install?: (installUrl?: string, manifestId?: string) => Promise<{ manifestId?: string } | void>;
+  getInstalledRelatedApps?: () => Promise<Array<{ id?: string; url?: string }>>;
+  standalone?: boolean;
+};
 
 const emptySubscribe = () => () => {};
 
@@ -11,7 +18,7 @@ function getStandaloneSnapshot() {
   if (typeof window === "undefined") return false;
   return (
     window.matchMedia("(display-mode: standalone)").matches ||
-    Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone)
+    Boolean((window.navigator as NavigatorWithInstall).standalone)
   );
 }
 
@@ -28,6 +35,29 @@ function subscribeStandalone(cb: () => void) {
   return () => mq.removeEventListener("change", cb);
 }
 
+async function verifyBotManifestEligibility(): Promise<boolean> {
+  if (typeof window === "undefined" || !window.isSecureContext) return false;
+  try {
+    const res = await fetch(BOT_MANIFEST_HREF, { cache: "no-store" });
+    if (!res.ok) return false;
+    const manifest = (await res.json()) as {
+      id?: string;
+      start_url?: string;
+      scope?: string;
+      display?: string;
+      icons?: Array<{ src?: string }>;
+    };
+    const hasBotIdentity = manifest.id === BOT_START_PATH && manifest.start_url === BOT_START_PATH;
+    const hasIcons = Array.isArray(manifest.icons) && manifest.icons.length > 0;
+    const hasSw =
+      "serviceWorker" in navigator &&
+      Boolean(await navigator.serviceWorker.getRegistration("/"));
+    return hasBotIdentity && hasIcons && manifest.display === "standalone" && hasSw;
+  } catch {
+    return false;
+  }
+}
+
 export function ThunderBotSection() {
   const isStandalone = useSyncExternalStore(subscribeStandalone, getStandaloneSnapshot, () => false);
   const isIos = useSyncExternalStore(emptySubscribe, getIosSnapshot, () => false);
@@ -35,13 +65,14 @@ export function ThunderBotSection() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [appInstalledEvent, setAppInstalledEvent] = useState(false);
   const [relatedInstalled, setRelatedInstalled] = useState(false);
-  const [showInstructions, setShowInstructions] = useState(false);
+  const [installing, setInstalling] = useState(false);
+  const [unavailableMsg, setUnavailableMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
 
     // Ensure the active document manifest points to Thunder Bot (/bot) while on Settings,
-    // so native install prompts never install the main Thunder dashboard instead.
+    // so beforeinstallprompt never installs the main Thunder dashboard instead.
     const existingLink = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
     const previousHref = existingLink?.getAttribute("href") ?? null;
     let createdLink: HTMLLinkElement | null = null;
@@ -62,6 +93,7 @@ export function ThunderBotSection() {
       if (currentHref !== BOT_MANIFEST_HREF) return;
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
+      setUnavailableMsg(null);
     };
 
     const onInstalled = () => {
@@ -70,15 +102,14 @@ export function ThunderBotSection() {
         setAppInstalledEvent(true);
       }
       setDeferredPrompt(null);
+      setUnavailableMsg(null);
     };
 
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
     window.addEventListener("appinstalled", onInstalled);
 
     let cancelled = false;
-    const nav = navigator as Navigator & {
-      getInstalledRelatedApps?: () => Promise<Array<{ id?: string; url?: string }>>;
-    };
+    const nav = navigator as NavigatorWithInstall;
     if (typeof nav.getInstalledRelatedApps === "function") {
       nav
         .getInstalledRelatedApps()
@@ -86,9 +117,9 @@ export function ThunderBotSection() {
           if (cancelled) return;
           const match = apps.some(
             (a) =>
-              a.id === "/bot" ||
+              a.id === BOT_START_PATH ||
               a.url?.includes(BOT_MANIFEST_HREF) ||
-              a.url?.endsWith("/bot"),
+              a.url?.endsWith(BOT_START_PATH),
           );
           if (match) setRelatedInstalled(true);
         })
@@ -110,16 +141,50 @@ export function ThunderBotSection() {
   const isInstalled = isStandalone || appInstalledEvent || relatedInstalled;
 
   const handleInstallClick = async () => {
-    const activeHref = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')?.getAttribute("href");
-    if (deferredPrompt && activeHref === BOT_MANIFEST_HREF) {
-      await deferredPrompt.prompt();
-      const choice = await deferredPrompt.userChoice;
-      if (choice.outcome === "accepted") {
-        setDeferredPrompt(null);
+    setUnavailableMsg(null);
+    setInstalling(true);
+    try {
+      const nav = navigator as NavigatorWithInstall;
+      const eligible = await verifyBotManifestEligibility();
+      const botUrl = new URL(BOT_START_PATH, window.location.origin).href;
+
+      // 1. Prefer Web Install API (navigator.install) targeting Thunder Bot (/bot)
+      if (eligible && typeof nav.install === "function") {
+        try {
+          await nav.install(botUrl, botUrl);
+          setAppInstalledEvent(true);
+          return;
+        } catch (err) {
+          if (err instanceof DOMException && err.name === "AbortError") {
+            return;
+          }
+          // Fall through to beforeinstallprompt if Web Install API fails/unsupported
+        }
       }
-      return;
+
+      // 2. Use beforeinstallprompt only if it belongs to the Thunder Bot manifest
+      const activeHref = document
+        .querySelector<HTMLLinkElement>('link[rel="manifest"]')
+        ?.getAttribute("href");
+      if (eligible && deferredPrompt && activeHref === BOT_MANIFEST_HREF) {
+        await deferredPrompt.prompt();
+        const choice = await deferredPrompt.userChoice;
+        if (choice.outcome === "accepted") {
+          setDeferredPrompt(null);
+          setAppInstalledEvent(true);
+        }
+        return;
+      }
+
+      // 3. Unsupported browser or prompt unavailable
+      setUnavailableMsg(
+        isIos
+          ? "Use Share → Add to Home Screen in Safari to install."
+          : "Native install prompt is unavailable in this browser.",
+      );
+    } finally {
+      setInstalling(false);
     }
-    setShowInstructions((v) => !v);
   };
 
   return (
@@ -141,14 +206,18 @@ export function ThunderBotSection() {
                 </span>
               )}
             </div>
+            {unavailableMsg && (
+              <p className="mt-1 text-xs text-[#78716C]">{unavailableMsg}</p>
+            )}
           </div>
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <button
             type="button"
+            disabled={installing}
             onClick={handleInstallClick}
-            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[#FB923C] px-4 text-sm font-medium text-white transition hover:bg-[#F97316] active:scale-[0.99]"
+            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[#FB923C] px-4 text-sm font-medium text-white transition hover:bg-[#F97316] active:scale-[0.99] disabled:opacity-60"
           >
             <svg
               className="h-4 w-4 shrink-0"
@@ -164,40 +233,10 @@ export function ThunderBotSection() {
               <polyline points="7 10 12 15 17 10" />
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
-            <span>Install Thunder Bot</span>
+            <span>{installing ? "Installing..." : "Install Thunder Bot"}</span>
           </button>
         </div>
       </div>
-
-      {showInstructions && (
-        <div className="mt-4 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-4 text-xs text-[#475569]">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="font-semibold text-[#1C1917]">
-              {isIos ? "Install on iOS (Safari)" : "Browser installation instructions"}
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowInstructions(false)}
-              className="text-[11px] font-medium text-[#64748B] hover:text-[#1C1917]"
-            >
-              Dismiss
-            </button>
-          </div>
-          {isIos ? (
-            <ol className="list-decimal space-y-1.5 pl-4">
-              <li>Open <code className="text-[#18181B]">/bot</code> in Safari on your iPhone or iPad.</li>
-              <li>Tap the <strong>Share</strong> icon in Safari&apos;s toolbar.</li>
-              <li>Scroll down, tap <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.</li>
-            </ol>
-          ) : (
-            <ol className="list-decimal space-y-1.5 pl-4">
-              <li>Open your browser menu (<strong>⋮</strong> in Chrome or Edge) or look for the install icon in the address bar.</li>
-              <li>Choose <strong>Install Thunder Bot</strong> or <strong>Add to Home screen</strong>.</li>
-              <li>If your browser does not support installing from this page, visit <code className="text-[#18181B]">/bot</code> directly and install from there.</li>
-            </ol>
-          )}
-        </div>
-      )}
     </section>
   );
 }
