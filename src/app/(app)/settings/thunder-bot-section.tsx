@@ -486,11 +486,57 @@ function PwaInstallCard({ app }: { app: PwaAppConfig }) {
   );
 }
 
+function ThunderBotInstallCard() {
+  return (
+    <section className="rounded-[16px] border border-[#E5E7EB] bg-[#FFFFFF] p-6 shadow-none">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/mobile/icon-192.png"
+            alt={THUNDER_BOT_APP.title}
+            className="h-12 w-12 shrink-0 rounded-xl border border-[#E5E7EB]"
+          />
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-[#1C1917]">{THUNDER_BOT_APP.title}</h2>
+            <p className="mt-1 text-sm text-[#78716C]">{THUNDER_BOT_APP.description}</p>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <a
+            href="/mobile/install"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[#FB923C] px-4 text-sm font-medium text-white transition hover:bg-[#F97316] active:scale-[0.99]"
+          >
+            <svg
+              className="h-4 w-4 shrink-0"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span>Download Thunder Bot</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function ThunderBotSection() {
   return (
     <div className="space-y-4">
       <PwaInstallCard app={THUNDER_APP} />
-      <PwaInstallCard app={THUNDER_BOT_APP} />
+      <ThunderBotInstallCard />
     </div>
   );
 }
